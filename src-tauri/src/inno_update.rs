@@ -43,12 +43,21 @@ pub struct InnoUpdateManifest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdatePackage {
+    #[serde(default = "default_package_type")]
+    pub package_type: String,
     pub filename: String,
     pub url: String,
     pub size: u64,
     pub sha256: String,
+}
+
+pub const LEGACY_ZIP_PACKAGE_TYPE: &str = "zip-archive";
+pub const INNO_SETUP_PACKAGE_TYPE: &str = "inno-setup-exe";
+
+fn default_package_type() -> String {
+    LEGACY_ZIP_PACKAGE_TYPE.to_string()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -271,7 +280,7 @@ fn validate_update_manifest_fields(
     manifest: &InnoUpdateManifest,
     policy: UpdateManifestPolicy<'_>,
 ) -> Result<(), UpdateManifestError> {
-    if manifest.schema_version != 1 {
+    if !matches!(manifest.schema_version, 1 | 2) {
         return Err(UpdateManifestError::WrongValue("schemaVersion"));
     }
     if manifest.product != PRODUCT_ID {
@@ -294,7 +303,19 @@ fn validate_update_manifest_fields(
         time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
             .map_err(|_| UpdateManifestError::InvalidTimestamp(field))?;
     }
-    if manifest.package.filename != format!("FableLauncher-{}-windows-x86_64.zip", manifest.version)
+    let expected_filename = match manifest.package.package_type.as_str() {
+        LEGACY_ZIP_PACKAGE_TYPE if manifest.schema_version == 1 => {
+            format!("FableLauncher-{}-windows-x86_64.zip", manifest.version)
+        }
+        INNO_SETUP_PACKAGE_TYPE if manifest.schema_version == 2 => {
+            format!(
+                "FableLauncher-{}-windows-x86_64-inno-setup.exe",
+                manifest.version
+            )
+        }
+        _ => return Err(UpdateManifestError::WrongValue("packageType")),
+    };
+    if manifest.package.filename != expected_filename
         || manifest.package.filename.contains(['\\', '/', ':'])
     {
         return Err(UpdateManifestError::InvalidFilename);
@@ -1309,6 +1330,7 @@ mod tests {
         let value = manifest();
         validate_update_manifest(&value, policy()).unwrap();
         let package = UpdatePackage {
+            package_type: LEGACY_ZIP_PACKAGE_TYPE.into(),
             filename: value.package.filename.clone(),
             url: value.package.url.clone(),
             size: 7,
@@ -1337,6 +1359,22 @@ mod tests {
         assert!(matches!(
             validate_update_manifest(&value, policy()),
             Err(UpdateManifestError::InvalidUrl)
+        ));
+    }
+
+    #[test]
+    fn schema_two_accepts_only_the_explicit_inno_installer_package() {
+        let mut value = manifest();
+        value.schema_version = 2;
+        value.package.package_type = INNO_SETUP_PACKAGE_TYPE.into();
+        value.package.filename = "FableLauncher-0.1.11-windows-x86_64-inno-setup.exe".into();
+        value.package.url = "https://github.com/FableLauncher/Installer/releases/download/Beta/FableLauncher-0.1.11-windows-x86_64-inno-setup.exe".into();
+        validate_update_manifest(&value, policy()).unwrap();
+
+        value.package.package_type = LEGACY_ZIP_PACKAGE_TYPE.into();
+        assert!(matches!(
+            validate_update_manifest(&value, policy()),
+            Err(UpdateManifestError::WrongValue("packageType"))
         ));
     }
 

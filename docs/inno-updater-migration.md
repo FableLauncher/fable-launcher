@@ -919,22 +919,22 @@ its separate directory and explicit detection prompt.
 
 ### Inno update release-artifact format
 
-The non-executing release foundation defines a dedicated Windows x64 ZIP and
-manifest, separate from Tauri `latest.json` and its minisign key. The ZIP
-filename is `FableLauncher-<version>-windows-x86_64.zip`; its permitted
-entries are exactly `fable-launcher.exe` and `resources/icon.ico`. User data,
-the manual Inno installer, and `fable-launcher-updater.exe` are excluded.
+The non-executing release foundation defines a dedicated Windows x64 Inno
+Setup installer and manifest, separate from Tauri `latest.json` and its
+minisign key. The installer filename is
+`FableLauncher-<version>-windows-x86_64-inno-setup.exe`. User data is excluded
+from the installer payload.
 
-`FableLauncher-Inno-update.json` uses schema version 1 and includes the product,
+`FableLauncher-Inno-update.json` uses schema version 2 and includes the product,
 channel, platform, architecture, version, authenticated `issuedAt`,
 `expiresAt`, `releaseSequence`, and package filename, HTTPS URL, size, and
-lowercase SHA-256 digest. The detached signature is Ed25519 and is verified
+`packageType`, lowercase SHA-256 digest, and final installer size. The detached signature is Ed25519 and is verified
 over the canonical JSON payload without the signature object. This is a
 separate trust contract; the Tauri/NSIS public key and `latest.json` must not
 authorize it.
 
-The release packager derives the ZIP size and digest after writing the actual
-artifact. It requires externally supplied Inno key ID, detached signature,
+The release packager derives the installer size and digest after Inno Setup
+compilation and final Authenticode signing. It requires externally supplied Inno key ID, detached signature,
 release sequence, timestamps, and package base URL. No production Inno key,
 publisher identity, or signed manifest is present in this repository, so
 automatic downloading and installation remain disabled.

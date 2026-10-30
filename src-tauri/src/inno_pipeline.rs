@@ -461,7 +461,11 @@ pub fn validate_inno_package_url(
         "stable" => "Release",
         _ => return Err(RedirectError::UnapprovedHost),
     };
-    let expected_filename = format!("FableLauncher-{version}-windows-x86_64.zip");
+    let expected_filename = if filename.ends_with("-inno-setup.exe") {
+        format!("FableLauncher-{version}-windows-x86_64-inno-setup.exe")
+    } else {
+        format!("FableLauncher-{version}-windows-x86_64.zip")
+    };
     if filename != expected_filename {
         return Err(RedirectError::InvalidUrl);
     }
@@ -1004,6 +1008,14 @@ mod tests {
             "https://github.com@attacker.example/FableLauncher/Installer/releases/download/Beta/FableLauncher-0.1.11-windows-x86_64.zip"
         )
         .is_err());
+        let installer = "https://github.com/FableLauncher/Installer/releases/download/Beta/FableLauncher-0.1.11-windows-x86_64-inno-setup.exe";
+        assert!(validate_inno_package_url(
+            "beta",
+            "0.1.11",
+            "FableLauncher-0.1.11-windows-x86_64-inno-setup.exe",
+            installer,
+        )
+        .is_ok());
     }
 
     #[test]

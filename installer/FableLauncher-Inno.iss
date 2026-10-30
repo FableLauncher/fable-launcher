@@ -1,5 +1,10 @@
 #define AppName "Fable Launcher"
-#define AppVersion "0.1.10"
+#ifndef AppVersion
+  #define AppVersion "0.1.10"
+#endif
+#ifndef AppChannel
+  #define AppChannel "beta"
+#endif
 #define AppIdentifier "com.fablelauncher.app"
 #define AppPublisher "Fable Launcher"
 #define AppExeName "fable-launcher.exe"
@@ -8,12 +13,13 @@
 AppId={#AppIdentifier}-manual
 AppName={#AppName} Manual Installer
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion} Beta
+AppVerName={#AppName} {#AppVersion} {#AppChannel}
 AppPublisher={#AppPublisher}
 DefaultDirName={localappdata}\Fable Launcher Manual
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputBaseFilename=FableLauncher-Setup-Inno-0.1.10
+OutputBaseFilename=FableLauncher-{#AppVersion}-windows-x86_64-inno-setup
+UsePreviousAppDir=yes
 OutputDir=.\Output
 SetupIconFile=..\src-tauri\icons\icon.ico
 UninstallDisplayName={#AppName} Manual Installer

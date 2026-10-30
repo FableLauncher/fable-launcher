@@ -172,7 +172,8 @@ test("manual Inno installer is separate, versioned, and preserves user data", as
   assert.match(script, /AppId=\{#AppIdentifier\}-manual/);
   assert.match(script, /#define AppVersion "0\.1\.10"/);
   assert.match(script, /DefaultDirName=\{localappdata\}\\Fable Launcher Manual/);
-  assert.match(script, /OutputBaseFilename=FableLauncher-Setup-Inno-0\.1\.10/);
+  assert.match(script, /OutputBaseFilename=FableLauncher-\{#AppVersion\}-windows-x86_64-inno-setup/);
+  assert.match(script, /UsePreviousAppDir=yes/);
   assert.match(script, /Source: "\.\.\\src-tauri\\target\\release\\fable-launcher\.exe"/);
   assert.match(script, /InitializeSetup\(\)/);
   assert.match(script, /MB_YESNO/);

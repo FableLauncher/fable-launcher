@@ -1,19 +1,17 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use ed25519_dalek::{Signature, Signer, SigningKey};
 use fable_launcher_lib::inno_update::{
-    active_inno_trust, canonical_manifest_payload, package_sha256, validate_package_bytes,
+    active_inno_trust, canonical_manifest_payload, package_sha256,
     validate_update_manifest_freshness, verify_update_manifest, InnoUpdateManifest,
-    UpdateManifestPolicy, UpdatePackage, UpdateSignature,
+    UpdateManifestPolicy, UpdatePackage, UpdateSignature, INNO_SETUP_PACKAGE_TYPE,
 };
 use serde_json::to_vec_pretty;
 use std::env;
 use std::error::Error;
 use std::fs;
-use std::io::{self, Cursor};
+use std::io;
 use std::path::Path;
 use url::Url;
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, DateTime, ZipWriter};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -31,31 +29,6 @@ fn regular_file_bytes(path: &Path, label: &str) -> Result<Vec<u8>> {
         return Err(failure(format!("{label} must be a regular file")));
     }
     Ok(fs::read(path)?)
-}
-
-fn package_bytes(executable: &Path, icon: &Path) -> Result<Vec<u8>> {
-    let executable_bytes = regular_file_bytes(executable, "launcher executable")?;
-    let icon_bytes = regular_file_bytes(icon, "icon")?;
-    if executable_bytes.is_empty() || icon_bytes.is_empty() {
-        return Err(failure("package inputs must not be empty"));
-    }
-
-    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Deflated)
-        .last_modified_time(DateTime::default())
-        .unix_permissions(0o100644);
-    for (name, bytes) in [
-        ("fable-launcher.exe", executable_bytes),
-        ("resources/icon.ico", icon_bytes),
-    ] {
-        archive.start_file(name, options)?;
-        std::io::Write::write_all(&mut archive, &bytes)?;
-    }
-    let bytes = archive.finish()?.into_inner();
-    validate_package_bytes(&bytes)
-        .map_err(|_| failure("generated package contents are invalid"))?;
-    Ok(bytes)
 }
 
 fn signing_key() -> Result<Option<SigningKey>> {
@@ -119,7 +92,6 @@ fn validate_base_url(value: &str) -> Result<Url> {
 }
 
 fn main() -> Result<()> {
-    let root = std::path::PathBuf::from(required("FABLE_PROJECT_ROOT")?);
     let output_dir = std::path::PathBuf::from(required("FABLE_INNO_PACKAGE_OUTPUT_DIR")?);
     let version = required("FABLE_INNO_PACKAGE_VERSION")?;
     let channel = required("FABLE_INNO_PACKAGE_CHANNEL")?;
@@ -139,10 +111,14 @@ fn main() -> Result<()> {
         ));
     }
 
-    let executable = root.join("src-tauri/target/release/fable-launcher.exe");
-    let icon = root.join("src-tauri/target/release/resources/icon.ico");
-    let package_name = format!("FableLauncher-{version}-windows-x86_64.zip");
-    let package_path = output_dir.join(&package_name);
+    let installer_path = std::path::PathBuf::from(required("FABLE_INNO_INSTALLER_PATH")?);
+    let package_name = format!("FableLauncher-{version}-windows-x86_64-inno-setup.exe");
+    if installer_path.file_name().and_then(|name| name.to_str()) != Some(&package_name) {
+        return Err(failure(
+            "final installer filename does not match the release contract",
+        ));
+    }
+    let package_path = installer_path.clone();
     let manifest_path = output_dir.join("FableLauncher-Inno-update.json");
     let unsigned_manifest_path = env::var("FABLE_INNO_MANIFEST_UNSIGNED_OUTPUT_PATH")
         .ok()
@@ -161,14 +137,17 @@ fn main() -> Result<()> {
         ));
     }
 
-    let bytes = package_bytes(&executable, &icon)?;
+    let bytes = regular_file_bytes(&installer_path, "final Inno installer")?;
+    if bytes.is_empty() {
+        return Err(failure("final Inno installer must not be empty"));
+    }
     let package_url = format!(
         "{}/{}",
         base_url.as_str().trim_end_matches('/'),
         package_name
     );
     let mut manifest = InnoUpdateManifest {
-        schema_version: 1,
+        schema_version: 2,
         product: "com.fablelauncher.app".into(),
         channel,
         platform: "windows".into(),
@@ -178,6 +157,7 @@ fn main() -> Result<()> {
         expires_at,
         release_sequence,
         package: UpdatePackage {
+            package_type: INNO_SETUP_PACKAGE_TYPE.into(),
             filename: package_name,
             url: package_url,
             size: bytes.len() as u64,
@@ -223,7 +203,6 @@ fn main() -> Result<()> {
     }
 
     fs::create_dir_all(&output_dir)?;
-    fs::write(&package_path, &bytes)?;
     if let Some(path) = unsigned_manifest_path {
         if let Some(parent) = path
             .parent()
@@ -236,10 +215,10 @@ fn main() -> Result<()> {
         fs::write(path, to_vec_pretty(&unsigned)?)?;
     }
     fs::write(&manifest_path, &manifest_bytes)?;
-    println!("Created {}", package_path.display());
     println!("Created {}", manifest_path.display());
-    println!("Package size: {}", bytes.len());
-    println!("Package SHA-256: {}", package_sha256(&bytes));
+    println!("Installer: {}", package_path.display());
+    println!("Installer size: {}", bytes.len());
+    println!("Installer SHA-256: {}", package_sha256(&bytes));
     Ok(())
 }
 
@@ -259,20 +238,14 @@ mod tests {
     }
 
     #[test]
-    fn package_has_exact_deterministic_contents() {
+    fn final_installer_metadata_uses_exact_bytes() {
         let root = temp_root();
-        fs::create_dir_all(root.join("resources")).unwrap();
-        fs::write(root.join("launcher.exe"), b"launcher").unwrap();
-        fs::write(root.join("resources/icon.ico"), b"icon").unwrap();
-        let first =
-            package_bytes(&root.join("launcher.exe"), &root.join("resources/icon.ico")).unwrap();
-        let second =
-            package_bytes(&root.join("launcher.exe"), &root.join("resources/icon.ico")).unwrap();
-        assert_eq!(first, second);
-        let mut archive = zip::ZipArchive::new(Cursor::new(first)).unwrap();
-        assert_eq!(archive.len(), 2);
-        assert_eq!(archive.by_index(0).unwrap().name(), "fable-launcher.exe");
-        assert_eq!(archive.by_index(1).unwrap().name(), "resources/icon.ico");
+        fs::create_dir_all(&root).unwrap();
+        let installer = root.join("FableLauncher-0.1.11-windows-x86_64-inno-setup.exe");
+        fs::write(&installer, b"installer").unwrap();
+        let bytes = regular_file_bytes(&installer, "final Inno installer").unwrap();
+        assert_eq!(bytes.len(), 9);
+        assert_eq!(package_sha256(&bytes), package_sha256(b"installer"));
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -280,12 +253,12 @@ mod tests {
     fn package_rejects_missing_and_empty_inputs() {
         let root = temp_root();
         fs::create_dir_all(&root).unwrap();
-        let icon = root.join("icon.ico");
-        fs::write(&icon, b"icon").unwrap();
-        assert!(package_bytes(&root.join("missing.exe"), &icon).is_err());
-        let executable = root.join("launcher.exe");
-        fs::write(&executable, []).unwrap();
-        assert!(package_bytes(&executable, &icon).is_err());
+        let installer = root.join("installer.exe");
+        assert!(regular_file_bytes(&root.join("missing.exe"), "final Inno installer").is_err());
+        fs::write(&installer, []).unwrap();
+        assert!(regular_file_bytes(&installer, "final Inno installer")
+            .unwrap()
+            .is_empty());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -311,8 +284,9 @@ mod tests {
             "expiresAt": "2026-10-31T10:00:00Z",
             "releaseSequence": 2,
             "package": {
-                "filename": "FableLauncher-0.1.11-windows-x86_64.zip",
-                "url": "https://github.com/FableLauncher/Installer/releases/download/Beta/FableLauncher-0.1.11-windows-x86_64.zip",
+            "packageType": "inno-setup-exe",
+            "filename": "FableLauncher-0.1.11-windows-x86_64-inno-setup.exe",
+            "url": "https://github.com/FableLauncher/Installer/releases/download/Beta/FableLauncher-0.1.11-windows-x86_64-inno-setup.exe",
                 "size": 3,
                 "sha256": "a".repeat(64)
             },

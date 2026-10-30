@@ -720,6 +720,7 @@ mod tests {
             expires_at: "2026-10-30T10:00:00Z".to_string(),
             release_sequence: 2,
             package: fable_launcher_lib::inno_update::UpdatePackage {
+                package_type: fable_launcher_lib::inno_update::LEGACY_ZIP_PACKAGE_TYPE.into(),
                 filename: "FableLauncher-0.1.11-windows-x86_64.zip".to_string(),
                 url: format!("https://github.com/FableLauncher/Installer/releases/download/{tag}/FableLauncher-0.1.11-windows-x86_64.zip"),
                 size: 10,

@@ -56,13 +56,12 @@ if not defined RELEASE_VERSION (
   goto :failed
 )
 
-set "OUTPUT_DIR=%~dp0release\0.1.10"
+set "OUTPUT_DIR=%~dp0release\%RELEASE_VERSION%"
 set "STAGING_DIR=%OUTPUT_DIR%\.staging"
 set "BUNDLE_DIR=%~dp0src-tauri\target\release\bundle\nsis"
 set "INNO_SCRIPT=%~dp0installer\FableLauncher-Inno.iss"
 set "INNO_OUTPUT_DIR=%OUTPUT_DIR%\.staging"
-set "INNO_INSTALLER=FableLauncher-Setup-Inno-0.1.10.exe"
-set "INNO_PACKAGE=FableLauncher-0.1.10-windows-x86_64.zip"
+set "INNO_INSTALLER=FableLauncher-%RELEASE_VERSION%-windows-x86_64-inno-setup.exe"
 set "INNO_MANIFEST=FableLauncher-Inno-update.json"
 set "INSTALLER=Fable Launcher_0.1.10_x64-setup.exe"
 set "SIGNATURE=Fable Launcher_0.1.10_x64-setup.exe.sig"
@@ -77,10 +76,6 @@ if exist "%OUTPUT_DIR%\%INSTALLER%" (
 )
 if exist "%OUTPUT_DIR%\%SIGNATURE%" (
   echo ERROR: The release signature already exists. Refusing to overwrite it.
-  goto :failed
-)
-if exist "%OUTPUT_DIR%\%INNO_PACKAGE%" (
-  echo ERROR: The Inno update package already exists. Refusing to overwrite it.
   goto :failed
 )
 if exist "%OUTPUT_DIR%\%INNO_MANIFEST%" (
@@ -197,23 +192,8 @@ if errorlevel 1 (
   goto :failed
 )
 set "FABLE_PROJECT_ROOT=%~dp0"
-set "FABLE_INNO_PACKAGE_OUTPUT_DIR=%INNO_OUTPUT_DIR%"
-set "FABLE_INNO_PACKAGE_VERSION=%RELEASE_VERSION%"
 set "FABLE_INNO_PACKAGE_CHANNEL=beta"
-"%~dp0src-tauri\target\release\fable-inno-package.exe"
-if errorlevel 1 (
-  echo ERROR: Inno update package or manifest generation failed.
-  goto :failed
-)
-if not exist "%INNO_OUTPUT_DIR%\%INNO_PACKAGE%" (
-  echo ERROR: Inno update package was not produced.
-  goto :failed
-)
-if not exist "%INNO_OUTPUT_DIR%\%INNO_MANIFEST%" (
-  echo ERROR: Inno update manifest was not produced.
-  goto :failed
-)
-"%ISCC%" /Qp /O"%INNO_OUTPUT_DIR%" "%INNO_SCRIPT%"
+"%ISCC%" /Qp /DAppVersion=%RELEASE_VERSION% /DAppChannel=%FABLE_INNO_PACKAGE_CHANNEL% /O"%INNO_OUTPUT_DIR%" "%INNO_SCRIPT%"
 if errorlevel 1 (
   echo ERROR: Inno Setup compilation failed.
   goto :failed
@@ -234,8 +214,56 @@ for %%F in ("%INNO_OUTPUT_DIR%\%INNO_INSTALLER%") do if %%~zF EQU 0 (
   echo ERROR: The generated Inno Setup installer is empty.
   goto :failed
 )
-for %%F in ("%INNO_OUTPUT_DIR%\%INNO_PACKAGE%" "%INNO_OUTPUT_DIR%\%INNO_MANIFEST%") do if %%~zF EQU 0 (
-  echo ERROR: An Inno update artifact is empty.
+if not defined FABLE_INNO_SIGNTOOL_PATH (
+  echo ERROR: FABLE_INNO_SIGNTOOL_PATH is required to sign the final Inno installer.
+  goto :missing_inno_signing
+)
+if not exist "%FABLE_INNO_SIGNTOOL_PATH%" (
+  echo ERROR: The configured Inno signing tool does not exist.
+  goto :missing_inno_signing
+)
+if not defined FABLE_INNO_CERT_SHA1 (
+  echo ERROR: FABLE_INNO_CERT_SHA1 is required for Authenticode signing.
+  goto :missing_inno_signing
+)
+if not defined FABLE_INNO_EXPECTED_PUBLISHER_SUBJECT (
+  echo ERROR: FABLE_INNO_EXPECTED_PUBLISHER_SUBJECT is required for Authenticode verification.
+  goto :missing_inno_signing
+)
+if not defined FABLE_INNO_TIMESTAMP_URL (
+  echo ERROR: FABLE_INNO_TIMESTAMP_URL is required for Authenticode timestamping.
+  goto :missing_inno_signing
+)
+"%FABLE_INNO_SIGNTOOL_PATH%" sign /sha1 "%FABLE_INNO_CERT_SHA1%" /fd sha256 /tr "%FABLE_INNO_TIMESTAMP_URL%" /td sha256 "%INNO_OUTPUT_DIR%\%INNO_INSTALLER%"
+if errorlevel 1 (
+  echo ERROR: Authenticode signing of the final Inno installer failed.
+  goto :failed
+)
+"%FABLE_INNO_SIGNTOOL_PATH%" verify /pa "%INNO_OUTPUT_DIR%\%INNO_INSTALLER%"
+if errorlevel 1 (
+  echo ERROR: Authenticode verification of the final Inno installer failed.
+  goto :failed
+)
+powershell -NoProfile -NonInteractive -Command "$signature = Get-AuthenticodeSignature -FilePath '%INNO_OUTPUT_DIR%\%INNO_INSTALLER%'; if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -cne $env:FABLE_INNO_EXPECTED_PUBLISHER_SUBJECT -or $signature.SignerCertificate.Thumbprint.ToUpperInvariant() -ne $env:FABLE_INNO_CERT_SHA1.ToUpperInvariant()) { exit 1 }"
+if errorlevel 1 (
+  echo ERROR: Authenticode publisher subject and thumbprint policy failed.
+  goto :failed
+)
+set "FABLE_PROJECT_ROOT=%~dp0"
+set "FABLE_INNO_PACKAGE_OUTPUT_DIR=%INNO_OUTPUT_DIR%"
+set "FABLE_INNO_PACKAGE_VERSION=%RELEASE_VERSION%"
+set "FABLE_INNO_INSTALLER_PATH=%INNO_OUTPUT_DIR%\%INNO_INSTALLER%"
+"%~dp0src-tauri\target\release\fable-inno-package.exe"
+if errorlevel 1 (
+  echo ERROR: Inno manifest generation or independent verification failed.
+  goto :failed
+)
+if not exist "%INNO_OUTPUT_DIR%\%INNO_MANIFEST%" (
+  echo ERROR: Inno update manifest was not produced.
+  goto :failed
+)
+for %%F in ("%INNO_OUTPUT_DIR%\%INNO_MANIFEST%") do if %%~zF EQU 0 (
+  echo ERROR: The signed Inno update manifest is empty.
   goto :failed
 )
 
@@ -254,11 +282,6 @@ if errorlevel 1 (
   echo ERROR: Unable to move the verified Inno Setup installer into the release directory.
   goto :failed
 )
-move "%INNO_OUTPUT_DIR%\%INNO_PACKAGE%" "%OUTPUT_DIR%\%INNO_PACKAGE%" >nul
-if errorlevel 1 (
-  echo ERROR: Unable to move the verified Inno update package into the release directory.
-  goto :failed
-)
 move "%INNO_OUTPUT_DIR%\%INNO_MANIFEST%" "%OUTPUT_DIR%\%INNO_MANIFEST%" >nul
 if errorlevel 1 (
   echo ERROR: Unable to move the verified Inno update manifest into the release directory.
@@ -266,8 +289,8 @@ if errorlevel 1 (
 )
 rmdir "%STAGING_DIR%" >nul 2>nul
 
-echo Fable Launcher Beta 0.1.10 artifacts:
-for %%F in ("%OUTPUT_DIR%\%INSTALLER%" "%OUTPUT_DIR%\%SIGNATURE%" "%OUTPUT_DIR%\%INNO_INSTALLER%" "%OUTPUT_DIR%\%INNO_PACKAGE%" "%OUTPUT_DIR%\%INNO_MANIFEST%") do echo %%~nxF - %%~zF bytes
+echo Fable Launcher Beta %RELEASE_VERSION% artifacts:
+for %%F in ("%OUTPUT_DIR%\%INSTALLER%" "%OUTPUT_DIR%\%SIGNATURE%" "%OUTPUT_DIR%\%INNO_INSTALLER%" "%OUTPUT_DIR%\%INNO_MANIFEST%") do echo %%~nxF - %%~zF bytes
 popd
 endlocal
 exit /b 0
@@ -283,6 +306,7 @@ goto :failed
 echo Configure the dedicated Inno manifest signing metadata before building release artifacts.
 echo Required variables: FABLE_INNO_MANIFEST_KEY_ID, FABLE_INNO_MANIFEST_SIGNATURE.
 echo Required release metadata: FABLE_INNO_RELEASE_SEQUENCE, FABLE_INNO_ISSUED_AT, FABLE_INNO_EXPIRES_AT, FABLE_INNO_PACKAGE_BASE_URL.
+echo Required Authenticode metadata: FABLE_INNO_SIGNTOOL_PATH, FABLE_INNO_CERT_SHA1, FABLE_INNO_EXPECTED_PUBLISHER_SUBJECT, FABLE_INNO_TIMESTAMP_URL.
 echo No production Inno signing key or publisher identity is included in this repository.
 goto :failed
 

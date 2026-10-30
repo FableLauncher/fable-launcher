@@ -21,28 +21,27 @@ Automatic Inno updating remains disabled. The repository intentionally does not 
 ## Inno update package format
 
 The repository now defines, but does not activate, a separate Inno update
-artifact contract. A future Windows x64 package is named
-`FableLauncher-<version>-windows-x86_64.zip` and contains only the replaceable
-application files `fable-launcher.exe` and `resources/icon.ico`. It does not
-contain user data, the Inno installer, or `fable-launcher-updater.exe`.
+artifact contract. A Windows x64 update artifact is the complete installer
+named `FableLauncher-<version>-windows-x86_64-inno-setup.exe`. The installer
+contains only application-owned files and never packages user data.
 
 The accompanying `FableLauncher-Inno-update.json` manifest contains
-`schemaVersion`, product, channel, Windows platform and `x86_64` architecture,
+`schemaVersion: 2`, product, channel, Windows platform and `x86_64` architecture,
 version, `issuedAt`, `expiresAt`, `releaseSequence`, and a `package` object
-with the exact filename, HTTPS URL, byte size, and lowercase SHA-256 digest.
+with `packageType: "inno-setup-exe"`, exact filename, HTTPS URL, byte size,
+and lowercase SHA-256 digest.
 Its detached `ed25519` signature has a separate key ID and trust contract from
 the Tauri/NSIS updater. The Rust validator reuses the pinned JCS
 canonicalization and Ed25519 primitives, but no production Inno public key,
 signature, or Authenticode publisher identity is configured.
 
-`fable-inno-package` creates the ZIP from the actual release executable and
-icon, then derives the manifest size and digest from the resulting bytes. It
-uses stable entry order and fixed ZIP timestamps, rejects non-regular or empty
-inputs, validates the final archive's exact two-entry contract, and refuses to
-overwrite an existing package or manifest. The final ZIP must not be modified
-after its size and SHA-256 have been placed in the manifest.
+`fable-inno-package` reads the final installer produced by the real Inno Setup
+6 compiler, then derives the manifest size and digest from those exact bytes.
+It rejects missing, non-regular, empty, or incorrectly named installers and
+refuses to overwrite an existing manifest. The installer must be signed and
+verified before its size and SHA-256 are placed in the manifest.
 
-The builder signs the schema-version-1 manifest with an explicitly supplied
+The builder signs the schema-version-2 manifest with an explicitly supplied
 Ed25519 raw 32-byte seed encoded as Base64 through
 `FABLE_INNO_MANIFEST_SIGNING_KEY`, or through
 `FABLE_INNO_MANIFEST_SIGNING_KEY_PATH` pointing to a protected text file with
@@ -81,6 +80,7 @@ FABLE_PROJECT_ROOT=<repository root>
 FABLE_INNO_PACKAGE_OUTPUT_DIR=<dedicated output directory>
 FABLE_INNO_PACKAGE_VERSION=<release version>
 FABLE_INNO_PACKAGE_CHANNEL=beta
+FABLE_INNO_INSTALLER_PATH=<final signed Inno installer path>
 FABLE_INNO_RELEASE_SEQUENCE=<positive sequence>
 FABLE_INNO_ISSUED_AT=<RFC3339 UTC time>
 FABLE_INNO_EXPIRES_AT=<RFC3339 UTC time within seven days>
