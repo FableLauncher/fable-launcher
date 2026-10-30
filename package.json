@@ -1,0 +1,40 @@
+{
+  "name": "fable-launcher",
+  "private": true,
+  "version": "0.1.10",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "prebuild": "node scripts/sync-app-version.mjs",
+    "build": "tsc && vite build",
+    "test": "node --test tests/account-avatar.test.mjs tests/account-state.test.mjs tests/app-version.test.mjs tests/console.test.mjs tests/content-compatibility.test.mjs tests/content-format.test.mjs tests/content-markdown.test.mjs tests/content-search.test.mjs tests/downloads-navigation.test.mjs tests/featured-content.test.mjs tests/installation-queue.test.mjs tests/instance-export.test.mjs tests/instance-fabric-api.test.mjs tests/instance-name.test.mjs tests/latest-updated.test.mjs tests/library.test.mjs tests/modpack-installation.test.mjs tests/neoforge-version-filter.test.mjs tests/notifications.test.mjs tests/offline-username-moderation.test.mjs tests/settings.test.mjs tests/skin-library.test.mjs tests/startup.test.mjs tests/storage-settings.test.mjs tests/update-flow.test.mjs",
+    "preview": "vite preview",
+    "tauri": "node scripts/run-tauri.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2.8.1",
+    "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/plugin-updater": "^2.14.1",
+    "lucide-react": "^1.49.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "rehype-raw": "^7.0.0",
+    "rehype-sanitize": "^6.0.0",
+    "rehype-stringify": "^10.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
+    "skinview3d": "^3.4.2",
+    "unified": "^11.0.5"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^6.0.2",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.16"
+  }
+}
