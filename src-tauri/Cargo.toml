@@ -1,0 +1,68 @@
+[package]
+name = "fable-launcher"
+default-run = "fable-launcher"
+version = "0.1.10"
+description = "A Tauri App"
+authors = ["you"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "fable_launcher_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "=2.14.1"
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls", "stream"] }
+futures-util = "0.3"
+semver = "1"
+regex = "1"
+md-5 = "0.10"
+shlex = "1"
+sha1 = { version = "0.10", features = ["oid"] }
+sha2 = "0.10"
+rsa = { version = "0.9", features = ["pem"] }
+tower-http = { version = "0.6", features = ["limit", "timeout"] }
+png = "0.17.16"
+base64 = "0.22"
+hex = "0.4"
+ed25519-dalek = "2"
+serde_json_canonicalizer = "=0.4.1"
+time = { version = "0.3", features = ["parsing"] }
+url = "2"
+discord-rich-presence = "1.1"
+open = { version = "5", features = ["shellexecute-on-windows"] }
+rand = "0.8"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+sysinfo = "0.35"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+verifysign = "=1.0.1"
+
+
+# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

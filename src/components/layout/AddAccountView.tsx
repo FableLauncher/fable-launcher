@@ -1,0 +1,103 @@
+import { useEffect, useRef } from "react";
+import { UserRound, X } from "lucide-react";
+import fableLogoUrl from "../../assets/fable-logo.jpeg";
+
+interface AddAccountViewProps {
+  isOpen: boolean;
+  required?: boolean;
+  accountLoadError?: string | null;
+  onClose: () => void;
+  onMicrosoft: () => void;
+  onOffline: () => void;
+  onRetryAccounts?: () => void;
+}
+
+export function AddAccountView({
+  isOpen,
+  required = false,
+  accountLoadError = null,
+  onClose,
+  onMicrosoft,
+  onOffline,
+  onRetryAccounts,
+}: AddAccountViewProps) {
+  const dialogRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (required) {
+          event.preventDefault();
+          return;
+        }
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = dialogRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+      if (!focusable?.length) {
+        if (required) {
+          event.preventDefault();
+          dialogRef.current?.focus();
+        }
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    const firstFocusable = dialogRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+    (firstFocusable ?? dialogRef.current)?.focus();
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose, required, accountLoadError]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className={`account-selector-backdrop${required ? " required" : ""}`}
+      onClick={(event) => {
+        if (!required && event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section ref={dialogRef} className="account-selector" role="dialog" aria-modal="true" aria-labelledby="account-selector-title" tabIndex={-1}>
+        {!required ? (
+          <button type="button" className="account-selector-close" onClick={onClose} aria-label="Close account selection" title="Close">
+            <X size={18} />
+          </button>
+        ) : null}
+
+        <div className="account-selector-content">
+          <span className="account-selector-emblem" aria-hidden="true"><img src={fableLogoUrl} alt="" /></span>
+          <h1 id="account-selector-title">Welcome to Fable Launcher</h1>
+          <p>Add a new account to continue</p>
+
+          <div className="account-selector-options">
+            <button type="button" className="account-selector-option microsoft" onClick={onMicrosoft}>
+              <span className="microsoft-mark" aria-hidden="true"><i /><i /><i /><i /></span>
+              <span>Microsoft</span>
+            </button>
+            <button type="button" className="account-selector-option offline" onClick={onOffline}>
+              <UserRound size={21} aria-hidden="true" />
+              <span>Offline</span>
+            </button>
+          </div>
+          {accountLoadError ? (
+            <div className="account-selector-error" role="alert">
+              <span>{accountLoadError}</span>
+              {onRetryAccounts ? <button type="button" onClick={onRetryAccounts}>Try again</button> : null}
+            </div>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+}
