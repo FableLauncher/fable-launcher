@@ -2,17 +2,14 @@
 use tauri::Manager;
 
 mod auth;
-#[allow(dead_code)]
-mod authenticode;
 mod discord_presence;
 mod downloads;
-mod inno_manifest;
-#[allow(dead_code)]
-mod inno_pipeline;
-pub mod inno_update;
+pub mod github_updater;
+pub mod install_mutex;
 mod instances;
 mod java;
 mod loaders;
+pub mod manual_installation;
 mod minecraft;
 mod notifications;
 mod offline;
@@ -23,6 +20,8 @@ mod startup;
 mod system;
 mod tray;
 mod updater;
+
+pub use system::atomic_replace;
 
 #[tauri::command]
 async fn get_java_runtimes(app: tauri::AppHandle) -> Result<Vec<java::JavaRuntime>, String> {
@@ -171,6 +170,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            app.manage(install_mutex::InstallMutex::acquire()?);
             app.manage(discord_presence::PresenceManager::new(app.handle().clone()));
             app.manage(tray::TrayManager::initialize(app.handle()));
             if updater::enabled() {
@@ -203,13 +203,9 @@ pub fn run() {
             greet,
             updater::get_update_channel,
             updater::get_update_capability,
-            inno_update::get_inno_update_status,
-            inno_update::check_inno_update,
-            #[cfg(fable_inno_read_only_check)]
-            inno_update::check_inno_manifest_read_only,
-            inno_update::download_inno_update,
-            inno_update::cancel_inno_update,
-            inno_update::request_inno_update_installation,
+            github_updater::get_inno_update_state,
+            github_updater::check_for_inno_updates,
+            github_updater::start_inno_update,
             instances::get_instances,
             instances::get_storage_report,
             instances::refresh_managed_minecraft_versions,
@@ -290,6 +286,8 @@ pub fn run() {
             auth::remove_account,
             system::get_system_memory,
             system::get_disk_space,
+            system::get_application_info,
+            system::get_application_info,
             skins::list_skins,
             skins::pick_skin_file,
             skins::lookup_minecraft_skin,

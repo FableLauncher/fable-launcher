@@ -8,6 +8,19 @@ export type LauncherUpdateState =
   | { status: "handoff"; version: string }
   | { status: "warning"; message: string };
 
+export function formatDownloadSize(bytes: number): string {
+  const safeBytes = Number.isFinite(bytes) ? Math.max(0, bytes) : 0;
+  if (safeBytes >= 1_000_000_000) return `${(safeBytes / 1_000_000_000).toFixed(1)} GB`;
+  return `${(safeBytes / 1_000_000).toFixed(1)} MB`;
+}
+
+export function formatDownloadProgress(downloadedBytes: number, totalBytes: number | null): string {
+  const downloaded = formatDownloadSize(downloadedBytes);
+  return totalBytes === null
+    ? `${downloaded} downloaded`
+    : `${downloaded} / ${formatDownloadSize(totalBytes)}`;
+}
+
 export function compareVersions(left: string, right: string): number | null {
   const parse = (value: string) => {
     const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(value.trim());

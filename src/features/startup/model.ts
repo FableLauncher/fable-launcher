@@ -7,7 +7,6 @@ export type StartupStage =
   | "checkingDirectories"
   | "loadingConfiguration"
   | "loadingInstances"
-  | "checkingUpdates"
   | "downloadingUpdate"
   | "verifyingUpdate"
   | "checkingAccounts"
@@ -188,10 +187,8 @@ export function createStartupState(attemptId: string): StartupState {
   return { status: "loading", attemptId, stage: "initializing", progress: 0 };
 }
 
-export function startupStatusMessage(stage: StartupStage): string {
-  return stage === "checkingUpdates"
-    ? "Checking for updates..."
-    : "Starting Fable Launcher...";
+export function startupStatusMessage(_stage: StartupStage): string {
+  return "Starting launcher";
 }
 
 export function reduceStartupState(state: StartupState, action: StartupAction): StartupState {

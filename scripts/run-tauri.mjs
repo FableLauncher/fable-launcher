@@ -1,10 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
-import { syncAppVersion } from "./sync-app-version.mjs";
+import { readAppVersion, syncAppVersion } from "./sync-app-version.mjs";
 import {
   createTauriUpdaterConfig,
   getTauriUpdaterChannel,
@@ -36,28 +35,7 @@ try {
       throw new Error("Signed updater builds require TAURI_SIGNING_PRIVATE_KEY; no key contents were logged.");
     }
 
-    const versionConfigPath = resolve(rootDirectory, "src/config/appVersion.ts");
-    const source = await readFile(versionConfigPath, "utf8");
-    const sourceFile = ts.createSourceFile(versionConfigPath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-    const declaration = sourceFile.statements
-      .filter(ts.isVariableStatement)
-      .flatMap((statement) => statement.declarationList.declarations)
-      .find((item) => ts.isIdentifier(item.name) && item.name.text === "APP_VERSION");
-    const initializer = declaration?.initializer;
-    const config = initializer && ts.isAsExpression(initializer) ? initializer.expression : initializer;
-    if (!config || !ts.isObjectLiteralExpression(config)) {
-      throw new Error("APP_VERSION must be an object literal to select the updater channel.");
-    }
-    const betaProperty = config.properties.find((item) =>
-      ts.isPropertyAssignment(item) && ts.isIdentifier(item.name) && item.name.text === "beta",
-    );
-    if (!betaProperty || !ts.isPropertyAssignment(betaProperty)) {
-      throw new Error("APP_VERSION.beta must be an explicit boolean literal.");
-    }
-    const betaValue = betaProperty.initializer;
-    const beta = ts.isBooleanLiteral(betaValue)
-      ? betaValue.kind === ts.SyntaxKind.TrueKeyword
-      : undefined;
+    const { beta } = await readAppVersion(rootDirectory);
     const channel = getTauriUpdaterChannel(beta);
 
     const publicKey = await readTauriPublicKey(resolve(publicKeyPath));

@@ -11241,39 +11241,68 @@
 }
 
 .global-settings-about {
-  justify-items: start;
-  padding: 12px 4px;
+  display: grid;
+  justify-items: stretch;
+  gap: 18px;
+  padding: 4px 0;
+}
+
+.global-settings-about-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  padding: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.global-settings-about-column {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 18px;
+}
+
+.global-settings-about-value {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.global-settings-about-value > span {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+.global-settings-about-value > strong {
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .global-settings-about-logo {
-  width: 46px;
-  height: 46px;
+  width: 64px;
+  height: 64px;
+  justify-self: end;
   display: block;
-  flex: 0 0 46px;
-  border: 1px solid var(--accent-blue-border);
-  border-radius: 13px;
-  background: #fff;
-  -webkit-mask-position: center;
-  mask-position: center;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-size: contain;
-  mask-size: contain;
-  mask-mode: luminance;
+  object-fit: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: transparent;
 }
 
-.global-settings-about h4 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.global-settings-about-updates {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
 }
 
-.global-settings-about > p {
-  max-width: 430px;
+.global-settings-about-updates h4 {
   margin: 0;
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  line-height: 1.5;
 }
 
 .global-settings-support-link {
@@ -11306,6 +11335,22 @@
 .global-settings-support-link:focus-visible {
   outline: 2px solid var(--accent-hover);
   outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .global-settings-about-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .global-settings-about-column:last-child {
+    grid-template-columns: minmax(0, 1fr) 64px;
+    align-items: end;
+  }
+
+  .global-settings-about-column:last-child .global-settings-about-logo {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

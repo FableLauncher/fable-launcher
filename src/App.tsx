@@ -2,7 +2,6 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
-import { check as checkTauriForUpdates, type Update } from "@tauri-apps/plugin-updater";
 import { CreateInstanceDialog, InstanceActionsDialog } from "./components/instances/InstanceDialogs";
 import { InstanceImportDialog } from "./components/instances/InstanceImportDialog";
 import { AddAccountView } from "./components/layout/AddAccountView";
@@ -12,7 +11,6 @@ import { BetaWarningDialog } from "./components/layout/BetaWarningDialog";
 import { StartupFailureScreen, StartupScreen, verifyStartupLogo } from "./components/layout/StartupScreen";
 import { APP_VERSION, getBetaReleaseInfo } from "./config/appVersion.ts";
 import { TopBar } from "./components/layout/TopBar";
-import { InnoUpdateNotification } from "./components/layout/InnoUpdateNotification";
 import { Button } from "./components/ui/Button";
 import { Modal } from "./components/ui/Modal";
 import { Toast, type ToastItem } from "./components/ui/Toast";
@@ -37,7 +35,7 @@ import {
   type NotificationSeverity,
 } from "./features/notifications/model";
 import { DEFAULT_LAUNCHER_PREFERENCES, getAccentForeground, shouldShowNotificationToast, type LauncherPreferences } from "./features/settings/preferences";
-import { createStartupState, normalizeStartupFailure, presentStartupSuccess, reduceStartupState, runStartupAttempt, startStartupAttemptAfterCommit, StartupStatusPresenter, type StartupProgressEvent, type StartupReport, type StartupStage, type StartupUpdateStatus } from "./features/startup/model";
+import { createStartupState, normalizeStartupFailure, presentStartupSuccess, reduceStartupState, runStartupAttempt, startStartupAttemptAfterCommit, StartupStatusPresenter, type StartupProgressEvent, type StartupReport, type StartupStage } from "./features/startup/model";
 import { Browse } from "./pages/Browse";
 import { Downloads } from "./pages/Downloads";
 import { Home } from "./pages/Home";
@@ -53,99 +51,93 @@ import { compatibleVersionForInstance, type InstallableContentType } from "./fea
 import { InstallationQueueManager, type InstallationQueueJob } from "./features/content/installationQueue";
 import type { InstanceAction } from "./components/instances/InstanceActionMenu";
 import { isUsableAccount } from "./features/accounts/validation";
-import { isNewerVersion, type LauncherUpdateState } from "./features/updates/model";
+import { checkForInnoUpdates, getInnoUpdateState, startInnoUpdate, type InnoUpdateProgress } from "./features/updates/inno";
 import type { AccountState, BrowseCategory, ContentInstallResult, ContentUpdateCheck, CreateInstanceSettings, Instance, InstanceOrganization, InstanceSettingsUpdate, LauncherConfig, LibraryGroup, MinecraftExited, MinecraftInstallProgress, MinecraftLaunchState, MinecraftOutput, OfflineProfile } from "./types/instance";
 import "./App.css";
 import "./fable-theme.css";
 
 type InstanceActionMode = "settings" | "rename" | "delete" | "duplicate";
 
-type InnoReadOnlyManifestCheckResult = {
-  status: string;
-  version?: string;
-  releaseSequence?: number;
-  keyId?: string;
-  packageUrl?: string;
-  packageSize?: number;
-  packageSha256?: string;
-  message?: string;
-};
-
-const isReadOnlyHarnessEnabled =
-  import.meta.env.VITE_FABLE_INNO_READ_ONLY_HARNESS_ENABLED === "1";
-const shouldAutoCheckInnoUpdates = () => false;
-
-function ReadOnlyManifestHarness() {
-  const [result, setResult] = useState<InnoReadOnlyManifestCheckResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const runCheck = async () => {
-    setBusy(true);
-    setError(null);
-    setResult(null);
-    try {
-      const payload = await invoke("check_inno_manifest_read_only") as InnoReadOnlyManifestCheckResult;
-      setResult(payload);
-    } catch (caught) {
-      setError(
-        typeof caught === "string"
-          ? caught
-          : caught instanceof Error
-            ? caught.message
-            : "The read-only manifest validation failed.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div style={{
-      margin: "1rem 1.5rem 0",
-      padding: "1rem 1.25rem",
-      border: "1px solid rgba(132, 168, 255, 0.35)",
-      borderRadius: 12,
-      background: "rgba(17, 22, 34, 0.9)",
-      boxShadow: "0 12px 32px rgba(10, 12, 18, 0.35)",
-    }}>
-      <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.1rem" }}>Development / Test: Read-Only Manifest Check</h2>
-      <p style={{ margin: "0 0 0.75rem", color: "#dce4ff" }}>
-        Checks the signed update manifest without downloading the package or staging any update files.
-      </p>
-      <Button type="button" variant="primary" onClick={() => void runCheck()} disabled={busy}>
-        {busy ? "Checking..." : "Run Read-Only Manifest Check"}
-      </Button>
-      {error ? (
-        <div role="alert" style={{ marginTop: "0.75rem", color: "#ffb4b4" }}>
-          {error}
-        </div>
-      ) : null}
-      {result ? (
-        <div style={{ marginTop: "0.75rem", display: "grid", gap: "0.35rem" }}>
-          <div><strong>Status:</strong> {result.status}</div>
-          <div><strong>Message:</strong> {result.message ?? "—"}</div>
-          <div><strong>Installed Version:</strong> {APP_VERSION.version}</div>
-          <div><strong>Channel:</strong> {APP_VERSION.beta ? "beta" : "stable"}</div>
-          <div><strong>Manifest Version:</strong> {result.version ?? "—"}</div>
-          <div><strong>Release Sequence:</strong> {result.releaseSequence ?? "—"}</div>
-          <div><strong>Trusted Key ID:</strong> {result.keyId ?? "—"}</div>
-          <div><strong>Package URL:</strong> {result.packageUrl ?? "—"}</div>
-          <div><strong>Package Size:</strong> {result.packageSize ? `${result.packageSize} bytes` : "—"}</div>
-          <div><strong>Package SHA-256:</strong> {result.packageSha256 ?? "—"}</div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 function App() {
   const [attempt, setAttempt] = useState(0);
   const [startupState, dispatchStartup] = useReducer(reduceStartupState, createStartupState(""));
   const [presentedStage, setPresentedStage] = useState<StartupStage>("initializing");
+  const [innoUpdate, setInnoUpdate] = useState<InnoUpdateProgress>(() => ({
+    operationId: null,
+    status: "idle",
+    channel: APP_VERSION.beta ? "beta" : "stable",
+    installedVersion: APP_VERSION.version,
+    availableVersion: null,
+    downloadedBytes: 0,
+    totalBytes: null,
+    percentage: null,
+    bytesPerSecond: null,
+    message: null,
+    errorCode: null,
+  }));
   const splashVisibleAt = useRef<number | null>(null);
   const onSplashVisible = useCallback(() => {
     splashVisibleAt.current ??= performance.now();
+  }, []);
+
+  const checkAndStartInnoUpdate = useCallback(async () => {
+    try {
+      const checked = await checkForInnoUpdates();
+      setInnoUpdate(checked);
+      if (checked.status !== "updateAvailable") return checked;
+      const started = await startInnoUpdate();
+      setInnoUpdate(started);
+      return started;
+    } catch (error: unknown) {
+      const failed: InnoUpdateProgress = {
+        operationId: crypto.randomUUID(),
+        status: "failed",
+        channel: APP_VERSION.beta ? "beta" : "stable",
+        installedVersion: APP_VERSION.version,
+        availableVersion: null,
+        downloadedBytes: 0,
+        totalBytes: null,
+        percentage: null,
+        bytesPerSecond: null,
+        message: typeof error === "string" ? error : "Unable to check for updates. Check your connection and try again.",
+        errorCode: "updaterUnavailable",
+      };
+      setInnoUpdate(failed);
+      return failed;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    const initializeUpdater = async () => {
+      const stop = await listen<InnoUpdateProgress>("inno-update-progress", (event) => {
+        if (active) setInnoUpdate(event.payload);
+      });
+      if (!active) {
+        stop();
+        return;
+      }
+      unlisten = stop;
+      const snapshot = await getInnoUpdateState();
+      if (active) setInnoUpdate(snapshot);
+    };
+    void initializeUpdater().catch((error: unknown) => {
+      console.warn("Launcher updater state is unavailable; startup will continue.", error);
+      if (!active) return;
+      setInnoUpdate((current) => ({
+        ...current,
+        operationId: current.operationId ?? crypto.randomUUID(),
+        status: "failed",
+        message: "The Fable Launcher update check could not be completed. You can continue using the launcher.",
+        errorCode: "updaterUnavailable",
+      }));
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -153,9 +145,10 @@ function App() {
       ? crypto.randomUUID()
       : `startup-${Date.now()}-${attempt}`;
     const controller = new AbortController();
-    setPresentedStage("initializing");
+    const initialStage: StartupStage = "initializing";
+    setPresentedStage(initialStage);
     const statusPresenter = new StartupStatusPresenter(
-      "initializing",
+      initialStage,
       setPresentedStage,
       controller.signal,
     );
@@ -163,28 +156,36 @@ function App() {
 
     void startStartupAttemptAfterCommit(controller.signal, async () => {
       try {
-        const report = isTauri()
-          ? await runStartupAttempt(attemptId, {
+        let showStartupProgress = false;
+        let latestStartupStage: StartupStage | null = null;
+        const reportPromise = isTauri()
+          ? runStartupAttempt(attemptId, {
             listen: async (onProgress) => {
               return listen<StartupProgressEvent>("startup-progress", (event) => onProgress(event.payload));
             },
             checkResources: verifyStartupLogo,
             validate: (id) => invoke<StartupReport>("validate_startup", { attemptId: id }),
           }, controller.signal, (event) => {
-            if (event.stage !== "initializing") statusPresenter.push(event.stage);
+            if (event.stage !== "initializing") {
+              if (showStartupProgress) statusPresenter.push(event.stage);
+              else latestStartupStage = event.stage;
+            }
             dispatchStartup({ type: "progress", event });
-          })
-          : {
+          },
+          )
+          : Promise.resolve({
             preferences: DEFAULT_LAUNCHER_PREFERENCES,
             libraryGroups: [],
             instanceOrganization: {},
             instances: [],
             accountState: { accounts: [], activeAccountId: null },
-          };
+            accountStateError: null,
+          });
         if (controller.signal.aborted) return;
-        if (isTauri() && shouldAutoCheckInnoUpdates()) {
-          // Kept for future explicit approval flows; the current repository never auto-authorizes an Inno install.
-        }
+        showStartupProgress = true;
+        statusPresenter.push(latestStartupStage ?? "checkingDirectories");
+        const report = await reportPromise;
+        if (controller.signal.aborted) return;
         if (isTauri()) {
           const current = report.accountState.accounts.find((account) => account.id === report.accountState.activeAccountId) ?? null;
           if (!isUsableAccount(current)) {
@@ -229,7 +230,12 @@ function App() {
   if (startupState.status === "ready" || startupState.status === "exiting") {
     return (
       <>
-        <LauncherApp bootstrap={startupState.report} startupEntering={startupState.status === "exiting"} />
+        <LauncherApp
+          bootstrap={startupState.report}
+          startupEntering={startupState.status === "exiting"}
+          innoUpdate={innoUpdate}
+          onCheckInnoUpdates={checkAndStartInnoUpdate}
+        />
         {startupState.status === "exiting" ? (
           <StartupScreen
             stage="finalizing"
@@ -256,22 +262,27 @@ function App() {
     <StartupScreen
       stage={startupState.status === "loading" || startupState.status === "completing" ? presentedStage : "finalizing"}
       progress={startupState.status === "loading" ? startupState.progress : 100}
+      updateProgress={innoUpdate}
       onVisible={onSplashVisible}
     />
   );
 }
 
-function LauncherApp({ bootstrap, startupEntering = false }: { bootstrap: StartupReport; startupEntering?: boolean }) {
+function LauncherApp({
+  bootstrap,
+  startupEntering = false,
+  innoUpdate,
+  onCheckInnoUpdates,
+}: {
+  bootstrap: StartupReport;
+  startupEntering?: boolean;
+  innoUpdate: InnoUpdateProgress;
+  onCheckInnoUpdates: () => Promise<InnoUpdateProgress>;
+}) {
   const betaRelease = getBetaReleaseInfo();
-  const showReadOnlyHarness = isTauri() && isReadOnlyHarnessEnabled;
-  const [updateState, setUpdateState] = useState<LauncherUpdateState>({ status: "disabled" });
-  const updateCheckRef = useRef<Promise<StartupUpdateStatus> | null>(null);
-  const updateVersion = updateState.status === "available" || updateState.status === "downloading" || updateState.status === "installing" || updateState.status === "handoff"
-    ? updateState.version
-    : null;
-  const updateAvailable = updateState.status === "available";
-  const updateBusy = updateState.status === "downloading" || updateState.status === "installing" || updateState.status === "handoff";
-  const updateStatus = updateState.status;
+  const updateAvailable = innoUpdate.status === "updateAvailable";
+  const updateBusy = ["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status);
+  const updateStatus = innoUpdate.status;
   const [activePage, setActivePage] = useState<NavKey>("home");
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [browseInitialCategory, setBrowseInitialCategory] = useState<BrowseCategory>("Modpacks");
@@ -283,6 +294,21 @@ function LauncherApp({ bootstrap, startupEntering = false }: { bootstrap: Startu
   const launcherPreferencesLoading = false;
   const launcherPreferencesRef = useRef(launcherPreferences);
   const savedLauncherPreferencesRef = useRef(bootstrap.preferences);
+  useEffect(() => {
+    if (!isTauri() || !launcherPreferences.automaticUpdateChecksEnabled) return;
+    let active = true;
+    const checkAutomatically = () => {
+      void onCheckInnoUpdates().catch((error: unknown) => {
+        if (active) console.warn("Automatic launcher update check failed.", error);
+      });
+    };
+    checkAutomatically();
+    const timer = window.setInterval(checkAutomatically, 6 * 60 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [launcherPreferences.automaticUpdateChecksEnabled, onCheckInnoUpdates]);
   const [modalState, setModalState] = useState<{ title: string; message: string } | null>(null);
   const [instances, setInstances] = useState<Instance[]>(bootstrap.instances);
   const [libraryGroups, setLibraryGroups] = useState<LibraryGroup[]>(bootstrap.libraryGroups);
@@ -325,6 +351,14 @@ function LauncherApp({ bootstrap, startupEntering = false }: { bootstrap: Startu
   };
 
   const showToast = (message: string) => pushToast("Fable Launcher", message);
+
+  const reportedInnoFailureRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (innoUpdate.status !== "failed" || !innoUpdate.operationId) return;
+    if (reportedInnoFailureRef.current === innoUpdate.operationId) return;
+    reportedInnoFailureRef.current = innoUpdate.operationId;
+    showToast(innoUpdate.message ?? "The Fable Launcher update could not be completed.");
+  }, [innoUpdate.operationId, innoUpdate.status, innoUpdate.message]);
 
   useEffect(() => { instancesRef.current = instances; }, [instances]);
   useEffect(() => installationQueueRef.current?.subscribe(setInstallationJobs), []);
@@ -419,140 +453,6 @@ function LauncherApp({ bootstrap, startupEntering = false }: { bootstrap: Startu
   const offlineProfile = activeProfile?.accountType === "offline" ? activeProfile : null;
   const offlineProfileForDialog = accountState.accounts.find((account) => account.id === offlineProfileEditingId && account.accountType === "offline") as OfflineProfile | undefined ?? null;
   const accountRemovalTarget = accountState.accounts.find((account) => account.id === accountRemovalId) ?? null;
-
-  const checkForUpdates = async (): Promise<StartupUpdateStatus> => {
-    if (updateCheckRef.current) return updateCheckRef.current;
-    const check = (async (): Promise<StartupUpdateStatus> => {
-    if (!isTauri()) {
-      const status = { status: "disabled" } as const;
-      setUpdateState(status);
-      return status;
-    }
-    setUpdateState({ status: "checking" });
-    try {
-      const capability = await invoke<{ enabled: boolean; channel: string }>("get_update_capability");
-      if (!capability.enabled) {
-        const status = { status: "disabled" } as const;
-        setUpdateState(status);
-        return status;
-      }
-      const update = await checkTauriForUpdates();
-      if (!update) {
-        const status = { status: "upToDate" } as const;
-        setUpdateState(status);
-        return status;
-      }
-      const version = update.version;
-      await update.close();
-      if (!isNewerVersion(update.currentVersion, version)) {
-        const status = { status: "upToDate" } as const;
-        setUpdateState(status);
-        return status;
-      }
-      const status = { status: "available", version } as const;
-      setUpdateState(status);
-      return status;
-    } catch (error: unknown) {
-      console.error("Unable to check for Fable Launcher updates.", error);
-      const status = {
-        status: "warning",
-        message: "Fable Launcher updates couldn't be checked. You can continue using the launcher.",
-      } as const;
-      setUpdateState(status);
-      return status;
-    }
-    })();
-    updateCheckRef.current = check;
-    try {
-      return await check;
-    } finally {
-      if (updateCheckRef.current === check) updateCheckRef.current = null;
-    }
-  };
-
-  const installAvailableUpdate = async () => {
-    if (updateBusy) return;
-    if (updateState.status !== "available" || !updateVersion) return;
-    let update: Update | null = null;
-    try {
-      const capability = await invoke<{ enabled: boolean }>("get_update_capability");
-      if (!capability.enabled) {
-        setUpdateState({ status: "disabled" });
-        return;
-      }
-      update = await checkTauriForUpdates();
-      if (!update) {
-        update = null;
-        setUpdateState({ status: "upToDate" });
-        setModalState({
-          title: "Update no longer available",
-          message: "The update is no longer available from the configured release channel. Check for updates again later.",
-        });
-        return;
-      }
-      if (update.version !== updateVersion) {
-        const changedVersion = update.version;
-        await update.close();
-        update = null;
-        setUpdateState({ status: "available", version: changedVersion });
-        setModalState({
-          title: "Update changed",
-          message: "The available update changed since it was checked. Check for updates again before installing.",
-        });
-        return;
-      }
-      const targetVersion = update.version;
-      let downloadedBytes = 0;
-      setUpdateState({ status: "downloading", version: targetVersion, downloadedBytes, totalBytes: null });
-      await update.downloadAndInstall((event) => {
-        if (event.event === "Started") {
-          setUpdateState({ status: "downloading", version: targetVersion, downloadedBytes, totalBytes: event.data.contentLength ?? null });
-        } else if (event.event === "Progress") {
-          downloadedBytes += event.data.chunkLength;
-          setUpdateState((current) => current.status === "downloading"
-            ? { ...current, downloadedBytes }
-            : current);
-        } else {
-          setUpdateState({ status: "installing", version: targetVersion });
-        }
-      });
-      setUpdateState({ status: "handoff", version: targetVersion });
-    } catch (error: unknown) {
-      console.error("Tauri could not install the verified launcher update.", error);
-      setUpdateState({ status: "warning", message: "The update could not be installed. You can continue using Fable Launcher." });
-      setModalState({
-        title: "Update could not be installed",
-        message: "The update could not be verified and installed. No custom installer was run. You can keep using Fable Launcher.",
-      });
-    } finally {
-      if (update) {
-        try {
-          await update.close();
-        } catch (error: unknown) {
-          console.warn("Unable to release the Tauri updater resource.", error);
-        }
-      }
-    }
-  };
-
-  useEffect(() => {
-    if (!isTauri() || !launcherPreferences.automaticUpdateChecksEnabled) return;
-    let active = true;
-    const checkAutomatically = async () => {
-      const status = await checkForUpdates();
-      if (active && status.status === "available") {
-        showToast(`Fable Launcher ${status.version} is available. Select Update to install it.`);
-      }
-    };
-    void checkAutomatically();
-    const timer = window.setInterval(() => {
-      void checkAutomatically();
-    }, 6 * 60 * 60 * 1000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [launcherPreferences.automaticUpdateChecksEnabled]);
 
   const createNotification = async (input: NotificationInput, showUserToast = true) => {
     if (!isTauri()) return;
@@ -1766,14 +1666,16 @@ function LauncherApp({ bootstrap, startupEntering = false }: { bootstrap: Startu
       data-animation-intensity={launcherPreferences.animationIntensity}
       data-theme="dark"
     >
-      {showReadOnlyHarness ? <ReadOnlyManifestHarness /> : null}
+      {["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)
+        ? <StartupScreen stage="initializing" progress={0} updateProgress={innoUpdate} />
+        : null}
       <div className="launcher-background" inert={accountRequired} aria-hidden={accountRequired || undefined}>
         <TopBar
           pageTitle={pageTitle}
           updateAvailable={updateAvailable}
           updateBusy={updateBusy}
           updateStatus={updateStatus}
-          onInstallUpdate={() => void installAvailableUpdate()}
+          onInstallUpdate={() => void onCheckInnoUpdates()}
           activeProfile={activeProfile}
           avatarRefreshKey={avatarRefreshKey}
           accounts={accountState.accounts}
@@ -1791,7 +1693,6 @@ function LauncherApp({ bootstrap, startupEntering = false }: { bootstrap: Startu
       {!accountRequired && betaRelease ? <BetaWarningDialog isReady={!launcherPreferencesLoading && !instancesLoading} release={betaRelease} /> : null}
 
       {!accountRequired ? <Toast toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} /> : null}
-      {!accountRequired ? <InnoUpdateNotification onError={showToast} /> : null}
 
       <AddAccountView
         isOpen={addAccountOpen || (accountRequired && !offlineProfileOpen && !microsoftAuthOpen)}
@@ -1878,8 +1779,8 @@ function LauncherApp({ bootstrap, startupEntering = false }: { bootstrap: Startu
       <Settings
         isOpen={globalSettingsOpen}
         preferences={launcherPreferences}
-        updateStatus={updateStatus}
-        onCheckUpdates={checkForUpdates}
+        innoUpdate={innoUpdate}
+        onCheckInnoUpdates={onCheckInnoUpdates}
         onPreviewAppearance={previewLauncherAppearance}
         onDiscardAppearancePreview={discardLauncherAppearancePreview}
         onClose={() => setGlobalSettingsOpen(false)}

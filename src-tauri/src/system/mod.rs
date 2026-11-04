@@ -24,6 +24,13 @@ pub struct DiskSpace {
     pub available_bytes: u64,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplicationInfo {
+    pub os_version: String,
+    pub architecture: String,
+}
+
 pub fn atomic_replace(source: &Path, destination: &Path) -> io::Result<()> {
     #[cfg(windows)]
     if destination.exists() {
@@ -69,6 +76,33 @@ pub fn get_system_memory() -> SystemMemory {
         total_bytes,
         recommended_max_mb,
     }
+}
+
+#[tauri::command]
+pub fn get_application_info() -> ApplicationInfo {
+    let os_version = System::long_os_version()
+        .or_else(System::os_version)
+        .or_else(System::name)
+        .unwrap_or_else(|| std::env::consts::OS.to_string());
+    ApplicationInfo {
+        os_version,
+        architecture: application_architecture(std::env::consts::OS, std::env::consts::ARCH),
+    }
+}
+
+fn application_architecture(os: &str, arch: &str) -> String {
+    let label = match arch {
+        "x86_64" => "x64",
+        "x86" => "x86",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    let target_arch = match arch {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    format!("{label} ({os}-{target_arch})")
 }
 
 #[tauri::command]
@@ -184,7 +218,8 @@ fn query_disk_space(path: &Path) -> io::Result<DiskSpace> {
 #[cfg(test)]
 mod tests {
     use super::{
-        atomic_replace, disk_mount_point_for_path, disk_space_for_path, resolve_existing_directory,
+        application_architecture, atomic_replace, disk_mount_point_for_path, disk_space_for_path,
+        resolve_existing_directory,
     };
     use std::fs;
 
@@ -201,6 +236,29 @@ mod tests {
 
         assert_eq!(fs::read_to_string(&destination).unwrap(), "new value");
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn application_architecture_uses_runtime_target_constants() {
+        assert_eq!(
+            application_architecture("windows", "x86_64"),
+            "x64 (windows-x64)"
+        );
+        assert_eq!(
+            application_architecture("windows", "aarch64"),
+            "arm64 (windows-arm64)"
+        );
+        assert_eq!(application_architecture("linux", "x86"), "x86 (linux-x86)");
+    }
+
+    #[test]
+    fn application_info_reports_detected_os_version_and_architecture() {
+        let info = super::get_application_info();
+        assert!(!info.os_version.trim().is_empty());
+        assert!(info.architecture.contains(&application_architecture(
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        )));
     }
 
     #[test]

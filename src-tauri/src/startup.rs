@@ -171,7 +171,6 @@ pub async fn validate_startup(
     app: tauri::AppHandle,
     attempt_id: String,
 ) -> Result<StartupReport, StartupFailure> {
-    crate::inno_update::confirm_startup_transaction();
     let updater_app = app.clone();
     let progress_attempt_id = attempt_id.clone();
     let mut report = tauri::async_runtime::spawn_blocking(move || {
@@ -390,6 +389,25 @@ mod tests {
         prepare_startup_directories(&directory.0.join("app-data")).unwrap();
 
         assert_eq!(fs::read(personal.join("world.dat")).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn stale_updater_records_do_not_block_startup_directory_preparation() {
+        let directory = TestDirectory::new();
+        let installation = directory.0.join("manual-install");
+        let recovery = installation.join(".fable-inno-update");
+        fs::create_dir_all(&recovery).unwrap();
+        let journal = recovery.join("old-transaction.json");
+        let interrupted = recovery.join("old-transaction.json.part");
+        fs::write(&journal, b"obsolete journal").unwrap();
+        fs::write(&interrupted, b"interrupted journal").unwrap();
+
+        let app_data = directory.0.join("app-data");
+        prepare_startup_directories(&app_data).unwrap();
+
+        assert!(journal.exists());
+        assert!(interrupted.exists());
+        assert!(app_data.join("instances").is_dir());
     }
 
     #[test]

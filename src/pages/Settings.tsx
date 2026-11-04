@@ -25,13 +25,19 @@ import { Button } from "../components/ui/Button";
 import { Toggle } from "../components/ui/Toggle";
 import { JavaManager } from "../components/settings/JavaManager";
 import { InstanceIconImage } from "../components/instances/InstanceIconImage";
-import { AppVersionLabel } from "../components/layout/AppVersionLabel";
 import { Modal } from "../components/ui/Modal";
-import fableLogoUrl from "../assets/fable-logo.jpeg";
+import fableLogoUrl from "../../src-tauri/icons/128x128.png";
+import { APP_VERSION } from "../config/appVersion.ts";
 import { applyAppearancePreset, DEFAULT_LAUNCHER_PREFERENCES, validateAppearancePreferences, validateMemoryDefaults, type LauncherPreferences } from "../features/settings/preferences";
 import { formatStorageBytes, sortStorageInstances, type StorageSortDirection, type StorageSortField } from "../features/settings/storage";
-import type { StartupUpdateStatus } from "../features/startup/model";
+import { formatDownloadProgress } from "../features/updates/model";
+import type { InnoUpdateProgress } from "../features/updates/inno";
 import type { JavaRuntime, JavaSource, LauncherConfig, MinecraftVersion, StorageInstance, StorageReport, SystemMemory } from "../types/instance";
+
+interface ApplicationInfo {
+  osVersion: string;
+  architecture: string;
+}
 
 type SettingsCategory =
   | "Minecraft"
@@ -56,8 +62,8 @@ export interface SettingsDraft {
 interface SettingsProps {
   isOpen: boolean;
   preferences: LauncherPreferences;
-  updateStatus: string;
-  onCheckUpdates: () => Promise<StartupUpdateStatus>;
+  innoUpdate: InnoUpdateProgress;
+  onCheckInnoUpdates: () => Promise<InnoUpdateProgress>;
   onPreviewAppearance: (preferences: LauncherPreferences) => void;
   onDiscardAppearancePreview: () => void;
   onClose: () => void;
@@ -91,7 +97,7 @@ const descriptions: Record<SettingsCategory, string> = {
   Discord: "Manage the activity shared with Discord Rich Presence.",
   Updates: "Choose automatic update behavior and check for updates manually.",
   Advanced: "Reset saved launcher preferences.",
-  About: "Application version, update state, and support information.",
+  About: "App version, build, and update settings",
 };
 
 const searchableSettings: { label: string; category: SettingsCategory; terms: string }[] = [
@@ -137,23 +143,53 @@ function SettingsRow({ title, description, children }: { title: string; descript
 
 function describeUpdateStatus(status: string) {
   switch (status) {
-    case "disabled": return "Disabled";
-    case "checking": return "Checking…";
+    case "idle": return "Not checked";
+    case "checking": return "Checking for updates...";
     case "upToDate": return "Up to date";
-    case "available": return "Update available";
-    case "downloading": return "Downloading…";
-    case "installing": return "Installing…";
-    case "handoff": return "Restarting to finish";
-    case "warning": return "Check warning";
+    case "updateAvailable": return "Update available";
+    case "downloading": return "Downloading update...";
+    case "verifying": return "Verifying update...";
+    case "preparingInstall": return "Preparing update...";
+    case "installing": return "Installing update...";
+    case "restarting": return "Restarting Fable Launcher...";
+    case "completed": return "Completed";
+    case "manualInstallationRequired": return "Unavailable for this installation";
+    case "failed": return "Needs attention";
     default: return status;
   }
+}
+
+function describeUpdaterAvailability(status: string, desktop: boolean) {
+  if (!desktop) return "Desktop app required";
+  if (status === "manualInstallationRequired") return "Unavailable for this installation";
+  if (status === "failed") return "Check failed";
+  if (status === "idle") return "Not checked";
+  return "Available";
+}
+
+function describeUpdateProgress(progress: InnoUpdateProgress) {
+  if (progress.status === "downloading") {
+    const speed = progress.bytesPerSecond === null
+      ? ""
+      : ` · ${(progress.bytesPerSecond / 1_000_000).toFixed(1)} MB/s`;
+    const percentage = progress.totalBytes === null || progress.percentage === null
+      ? ""
+      : ` · ${progress.percentage}%`;
+    return `Downloading update... ${formatDownloadProgress(progress.downloadedBytes, progress.totalBytes)}${speed}${percentage}`;
+  }
+  if (progress.status === "checking") return "Checking for updates...";
+  if (progress.status === "verifying") return "Verifying update...";
+  if (progress.status === "preparingInstall") return "Preparing update...";
+  if (progress.status === "installing") return "Installing update...";
+  if (progress.status === "restarting") return "Restarting Fable Launcher...";
+  return progress.message ?? describeUpdateStatus(progress.status);
 }
 
 export function Settings({
   isOpen,
   preferences,
-  updateStatus,
-  onCheckUpdates,
+  innoUpdate,
+  onCheckInnoUpdates,
   onPreviewAppearance,
   onDiscardAppearancePreview,
   onClose,
@@ -179,9 +215,10 @@ export function Settings({
   const [versionsLoading, setVersionsLoading] = useState(true);
   const [configLoading, setConfigLoading] = useState(false);
   const [configLoadError, setConfigLoadError] = useState(false);
-  const [updateChannel, setUpdateChannel] = useState("Loading");
-  const [manualUpdateStatus, setManualUpdateStatus] = useState<StartupUpdateStatus | null>(null);
-  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [checkingInnoUpdates, setCheckingInnoUpdates] = useState(false);
+  const [innoCheckError, setInnoCheckError] = useState("");
+  const [applicationInfo, setApplicationInfo] = useState<ApplicationInfo | null>(null);
+  const [applicationInfoError, setApplicationInfoError] = useState("");
   const [discordPresenceStatus, setDiscordPresenceStatus] = useState("Checking");
   const [saving, setSaving] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -259,8 +296,10 @@ export function Settings({
     setCategory("Minecraft");
     setSearch("");
     setError("");
-    setManualUpdateStatus(null);
-    setCheckingUpdates(false);
+    setCheckingInnoUpdates(false);
+    setInnoCheckError("");
+    setApplicationInfo(null);
+    setApplicationInfoError("");
     setConfigLoadError(false);
     const base = makeDraft(preferences);
     setDraft(base);
@@ -320,12 +359,12 @@ export function Settings({
         if (active) setError(typeof reason === "string" ? reason : "Unable to load official Minecraft releases.");
       })
       .finally(() => { if (active) setVersionsLoading(false); });
-    void invoke<string>("get_update_channel").then((channel) => {
-      if (active) setUpdateChannel(channel);
+    void invoke<ApplicationInfo>("get_application_info").then((info) => {
+      if (active) setApplicationInfo(info);
     }).catch((reason: unknown) => {
       if (active) {
-        console.error("Unable to read the configured update channel.", reason);
-        setUpdateChannel("Unavailable");
+        console.error("Unable to read application system information.", reason);
+        setApplicationInfoError("System information is unavailable.");
       }
     });
     void invoke<string>("get_discord_presence_status").then((status) => {
@@ -419,15 +458,19 @@ export function Settings({
     onPreviewAppearance(nextPreferences);
   };
 
-  const checkForUpdates = async () => {
-    setCheckingUpdates(true);
-    setError("");
+  const checkForLauncherUpdates = async () => {
+    if (checkingInnoUpdates || innoUpdate.status === "checking") return;
+    setCheckingInnoUpdates(true);
+    setInnoCheckError("");
     try {
-      setManualUpdateStatus(await onCheckUpdates());
+      const result = await onCheckInnoUpdates();
+      if (result.status === "failed" || result.status === "manualInstallationRequired") {
+        setInnoCheckError(result.message ?? "Unable to check for launcher updates.");
+      }
     } catch (reason) {
-      setError(typeof reason === "string" ? reason : "Unable to check for launcher updates.");
+      setInnoCheckError(typeof reason === "string" ? reason : "Unable to check for launcher updates.");
     } finally {
-      setCheckingUpdates(false);
+      setCheckingInnoUpdates(false);
     }
   };
 
@@ -767,16 +810,25 @@ export function Settings({
               </div> : null}
 
               {name === "Updates" ? <div className="global-settings-group">
-                <h4>Updates</h4>
-                <div className="global-settings-status"><span>Configured release channel</span><strong>{updateChannel}</strong></div>
-                <div className="global-settings-status"><span>Update status</span><strong>{describeUpdateStatus(manualUpdateStatus?.status ?? updateStatus)}</strong></div>
-                <SettingsRow title="Automatically check for updates" description="Check periodically while Fable is running. Manual checks stay available when this is off.">
+                <h4>Launcher updates</h4>
+                <div className="global-settings-status"><span>Build channel</span><strong>{APP_VERSION.beta ? "Beta" : "Stable"}</strong></div>
+                <div className="global-settings-status"><span>Updater</span><strong>{describeUpdaterAvailability(innoUpdate.status, isTauri())}</strong></div>
+                <div className="global-settings-status"><span>Update status</span><strong>{describeUpdateStatus(innoUpdate.status)}</strong></div>
+                <SettingsRow title="Automatically check for updates" description="Check when Fable starts and every six hours. Manual checks remain available when this is off.">
                   <Toggle checked={draft.preferences.automaticUpdateChecksEnabled} onChange={(checked) => updatePreferences("automaticUpdateChecksEnabled", checked)} label="Automatically check for updates" />
                 </SettingsRow>
+                {["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)
+                  ? <p className="global-settings-note" role="status">{describeUpdateProgress(innoUpdate)}</p>
+                  : null}
+                {innoUpdate.availableVersion ? <p className="global-settings-note" role="status">Version {innoUpdate.availableVersion} is available.</p> : null}
+                {innoUpdate.status === "upToDate" ? <p className="global-settings-note" role="status">You're using the latest version.</p> : null}
+                {innoUpdate.status === "manualInstallationRequired" && innoUpdate.message ? <p className="global-settings-note" role="status">{innoUpdate.message}</p> : null}
+                {innoUpdate.status === "failed" && innoUpdate.message ? <p className="global-settings-error" role="alert">{innoUpdate.message}</p> : null}
+                {innoCheckError ? <p className="global-settings-error" role="alert">{innoCheckError}</p> : null}
                 <div className="global-settings-update-actions">
-                  <p className="global-settings-note">Updates remain disabled until a signed Tauri updater key and compatible release artifacts are configured for this build.</p>
-                  <Button type="button" variant="secondary" onClick={() => void checkForUpdates()} disabled={checkingUpdates}>
-                    {checkingUpdates ? "Checking…" : "Check for updates"}
+                  <p className="global-settings-note">Updates download and verify before the launcher closes to install and restart.</p>
+                  <Button type="button" variant="secondary" onClick={() => void checkForLauncherUpdates()} disabled={checkingInnoUpdates || ["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)}>
+                    {checkingInnoUpdates || innoUpdate.status === "checking" ? "Checking for updates..." : "Check for updates"}
                   </Button>
                 </div>
               </div> : null}
@@ -794,15 +846,32 @@ export function Settings({
               </div> : null}
 
               {name === "About" ? <div className="global-settings-group global-settings-about">
-                <span
-                  className="global-settings-about-logo"
-                  aria-hidden="true"
-                  style={{ WebkitMaskImage: `url("${fableLogoUrl}")`, maskImage: `url("${fableLogoUrl}")` }}
-                />
-                <h4>Fable Launcher <AppVersionLabel className="global-settings-version" prefix="v" /></h4>
-                <p>Manage Minecraft Java instances, installations, and Modrinth content from one desktop launcher.</p>
-                <div className="global-settings-status"><span>Update channel</span><strong>{updateChannel}</strong></div>
-                <div className="global-settings-status"><span>Update check</span><strong>{updateStatus}</strong></div>
+                <section className="global-settings-about-info" aria-label="Application information">
+                  <div className="global-settings-about-column">
+                    <div className="global-settings-about-value"><span>Version</span><strong>{APP_VERSION.version}</strong></div>
+                    <div className="global-settings-about-value"><span>Operating system</span><strong>{applicationInfo?.osVersion ?? (applicationInfoError || !isTauri() ? "Unavailable" : "Detecting...")}</strong></div>
+                  </div>
+                  <div className="global-settings-about-column">
+                    <div className="global-settings-about-value"><span>Build channel</span><strong>{APP_VERSION.beta ? "Beta" : "Stable"}</strong></div>
+                    <div className="global-settings-about-value"><span>Architecture</span><strong>{applicationInfo?.architecture ?? (applicationInfoError || !isTauri() ? "Unavailable" : "Detecting...")}</strong></div>
+                    <img className="global-settings-about-logo" src={fableLogoUrl} alt="Fable Launcher" />
+                  </div>
+                </section>
+                {applicationInfoError ? <p className="global-settings-note" role="status">{applicationInfoError}</p> : null}
+                <section className="global-settings-about-updates" aria-label="Launcher updates">
+                  <h4>Launcher updates</h4>
+                  <div className="global-settings-status"><span>Status</span><strong>{describeUpdateStatus(innoUpdate.status)}</strong></div>
+                  {["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)
+                    ? <p className="global-settings-note" role="status">{describeUpdateProgress(innoUpdate)}</p>
+                    : null}
+                  {innoUpdate.availableVersion ? <p role="status">Version {innoUpdate.availableVersion} is available.</p> : null}
+                  {innoUpdate.status === "upToDate" ? <p role="status">You're using the latest version.</p> : null}
+                  {innoUpdate.status === "failed" && innoUpdate.message ? <p className="global-settings-error" role="alert">{innoUpdate.message}</p> : null}
+                  {innoCheckError ? <p className="global-settings-error" role="alert">{innoCheckError}</p> : null}
+                  <Button type="button" variant="secondary" onClick={() => void checkForLauncherUpdates()} disabled={checkingInnoUpdates || ["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)}>
+                    {checkingInnoUpdates || innoUpdate.status === "checking" ? "Checking for updates..." : "Check for updates"}
+                  </Button>
+                </section>
                 <a
                   className="global-settings-support-link"
                   href="https://discord.gg/Y8EMzETV2U"

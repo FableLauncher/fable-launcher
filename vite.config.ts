@@ -3,13 +3,9 @@ import react from "@vitejs/plugin-react";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
-const readOnlyHarnessEnabled = process.env.FABLE_INNO_READ_ONLY_HARNESS_ENABLED === "1" ? "1" : "0";
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  define: {
-    "import.meta.env.VITE_FABLE_INNO_READ_ONLY_HARNESS_ENABLED": JSON.stringify(readOnlyHarnessEnabled),
-  },
   plugins: [react()],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

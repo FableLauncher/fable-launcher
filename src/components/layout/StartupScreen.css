@@ -73,6 +73,16 @@
   transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.startup-progress-fill-indeterminate {
+  width: 38%;
+  animation: startup-progress-indeterminate 1.3s ease-in-out infinite alternate;
+}
+
+@keyframes startup-progress-indeterminate {
+  from { transform: translateX(-8%); }
+  to { transform: translateX(172%); }
+}
+
 .startup-failure-screen {
   flex-direction: column;
   padding: 32px;
@@ -119,6 +129,11 @@
     transition: none;
     animation: none;
     opacity: 1;
+  }
+
+  .startup-progress-fill-indeterminate {
+    width: 100%;
+    transform: none;
   }
 
   .startup-screen-exiting {

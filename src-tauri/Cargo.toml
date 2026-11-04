@@ -1,10 +1,13 @@
 [package]
 name = "fable-launcher"
 default-run = "fable-launcher"
-version = "0.1.10"
+version = "0.2.6"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -40,9 +43,6 @@ tower-http = { version = "0.6", features = ["limit", "timeout"] }
 png = "0.17.16"
 base64 = "0.22"
 hex = "0.4"
-ed25519-dalek = "2"
-serde_json_canonicalizer = "=0.4.1"
-time = { version = "0.3", features = ["parsing"] }
 url = "2"
 discord-rich-presence = "1.1"
 open = { version = "5", features = ["shellexecute-on-windows"] }
@@ -55,8 +55,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
-verifysign = "=1.0.1"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

@@ -99,29 +99,20 @@ test("startup progress is monotonic and reaches 100 only after the validated rep
   assert.deepEqual(state, { status: "ready", report });
 });
 
-test("startup screen uses only the update-check and launcher-starting messages", () => {
+test("startup screen uses only the launcher-starting message", () => {
   const stages = [
     "initializing",
     "checkingResources",
     "checkingDirectories",
     "loadingConfiguration",
     "loadingInstances",
-    "checkingUpdates",
-    "downloadingUpdate",
-    "verifyingUpdate",
     "checkingAccounts",
     "accountCheckFailed",
     "finalizing",
   ];
   const messages = stages.map(startupStatusMessage);
-  assert.deepEqual([...new Set(messages)], [
-    "Starting Fable Launcher...",
-    "Checking for updates...",
-  ]);
-  assert.equal(startupStatusMessage("checkingUpdates"), "Checking for updates...");
-  for (const stage of stages.filter((candidate) => candidate !== "checkingUpdates")) {
-    assert.equal(startupStatusMessage(stage), "Starting Fable Launcher...");
-  }
+  assert.deepEqual([...new Set(messages)], ["Starting launcher"]);
+  assert.ok(stages.every((stage) => startupStatusMessage(stage) === "Starting launcher"));
 });
 
 test("quick startup presents each actual stage long enough before completing the four-second minimum", async () => {
@@ -366,7 +357,7 @@ test("a missing bundled logo prevents startup validation from continuing", async
 test("the launcher mounts only after startup succeeds and uses the supplied flame asset", async () => {
   const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
   const splash = await readFile(new URL("../src/components/layout/StartupScreen.tsx", import.meta.url), "utf8");
-  assert.equal((app.match(/<LauncherApp bootstrap=\{startupState\.report\}/g) ?? []).length, 1);
+  assert.equal((app.match(/<LauncherApp\s+bootstrap=\{startupState\.report\}/g) ?? []).length, 1);
   assert.match(app, /startupState\.status === "ready" \|\| startupState\.status === "exiting"/);
   assert.match(app, /startupState\.status === "loading" \|\| startupState\.status === "completing" \? presentedStage : "finalizing"/);
   assert.match(splash, /from "\.\.\/\.\.\/assets\/fable-logo\.jpeg"/);
@@ -635,4 +626,23 @@ test("startup styling animates the logo, progress, and exit while honoring reduc
   assert.match(rust, /read_launcher_config_at\(/);
   assert.match(rust, /validate_config_preferences\(&config\)/);
   assert.match(rust, /instances::get_instances\(app\.clone\(\)\)/);
+});
+
+test("Microsoft OAuth starts only from the explicit account sign-in action", async () => {
+  const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const accountView = await readFile(new URL("../src/components/layout/AddAccountView.tsx", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../src-tauri/src/auth.rs", import.meta.url), "utf8");
+  const appComponentStart = app.indexOf("function App()");
+  const startupEffectStart = app.indexOf("useEffect(() => {", appComponentStart);
+  const startupEffectEnd = app.indexOf("  }, [attempt]);", startupEffectStart);
+  const signInStart = app.indexOf("const beginMicrosoftSignIn = () => {");
+  const signInEnd = app.indexOf("\n  };", signInStart);
+
+  assert.notEqual(startupEffectStart, -1);
+  assert.notEqual(startupEffectEnd, -1);
+  assert.doesNotMatch(app.slice(startupEffectStart, startupEffectEnd), /microsoft_sign_in|openUrl|window\.open/);
+  assert.match(app.slice(signInStart, signInEnd), /invoke<AccountState>\("microsoft_sign_in"\)/);
+  assert.match(app, /onMicrosoft=\{\(\) => \{ setAddAccountOpen\(false\); beginMicrosoftSignIn\(\); \}\}/);
+  assert.match(accountView, /className="account-selector-option microsoft" onClick=\{onMicrosoft\}/);
+  assert.match(auth, /open::that_detached\(authorization_url\.as_str\(\)\)/);
 });

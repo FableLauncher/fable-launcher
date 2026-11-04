@@ -3,6 +3,7 @@ use rand::{rngs::OsRng, RngCore};
 use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::AppHandle;
@@ -846,8 +847,23 @@ async fn answer_callback(stream: &mut tokio::net::TcpStream, status: &str, page:
     let _ = stream.shutdown().await;
 }
 
+async fn bind_callback_listeners() -> Result<(TcpListener, TcpListener, u16), String> {
+    let ipv4_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .map_err(|_| "Unable to start the local Microsoft sign-in listener.".to_string())?;
+    let port = ipv4_listener
+        .local_addr()
+        .map_err(|_| "Unable to start the local Microsoft sign-in listener.".to_string())?
+        .port();
+    let ipv6_listener = TcpListener::bind((Ipv6Addr::LOCALHOST, port))
+        .await
+        .map_err(|_| "Unable to start the local Microsoft sign-in listener.".to_string())?;
+    Ok((ipv4_listener, ipv6_listener, port))
+}
+
 async fn wait_for_callback(
-    listener: TcpListener,
+    ipv4_listener: TcpListener,
+    ipv6_listener: TcpListener,
     state: String,
     cancellation: CancellationToken,
 ) -> Result<String, String> {
@@ -855,7 +871,8 @@ async fn wait_for_callback(
         loop {
             let (mut stream, address) = tokio::select! {
                 _ = cancellation.cancelled() => return Err("Microsoft sign-in was cancelled.".to_string()),
-                accepted = listener.accept() => accepted.map_err(|_| "Unable to receive the Microsoft sign-in response.".to_string())?,
+                accepted = ipv4_listener.accept() => accepted.map_err(|_| "Unable to receive the Microsoft sign-in response.".to_string())?,
+                accepted = ipv6_listener.accept() => accepted.map_err(|_| "Unable to receive the Microsoft sign-in response.".to_string())?,
             };
             if !address.ip().is_loopback() {
                 answer_callback(&mut stream, "403 Forbidden", CallbackPage::Invalid).await;
@@ -1156,13 +1173,7 @@ fn client() -> Result<Client, String> {
 async fn acquire_authorization_code(
     cancellation: CancellationToken,
 ) -> Result<(String, String, String), String> {
-    let listener = TcpListener::bind(("127.0.0.1", 0))
-        .await
-        .map_err(|_| "Unable to start the local Microsoft sign-in listener.".to_string())?;
-    let port = listener
-        .local_addr()
-        .map_err(|_| "Unable to start the local Microsoft sign-in listener.".to_string())?
-        .port();
+    let (ipv4_listener, ipv6_listener, port) = bind_callback_listeners().await?;
     let redirect_uri = format!("http://{REDIRECT_HOST}:{port}");
     let state = random_url_token(32)?;
     let pkce = create_pkce_pair()?;
@@ -1186,7 +1197,7 @@ async fn acquire_authorization_code(
         eprintln!("[auth] operation=open-sign-in-browser failed=true");
         "Unable to open the system browser for Microsoft sign-in.".to_string()
     })?;
-    let code = wait_for_callback(listener, state, cancellation).await?;
+    let code = wait_for_callback(ipv4_listener, ipv6_listener, state, cancellation).await?;
     Ok((code, redirect_uri, pkce.verifier))
 }
 
@@ -1814,18 +1825,22 @@ pub(crate) async fn active_minecraft_launch_profile(
 #[cfg(test)]
 mod tests {
     use super::{
-        authorization_code_token_fields, callback_http_response, callback_page_html,
-        classify_oauth_error, commit_microsoft_account, create_pkce_pair, has_java_entitlement,
-        launch_profile_for_account, parse_callback, split_credential, token_expiration,
-        validate_minecraft_profile, validate_state, Account, AccountState, CallbackError,
-        CallbackPage, MicrosoftAccountSummary, MinecraftEntitlements, MinecraftProfileResponse,
-        OAuthErrorResponse, XboxTokenResponse, AUTHORIZE_ENDPOINT, CALLBACK_RECEIVED_LOG,
-        CLIENT_ID, CREDENTIAL_CHUNK_UTF16_UNITS, MAX_CREDENTIAL_CHUNKS, OAUTH_SCOPES,
-        TOKEN_ENDPOINT,
+        authorization_code_token_fields, bind_callback_listeners, callback_http_response,
+        callback_page_html, classify_oauth_error, commit_microsoft_account, create_pkce_pair,
+        has_java_entitlement, launch_profile_for_account, parse_callback, split_credential,
+        token_expiration, validate_minecraft_profile, validate_state, wait_for_callback, Account,
+        AccountState, CallbackError, CallbackPage, MicrosoftAccountSummary, MinecraftEntitlements,
+        MinecraftProfileResponse, OAuthErrorResponse, XboxTokenResponse, AUTHORIZE_ENDPOINT,
+        CALLBACK_RECEIVED_LOG, CLIENT_ID, CREDENTIAL_CHUNK_UTF16_UNITS, MAX_CREDENTIAL_CHUNKS,
+        OAUTH_SCOPES, TOKEN_ENDPOINT,
     };
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
     use serde_json::json;
     use sha2::{Digest, Sha256};
+    use std::time::Duration;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
+    use tokio_util::sync::CancellationToken;
 
     #[test]
     fn pkce_verifier_and_s256_challenge_are_well_formed() {
@@ -1869,6 +1884,39 @@ mod tests {
         assert!(fields.contains(&("code_verifier", "the-original-pkce-verifier")));
         assert!(!fields.iter().any(|(name, _)| *name == "client_secret"));
         assert!(!fields.iter().any(|(name, _)| *name == "scope"));
+    }
+
+    #[tokio::test]
+    async fn localhost_callback_listener_accepts_ipv4_and_ipv6_loopback() {
+        let (ipv4_listener, ipv6_listener, port) = bind_callback_listeners().await.unwrap();
+        let addresses = [
+            ipv4_listener.local_addr().unwrap(),
+            ipv6_listener.local_addr().unwrap(),
+        ];
+        assert!(addresses.iter().all(|address| address.port() == port));
+
+        let cancellation = CancellationToken::new();
+        let callback = tokio::spawn(wait_for_callback(
+            ipv4_listener,
+            ipv6_listener,
+            "expected-state".to_string(),
+            cancellation.clone(),
+        ));
+        for address in addresses {
+            let mut stream = TcpStream::connect(address).await.unwrap();
+            let request = format!("GET /invalid HTTP/1.1\r\nHost: localhost:{port}\r\n\r\n");
+            stream.write_all(request.as_bytes()).await.unwrap();
+            let mut response = Vec::new();
+            stream.read_to_end(&mut response).await.unwrap();
+            assert!(String::from_utf8_lossy(&response).starts_with("HTTP/1.1 400 Bad Request"));
+        }
+        cancellation.cancel();
+        assert!(tokio::time::timeout(Duration::from_secs(2), callback)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap_err()
+            .contains("cancelled"));
     }
 
     #[test]

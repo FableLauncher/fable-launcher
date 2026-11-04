@@ -1,13 +1,15 @@
 {
   "name": "fable-launcher",
   "private": true,
-  "version": "0.1.10",
+  "version": "0.2.6",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "prebuild": "node scripts/sync-app-version.mjs",
+    "sync-version": "node scripts/sync-app-version.mjs",
+    "check-version": "node scripts/sync-app-version.mjs --check",
     "build": "tsc && vite build",
-    "test": "node --test tests/account-avatar.test.mjs tests/account-state.test.mjs tests/app-version.test.mjs tests/console.test.mjs tests/content-compatibility.test.mjs tests/content-format.test.mjs tests/content-markdown.test.mjs tests/content-search.test.mjs tests/downloads-navigation.test.mjs tests/featured-content.test.mjs tests/installation-queue.test.mjs tests/instance-export.test.mjs tests/instance-fabric-api.test.mjs tests/instance-name.test.mjs tests/latest-updated.test.mjs tests/library.test.mjs tests/modpack-installation.test.mjs tests/neoforge-version-filter.test.mjs tests/notifications.test.mjs tests/offline-username-moderation.test.mjs tests/settings.test.mjs tests/skin-library.test.mjs tests/startup.test.mjs tests/storage-settings.test.mjs tests/update-flow.test.mjs",
+    "test": "node --test tests/account-avatar.test.mjs tests/account-state.test.mjs tests/app-version.test.mjs tests/console.test.mjs tests/content-compatibility.test.mjs tests/content-format.test.mjs tests/content-markdown.test.mjs tests/content-search.test.mjs tests/downloads-navigation.test.mjs tests/featured-content.test.mjs tests/inno-release-build.test.mjs tests/installation-queue.test.mjs tests/instance-export.test.mjs tests/instance-fabric-api.test.mjs tests/instance-name.test.mjs tests/latest-updated.test.mjs tests/library.test.mjs tests/modpack-installation.test.mjs tests/neoforge-version-filter.test.mjs tests/notifications.test.mjs tests/offline-username-moderation.test.mjs tests/settings.test.mjs tests/skin-library.test.mjs tests/startup.test.mjs tests/storage-settings.test.mjs tests/update-flow.test.mjs",
     "preview": "vite preview",
     "tauri": "node scripts/run-tauri.mjs"
   },

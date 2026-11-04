@@ -1,830 +1,1323 @@
-use fable_launcher_lib::inno_update::{
-    active_inno_trust, load_replay_state, package_metadata_matches, validate_package_bytes,
-    verify_update_manifest, InnoUpdateManifest, ReplayState, UpdateManifestPolicy,
+use fable_launcher_lib::manual_installation::{
+    is_real_directory, normalize_windows_path, registered_manual_installation_directory,
+    registered_nsis_installation_directory, same_path, same_windows_path, MANUAL_INSTALLATION_ID,
+    PRODUCT_ID,
 };
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
-use std::env;
-use std::fs::{self, File, OpenOptions};
-use std::io;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
-use std::thread;
-use std::time::{Duration, SystemTime};
-use zip::ZipArchive;
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
 
-const PRODUCT_ID: &str = "com.fablelauncher.app";
-const CHANNEL: &str = env!("FABLE_UPDATE_CHANNEL");
-const ALLOWED_ENTRIES: [&str; 2] = ["fable-launcher.exe", "resources/icon.ico"];
-const JOURNAL_DIR: &str = ".fable-inno-update";
-const JOURNAL_NAME: &str = "transaction.json";
-const LOCK_NAME: &str = "update.lock";
-const CONFIRMATION_NAME: &str = "startup-confirmed";
-const MAX_PACKAGE_SIZE: u64 = 512 * 1024 * 1024;
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(45);
+const LAUNCHER_EXIT_TIMEOUT: Duration = Duration::from_secs(120);
+const INSTALLER_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+const MAX_INSTALLER_SIZE: u64 = 512 * 1024 * 1024;
+const RUNNER_DIRECTORY: &str = "inno-update\\runners";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum TransactionState {
-    Prepared,
-    BackedUp,
-    Replacing,
-    Replaced,
-    Launching,
-    Committed,
-    RollingBack,
-    RolledBack,
-    RecoveryRequired,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct TransactionJournal {
-    transaction_id: String,
-    installation_identity: String,
-    target_directory: String,
-    package_path: String,
-    manifest_path: String,
-    backup_directory: String,
-    extraction_directory: String,
-    old_version: String,
-    target_version: String,
-    expected_files: Vec<String>,
-    state: TransactionState,
-}
-
-struct LockFile {
-    path: PathBuf,
-    _file: File,
-}
-
-impl Drop for LockFile {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
-    }
+#[derive(Debug, Clone)]
+struct UpdateRequest {
+    installer_path: PathBuf,
+    installer_sha256: String,
+    installer_size: u64,
+    version: String,
+    channel: String,
+    target_directory: PathBuf,
+    launcher_pid: u32,
+    launcher_creation_time: u64,
+    launcher_ready_path: PathBuf,
+    installer_log: PathBuf,
 }
 
 fn main() {
-    if let Err(error) = run() {
-        eprintln!("Fable Launcher update failed: {error}");
+    if let Err(message) = run() {
+        eprintln!("Inno update failed: {message}");
+        notify_failure(&message);
         std::process::exit(1);
     }
 }
 
 fn run() -> Result<(), String> {
-    let arguments = Arguments::parse()?;
-    let target = manual_installation_directory()?;
-    let journal_root = target.join(JOURNAL_DIR);
-    fs::create_dir_all(&journal_root).map_err(io_message)?;
-    let lock = acquire_lock(&journal_root)?;
-    recover_incomplete_transaction(&target)?;
-    let package = validate_request(&arguments, &target)?;
-    let journal = prepare_transaction(&arguments, &target, &package)?;
-    wait_for_launcher(&arguments)?;
-    install_transaction(journal, &lock)?;
-    Ok(())
-}
-
-struct Arguments {
-    pid: u32,
-    package: PathBuf,
-    manifest: PathBuf,
-    transaction_id: String,
-}
-
-impl Arguments {
-    fn parse() -> Result<Self, String> {
-        let mut pid = None;
-        let mut package = None;
-        let mut manifest = None;
-        let mut transaction_id = None;
-        let mut args = env::args_os().skip(1);
-        while let Some(argument) = args.next() {
-            let value = argument.to_string_lossy();
-            let (key, value) = value
-                .split_once('=')
-                .ok_or_else(|| "Updater arguments must use key=value form.".to_string())?;
-            match key {
-                "--pid" => {
-                    pid = Some(
-                        value
-                            .parse()
-                            .map_err(|_| "Invalid launcher process ID.".to_string())?,
-                    )
-                }
-                "--package" => package = Some(PathBuf::from(value)),
-                "--manifest" => manifest = Some(PathBuf::from(value)),
-                "--transaction" => transaction_id = Some(value.to_string()),
-                _ => return Err("Updater received an unsupported argument.".to_string()),
-            }
+    let request = parse_request(env::args_os().skip(1))?;
+    let target = validate_manual_installation(&request.target_directory)?;
+    let helper = env::current_exe().map_err(io_message)?;
+    validate_helper_location(&helper)?;
+    validate_launcher_ready_path(&helper, &request.launcher_ready_path)?;
+    let staging_root = updates_staging_directory(&request.version)?;
+    validate_staged_installer(&request, &staging_root)?;
+    validate_installer_log(&request.installer_log)?;
+    let launcher = match open_launcher_process(
+        request.launcher_pid,
+        request.launcher_creation_time,
+        &target,
+    ) {
+        Ok(launcher) => launcher,
+        Err(error) => {
+            write_launcher_ready_status(&request.launcher_ready_path, &format!("error:{error}"))?;
+            return Err(error);
         }
-        Ok(Self {
-            pid: pid.ok_or_else(|| "Missing launcher process ID.".to_string())?,
-            package: package.ok_or_else(|| "Missing staged package path.".to_string())?,
-            manifest: manifest.ok_or_else(|| "Missing staged manifest path.".to_string())?,
-            transaction_id: transaction_id
-                .filter(|value| is_safe_transaction_id(value))
-                .ok_or_else(|| "Missing or invalid transaction ID.".to_string())?,
-        })
-    }
+    };
+    write_launcher_ready_status(&request.launcher_ready_path, "ready")?;
+    let mut host = SystemUpdateHost {
+        target,
+        request,
+        launcher,
+    };
+    run_update_sequence(&mut host)
 }
 
-fn is_safe_transaction_id(value: &str) -> bool {
-    value.len() == 36
-        && value
-            .chars()
-            .all(|character| character.is_ascii_hexdigit() || character == '-')
+fn parse_request(
+    mut arguments: impl Iterator<Item = std::ffi::OsString>,
+) -> Result<UpdateRequest, String> {
+    let mut values = std::collections::HashMap::new();
+    while let Some(argument) = arguments.next() {
+        let key = argument
+            .to_str()
+            .and_then(|value| value.strip_prefix("--"))
+            .ok_or_else(|| "The updater received an invalid argument.".to_string())?;
+        let value = arguments
+            .next()
+            .ok_or_else(|| "The updater received an incomplete argument.".to_string())?;
+        if values.insert(key.to_string(), value).is_some() {
+            return Err("The updater received a duplicate argument.".to_string());
+        }
+    }
+    fn take(
+        values: &mut std::collections::HashMap<String, std::ffi::OsString>,
+        name: &str,
+    ) -> Result<std::ffi::OsString, String> {
+        values
+            .remove(name)
+            .ok_or_else(|| format!("The updater is missing its {name} argument."))
+    }
+    fn take_string(
+        values: &mut std::collections::HashMap<String, std::ffi::OsString>,
+        name: &str,
+    ) -> Result<String, String> {
+        take(values, name)?
+            .into_string()
+            .map_err(|_| format!("The updater's {name} argument is not valid text."))
+    }
+    fn take_path(
+        values: &mut std::collections::HashMap<String, std::ffi::OsString>,
+        name: &str,
+    ) -> Result<PathBuf, String> {
+        Ok(PathBuf::from(take(values, name)?))
+    }
+    let installer_path = take_path(&mut values, "installer")?;
+    let installer_sha256 = take_string(&mut values, "sha256")?;
+    let installer_size = take_string(&mut values, "size")?
+        .parse::<u64>()
+        .map_err(|_| "The installer size argument is invalid.".to_string())?;
+    let version = take_string(&mut values, "version")?;
+    let channel = take_string(&mut values, "channel")?;
+    let target_directory = take_path(&mut values, "target")?;
+    let launcher_pid = take_string(&mut values, "launcher-pid")?
+        .parse::<u32>()
+        .map_err(|_| "The launcher process ID is invalid.".to_string())?;
+    let launcher_creation_time = take_string(&mut values, "launcher-created")?
+        .parse::<u64>()
+        .map_err(|_| "The launcher process identity is invalid.".to_string())?;
+    let launcher_ready_path = take_path(&mut values, "launcher-ready")?;
+    let installer_log = take_path(&mut values, "installer-log")?;
+    if !values.is_empty() {
+        return Err("The updater received an unexpected argument.".to_string());
+    }
+    Ok(UpdateRequest {
+        installer_path,
+        installer_sha256,
+        installer_size,
+        version,
+        channel,
+        target_directory,
+        launcher_pid,
+        launcher_creation_time,
+        launcher_ready_path,
+        installer_log,
+    })
 }
 
-fn manual_installation_directory() -> Result<PathBuf, String> {
-    let local_app_data =
-        env::var_os("LOCALAPPDATA").ok_or_else(|| "LOCALAPPDATA is unavailable.".to_string())?;
-    let expected = PathBuf::from(local_app_data).join("Fable Launcher Manual");
-    let executable = env::current_exe().map_err(io_message)?;
-    let parent = executable
-        .parent()
-        .ok_or_else(|| "Updater location is invalid.".to_string())?;
-    if !same_path(parent, &expected) {
-        return Err("Updater is not running from the manual Inno installation.".to_string());
-    }
-    if executable.file_name().and_then(|value| value.to_str()) != Some("fable-launcher-updater.exe")
+fn validate_helper_location(helper: &Path) -> Result<(), String> {
+    let app_data = application_data_directory()?;
+    let runner_root = app_data.join(RUNNER_DIRECTORY);
+    let helper = fs::canonicalize(helper).map_err(io_message)?;
+    let runner_root = fs::canonicalize(runner_root).map_err(io_message)?;
+    if !helper.starts_with(runner_root)
+        || helper.file_name().and_then(|value| value.to_str()) != Some("fable-launcher-updater.exe")
     {
-        return Err("Unexpected updater executable name.".to_string());
-    }
-    Ok(expected)
-}
-
-fn same_path(left: &Path, right: &Path) -> bool {
-    let left = fs::canonicalize(left).unwrap_or_else(|_| left.to_path_buf());
-    let right = fs::canonicalize(right).unwrap_or_else(|_| right.to_path_buf());
-    left.to_string_lossy()
-        .eq_ignore_ascii_case(&right.to_string_lossy())
-}
-
-fn acquire_lock(root: &Path) -> Result<LockFile, String> {
-    let path = root.join(LOCK_NAME);
-    let file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|error| {
-            if error.kind() == io::ErrorKind::AlreadyExists {
-                "Another Inno update transaction is already active.".to_string()
-            } else {
-                io_message(error)
-            }
-        })?;
-    Ok(LockFile { path, _file: file })
-}
-
-fn validate_request(arguments: &Arguments, _target: &Path) -> Result<VerifiedPackage, String> {
-    let package_root = application_data_directory()?
-        .join("inno-update")
-        .join("staged");
-    let package = canonical_existing(&arguments.package)?;
-    if !package.starts_with(&package_root)
-        || package.extension().and_then(|value| value.to_str()) != Some("zip")
-    {
-        return Err("Staged package is outside the approved Inno staging directory.".to_string());
-    }
-    let manifest = canonical_existing(&arguments.manifest)?;
-    if manifest != package.with_extension("json") {
-        return Err("Staged manifest does not match the package.".to_string());
-    }
-    let bytes = fs::read(&package).map_err(io_message)?;
-    if bytes.len() as u64 > MAX_PACKAGE_SIZE {
-        return Err("Staged package exceeds the maximum size.".to_string());
-    }
-    let manifest_bytes = fs::read(&manifest).map_err(io_message)?;
-    let manifest = verify_manifest(&manifest_bytes)?;
-    validate_manifest_freshness(&manifest)?;
-    if !package_metadata_matches(&bytes, &manifest.package)
-        || validate_package_bytes(&bytes).is_err()
-    {
-        return Err("Staged package metadata or contents are invalid.".to_string());
-    }
-    let replay_path = replay_state_path()?;
-    let replay = load_replay_state(&replay_path)
-        .map_err(|_| "Inno replay state is unavailable or corrupt.".to_string())?;
-    if !replay_state_matches_manifest(&replay, &manifest) {
         return Err(
-            "Staged update is not the authenticated release recorded in replay state.".to_string(),
+            "The installer helper is not running from its protected staging directory.".to_string(),
         );
     }
-    let target_version = semver::Version::parse(&manifest.version)
-        .map_err(|_| "Staged package version is invalid.".to_string())?;
-    let current_version = semver::Version::parse(env!("CARGO_PKG_VERSION"))
-        .map_err(|_| "Installed package version is invalid.".to_string())?;
-    if target_version <= current_version {
-        return Err("Staged package is not newer than the installed launcher.".to_string());
-    }
-    Ok(VerifiedPackage { package, manifest })
+    Ok(())
 }
 
-fn application_data_directory() -> Result<PathBuf, String> {
-    let app_data = env::var_os("APPDATA").ok_or_else(|| "APPDATA is unavailable.".to_string())?;
-    Ok(PathBuf::from(app_data).join("com.fablelauncher.app"))
-}
-
-fn replay_state_path() -> Result<PathBuf, String> {
-    Ok(application_data_directory()?
-        .join("inno-update")
-        .join(format!("{CHANNEL}-replay.json")))
-}
-
-fn replay_state_matches_manifest(state: &ReplayState, manifest: &InnoUpdateManifest) -> bool {
-    state.product == manifest.product
-        && state.channel == manifest.channel
-        && state.highest_sequence == manifest.release_sequence
-        && state.highest_version == manifest.version
-        && state.artifact_sha256 == manifest.package.sha256
-}
-
-fn validate_manifest_freshness(manifest: &InnoUpdateManifest) -> Result<(), String> {
-    let issued = time::OffsetDateTime::parse(
-        &manifest.issued_at,
-        &time::format_description::well_known::Rfc3339,
-    )
-    .map_err(|_| "Inno manifest issuedAt is invalid.".to_string())?;
-    let expires = time::OffsetDateTime::parse(
-        &manifest.expires_at,
-        &time::format_description::well_known::Rfc3339,
-    )
-    .map_err(|_| "Inno manifest expiresAt is invalid.".to_string())?;
-    let now = time::OffsetDateTime::now_utc();
-    let skew = time::Duration::seconds(60);
-    if issued > now + skew
-        || expires <= now - skew
-        || expires <= issued
-        || expires - issued > time::Duration::days(7)
+fn validate_launcher_ready_path(helper: &Path, ready_path: &Path) -> Result<(), String> {
+    let helper_directory = helper
+        .parent()
+        .ok_or_else(|| "The installer helper directory is unavailable.".to_string())?;
+    let ready_directory = ready_path
+        .parent()
+        .ok_or_else(|| "The launcher authentication status path is invalid.".to_string())?;
+    if ready_path.file_name().and_then(|value| value.to_str())
+        != Some("launcher-authenticated.status")
+        || !same_path(helper_directory, ready_directory)
     {
-        return Err("Inno manifest freshness policy rejected the update.".to_string());
+        return Err(
+            "The launcher authentication status path is outside the helper directory.".to_string(),
+        );
     }
     Ok(())
 }
 
-struct VerifiedPackage {
-    package: PathBuf,
-    manifest: InnoUpdateManifest,
+fn write_launcher_ready_status(path: &Path, status: &str) -> Result<(), String> {
+    use std::io::Write;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|error| {
+            format!(
+                "Unable to publish launcher authentication status: {}",
+                io_message(error)
+            )
+        })?;
+    file.write_all(status.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(|error| {
+            format!(
+                "Unable to flush launcher authentication status: {}",
+                io_message(error)
+            )
+        })
 }
 
-fn verify_manifest(bytes: &[u8]) -> Result<InnoUpdateManifest, String> {
-    let trust = active_inno_trust()?;
-    let policy = UpdateManifestPolicy {
-        channel: CHANNEL,
-        installed_version: env!("CARGO_PKG_VERSION"),
-        approved_hosts: &["github.com"],
-    };
-    let verified = verify_update_manifest(bytes, policy, &trust)
-        .map_err(|_| "Inno manifest signature or policy validation failed.".to_string())?;
-    if verified.product != PRODUCT_ID || verified.signature.key_id != trust.key_id() {
-        return Err("Inno manifest identity does not match the configured policy.".to_string());
+fn validate_manual_installation(target: &Path) -> Result<PathBuf, String> {
+    if !target.is_absolute() || !is_real_directory(target) {
+        return Err(
+            "The registered manual installation directory is unavailable or unsafe.".to_string(),
+        );
     }
-    Ok(verified)
+    let registered = registered_manual_installation_directory().ok_or_else(|| {
+        "The registered manual Fable Launcher installation was not found.".to_string()
+    })?;
+    if !same_path(target, &registered)
+        || registered_nsis_installation_directory()
+            .is_some_and(|nsis| same_path(&registered, &nsis))
+    {
+        return Err(
+            "The updater target is not the registered manual Fable Launcher installation."
+                .to_string(),
+        );
+    }
+    Ok(fs::canonicalize(target).map_err(io_message)?)
 }
 
-fn prepare_transaction(
-    arguments: &Arguments,
+fn validate_staged_installer(
+    request: &UpdateRequest,
+    staging_root: &Path,
+) -> Result<PathBuf, String> {
+    if request.channel != env!("FABLE_UPDATE_CHANNEL")
+        || !matches!(request.channel.as_str(), "beta" | "stable")
+    {
+        return Err("The installer channel does not match this launcher.".to_string());
+    }
+    let installed = semver::Version::parse(env!("CARGO_PKG_VERSION"))
+        .map_err(|_| "The installed launcher version is invalid.".to_string())?;
+    let requested = semver::Version::parse(&request.version)
+        .map_err(|_| "The installer version is invalid.".to_string())?;
+    if requested <= installed {
+        return Err("The installer does not contain a newer launcher version.".to_string());
+    }
+    if request.installer_size == 0
+        || request.installer_size > MAX_INSTALLER_SIZE
+        || !valid_sha256(&request.installer_sha256)
+    {
+        return Err("The installer size or SHA-256 metadata is invalid.".to_string());
+    }
+    let expected_filename = expected_installer_filename(&request.version, &request.channel)
+        .ok_or_else(|| "The installer channel is invalid.".to_string())?;
+    let metadata = fs::symlink_metadata(&request.installer_path).map_err(io_message)?;
+    if metadata.file_type().is_symlink()
+        || !metadata.is_file()
+        || metadata.len() != request.installer_size
+    {
+        return Err(
+            "The staged installer is missing, unsafe, or has an unexpected size.".to_string(),
+        );
+    }
+    if request
+        .installer_path
+        .file_name()
+        .and_then(|value| value.to_str())
+        != Some(expected_filename.as_str())
+    {
+        return Err(
+            "The staged installer filename does not match its version and channel.".to_string(),
+        );
+    }
+    let canonical_root = fs::canonicalize(staging_root).map_err(io_message)?;
+    let canonical_installer = fs::canonicalize(&request.installer_path).map_err(io_message)?;
+    if !canonical_installer.starts_with(&canonical_root)
+        || canonical_installer
+            .extension()
+            .and_then(|value| value.to_str())
+            != Some("exe")
+    {
+        return Err("The staged installer is outside the approved update directory.".to_string());
+    }
+    let bytes = fs::read(&canonical_installer).map_err(io_message)?;
+    if bytes.len() as u64 != request.installer_size
+        || hex::encode(Sha256::digest(&bytes)) != request.installer_sha256
+    {
+        return Err("The staged installer did not match its SHA-256 checksum.".to_string());
+    }
+    validate_pe_windows_executable(&bytes)
+        .map_err(|_| "The staged installer is not a valid Windows executable.".to_string())?;
+    Ok(canonical_installer)
+}
+
+fn validate_installer_log(path: &Path) -> Result<(), String> {
+    let root = application_data_directory()?
+        .join("inno-update")
+        .join("logs");
+    let canonical_root = fs::canonicalize(&root).map_err(io_message)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "The installer log path is invalid.".to_string())?;
+    let canonical_parent = fs::canonicalize(parent).map_err(io_message)?;
+    if !canonical_parent.starts_with(canonical_root)
+        || path.extension().and_then(|value| value.to_str()) != Some("log")
+    {
+        return Err("The installer log path is outside protected updater storage.".to_string());
+    }
+    Ok(())
+}
+
+fn expected_installer_filename(version: &str, channel: &str) -> Option<String> {
+    match channel {
+        "beta" => Some(format!("FableLauncher-{version}-Beta.exe")),
+        "stable" => Some(format!("FableLauncher-{version}.exe")),
+        _ => None,
+    }
+}
+
+fn updates_staging_directory(version: &str) -> Result<PathBuf, String> {
+    if semver::Version::parse(version).is_err() || version.contains('/') || version.contains('\\') {
+        return Err("The installer version cannot be used as a staging directory.".to_string());
+    }
+    let local_app_data = env::var_os("LOCALAPPDATA")
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "LOCALAPPDATA is unavailable.".to_string())?;
+    Ok(PathBuf::from(local_app_data)
+        .join("FableLauncher")
+        .join("Updates")
+        .join(version))
+}
+
+fn valid_sha256(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
+fn validate_pe_windows_executable(bytes: &[u8]) -> Result<(), ()> {
+    if bytes.len() < 0x40 || &bytes[..2] != b"MZ" {
+        return Err(());
+    }
+    let pe_offset = u32::from_le_bytes(bytes[0x3c..0x40].try_into().map_err(|_| ())?) as usize;
+    if pe_offset.checked_add(0x1a).is_none()
+        || pe_offset + 0x1a > bytes.len()
+        || &bytes[pe_offset..pe_offset + 4] != b"PE\0\0"
+    {
+        return Err(());
+    }
+    let machine = u16::from_le_bytes(
+        bytes[pe_offset + 4..pe_offset + 6]
+            .try_into()
+            .map_err(|_| ())?,
+    );
+    let optional_magic = u16::from_le_bytes(
+        bytes[pe_offset + 24..pe_offset + 26]
+            .try_into()
+            .map_err(|_| ())?,
+    );
+    if !matches!(
+        (machine, optional_magic),
+        (0x014c, 0x010b) | (0x8664, 0x020b)
+    ) {
+        return Err(());
+    }
+    Ok(())
+}
+
+fn validate_pe_x64(bytes: &[u8]) -> Result<(), ()> {
+    validate_pe_windows_executable(bytes)?;
+    let pe_offset = u32::from_le_bytes(bytes[0x3c..0x40].try_into().map_err(|_| ())?) as usize;
+    let machine = u16::from_le_bytes(
+        bytes[pe_offset + 4..pe_offset + 6]
+            .try_into()
+            .map_err(|_| ())?,
+    );
+    let optional_magic = u16::from_le_bytes(
+        bytes[pe_offset + 24..pe_offset + 26]
+            .try_into()
+            .map_err(|_| ())?,
+    );
+    if machine != 0x8664 || optional_magic != 0x020b {
+        return Err(());
+    }
+    Ok(())
+}
+
+struct AuthenticatedLauncherProcess {
+    #[cfg(windows)]
+    handle: isize,
+}
+
+#[cfg(windows)]
+impl Drop for AuthenticatedLauncherProcess {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.handle as _) };
+    }
+}
+
+fn open_launcher_process(
+    pid: u32,
+    expected_creation_time: u64,
     target: &Path,
-    package: &VerifiedPackage,
-) -> Result<TransactionJournal, String> {
-    let root = target.join(JOURNAL_DIR);
-    let journal = TransactionJournal {
-        transaction_id: arguments.transaction_id.clone(),
-        installation_identity: "com.fablelauncher.app-manual".to_string(),
-        target_directory: target.to_string_lossy().to_string(),
-        package_path: package.package.to_string_lossy().to_string(),
-        manifest_path: package
-            .package
-            .with_extension("json")
-            .to_string_lossy()
-            .to_string(),
-        backup_directory: root
-            .join(format!("backup-{}", arguments.transaction_id))
-            .to_string_lossy()
-            .to_string(),
-        extraction_directory: root
-            .join(format!("extract-{}", arguments.transaction_id))
-            .to_string_lossy()
-            .to_string(),
-        old_version: env!("CARGO_PKG_VERSION").to_string(),
-        target_version: package.manifest.version.clone(),
-        expected_files: ALLOWED_ENTRIES
-            .iter()
-            .map(|value| (*value).to_string())
-            .collect(),
-        state: TransactionState::Prepared,
-    };
-    write_journal(target, &journal)?;
-    Ok(journal)
-}
-
-fn install_transaction(mut journal: TransactionJournal, _lock: &LockFile) -> Result<(), String> {
-    let original = journal.clone();
-    match install_transaction_inner(&mut journal) {
-        Ok(()) => Ok(()),
-        Err(error) => {
-            rollback_transaction(&original).map_err(|rollback| {
-                format!("{error}; rollback failed and recovery material was preserved: {rollback}")
-            })?;
-            Err(error)
+) -> Result<AuthenticatedLauncherProcess, String> {
+    #[cfg(windows)]
+    {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::Foundation::{GetLastError, ERROR_INVALID_PARAMETER, FILETIME};
+        use windows_sys::Win32::System::Threading::{
+            GetProcessTimes, OpenProcess, QueryFullProcessImageNameW, WaitForSingleObject,
+            PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        };
+        let handle = unsafe {
+            OpenProcess(
+                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+                0,
+                pid,
+            )
+        };
+        if handle.is_null() {
+            let error = unsafe { GetLastError() };
+            return if error == ERROR_INVALID_PARAMETER {
+                Err(format!(
+                    "The launcher process {pid} exited before image authentication."
+                ))
+            } else {
+                Err(format!(
+                    "Unable to open the launcher process (Windows error {error})."
+                ))
+            };
         }
-    }
-}
-
-fn install_transaction_inner(journal: &mut TransactionJournal) -> Result<(), String> {
-    let target = PathBuf::from(&journal.target_directory);
-    let root = target.join(JOURNAL_DIR);
-    let backup = PathBuf::from(&journal.backup_directory);
-    let extraction = PathBuf::from(&journal.extraction_directory);
-    if extraction.exists() {
-        fs::remove_dir_all(&extraction).map_err(io_message)?;
-    }
-    fs::create_dir_all(&backup).map_err(io_message)?;
-    fs::create_dir_all(&extraction).map_err(io_message)?;
-    extract_package(&PathBuf::from(&journal.package_path), &extraction)?;
-    backup_files(&target, &backup, &journal.expected_files)?;
-    journal.state = TransactionState::BackedUp;
-    write_journal(&target, journal)?;
-    journal.state = TransactionState::Replacing;
-    write_journal(&target, journal)?;
-    replace_files(&target, &extraction, &journal.expected_files)?;
-    verify_installed_files(&target, &extraction, &journal.expected_files)?;
-    journal.state = TransactionState::Replaced;
-    write_journal(&target, journal)?;
-    journal.state = TransactionState::Launching;
-    write_journal(&target, journal)?;
-    let confirmation = root.join(CONFIRMATION_NAME);
-    let _ = fs::remove_file(&confirmation);
-    let mut child = Command::new(target.join("fable-launcher.exe"))
-        .arg(format!(
-            "--fable-inno-transaction={}",
-            journal.transaction_id
-        ))
-        .current_dir(&target)
-        .spawn()
-        .map_err(io_message)?;
-    wait_for_confirmation(&confirmation, &journal.transaction_id, &mut child)?;
-    journal.state = TransactionState::Committed;
-    write_journal(&target, journal)?;
-    fs::remove_dir_all(&backup).map_err(io_message)?;
-    fs::remove_dir_all(&extraction).map_err(io_message)?;
-    fs::remove_file(target.join(JOURNAL_NAME)).map_err(io_message)?;
-    Ok(())
-}
-
-fn rollback_transaction(journal: &TransactionJournal) -> Result<(), String> {
-    let target = PathBuf::from(&journal.target_directory);
-    let backup = PathBuf::from(&journal.backup_directory);
-    if !backup.starts_with(&target) || !backup.is_dir() {
-        return Err("The transaction backup directory is unavailable.".to_string());
-    }
-    let mut rolling_back = journal.clone();
-    rolling_back.state = TransactionState::RollingBack;
-    write_journal(&target, &rolling_back)?;
-    for relative in &journal.expected_files {
-        let source = backup.join(relative);
-        let destination = target.join(relative);
-        if !source.is_file() {
-            return Err("The transaction backup is incomplete.".to_string());
+        let mut created = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let mut exited = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let mut kernel = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let mut user = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let times_ok = unsafe {
+            GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) != 0
+        };
+        if !times_ok {
+            let error = unsafe { GetLastError() };
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) };
+            return Err(format!(
+                "Unable to read launcher process identity (Windows error {error})."
+            ));
         }
-        fs::copy(source, destination).map_err(io_message)?;
-    }
-    let mut rolled_back = journal.clone();
-    rolled_back.state = TransactionState::RolledBack;
-    write_journal(&target, &rolled_back)?;
-    fs::remove_dir_all(&backup).map_err(io_message)?;
-    fs::remove_dir_all(PathBuf::from(&journal.extraction_directory)).ok();
-    fs::remove_file(target.join(JOURNAL_NAME)).map_err(io_message)?;
-    Ok(())
-}
-
-fn extract_package(package: &Path, destination: &Path) -> Result<(), String> {
-    let file = File::open(package).map_err(io_message)?;
-    let mut archive =
-        ZipArchive::new(file).map_err(|_| "Unable to open staged ZIP.".to_string())?;
-    let mut seen = HashSet::new();
-    for index in 0..archive.len() {
-        let mut entry = archive
-            .by_index(index)
-            .map_err(|_| "Unable to read staged ZIP entry.".to_string())?;
-        let name = entry.name().replace('\\', "/");
-        if !ALLOWED_ENTRIES.contains(&name.as_str()) || !seen.insert(name.clone()) || entry.is_dir()
-        {
-            return Err("Staged ZIP contains unexpected or duplicate entries.".to_string());
-        }
-        let output = destination.join(&name);
-        if output.parent().is_none() {
-            return Err("Staged ZIP entry has no safe parent.".to_string());
-        }
-        fs::create_dir_all(output.parent().unwrap()).map_err(io_message)?;
-        let mut target = File::create(&output).map_err(io_message)?;
-        io::copy(&mut entry, &mut target).map_err(io_message)?;
-        target.sync_all().map_err(io_message)?;
-    }
-    if seen.len() != ALLOWED_ENTRIES.len() {
-        return Err("Staged ZIP is missing required application files.".to_string());
-    }
-    Ok(())
-}
-
-fn is_permitted_update_target(relative: &str) -> bool {
-    let normalized = relative.replace('\\', "/");
-    matches!(
-        normalized.as_str(),
-        "fable-launcher.exe" | "resources/icon.ico"
-    )
-}
-
-fn backup_files(target: &Path, backup: &Path, files: &[String]) -> Result<(), String> {
-    for relative in files {
-        if !is_permitted_update_target(relative) {
+        let actual_creation_time =
+            (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+        if actual_creation_time != expected_creation_time {
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) };
             return Err(
-                "Installation backup target is not permitted by the update contract.".to_string(),
-            );
-        }
-        let source = target.join(relative);
-        let destination = backup.join(relative);
-        if !source.is_file() || destination.exists() {
-            return Err("Installation backup source is invalid.".to_string());
-        }
-        fs::create_dir_all(destination.parent().unwrap()).map_err(io_message)?;
-        fs::copy(&source, &destination).map_err(io_message)?;
-    }
-    Ok(())
-}
-
-fn replace_files(target: &Path, extraction: &Path, files: &[String]) -> Result<(), String> {
-    for relative in files {
-        if !is_permitted_update_target(relative) {
-            return Err(
-                "Installation replacement target is not permitted by the update contract."
+                "The launcher PID belongs to a different process than the update request."
                     .to_string(),
             );
         }
-        let source = extraction.join(relative);
-        let destination = target.join(relative);
-        if !source.is_file() {
-            return Err("Extracted replacement file is missing.".to_string());
+        let mut buffer = vec![0u16; 1024];
+        let mut length = buffer.len() as u32;
+        let path_ok =
+            unsafe { QueryFullProcessImageNameW(handle, 0, buffer.as_mut_ptr(), &mut length) != 0 };
+        if !path_ok {
+            let query_error = unsafe { GetLastError() };
+            let process_exited = unsafe { WaitForSingleObject(handle, 0) }
+                == windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) };
+            return Err(process_image_query_failure_message(
+                query_error,
+                process_exited,
+            ));
         }
-        let temporary = destination.with_extension(format!(
-            "{}.tmp-{}",
-            destination
-                .extension()
-                .and_then(|value| value.to_str())
-                .unwrap_or("bin"),
-            uuid::Uuid::new_v4()
-        ));
-        fs::copy(&source, &temporary).map_err(io_message)?;
-        atomic_replace_file(&temporary, &destination)?;
-        let _ = fs::remove_file(&temporary);
-    }
-    Ok(())
-}
-
-fn atomic_replace_file(source: &Path, destination: &Path) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt;
-
-        let source_wide = source
-            .as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect::<Vec<_>>();
-        let destination_wide = destination
-            .as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect::<Vec<_>>();
-        let replaced = unsafe {
-            windows_sys::Win32::Storage::FileSystem::ReplaceFileW(
-                destination_wide.as_ptr(),
-                source_wide.as_ptr(),
-                std::ptr::null(),
-                0,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            )
-        };
-        if replaced == 0 {
-            return Err(io::Error::last_os_error().to_string());
+        let actual_image = OsString::from_wide(&buffer[..length as usize]);
+        if let Err(error) = validate_launcher_image(Path::new(&actual_image), target) {
+            unsafe { windows_sys::Win32::Foundation::CloseHandle(handle) };
+            return Err(error);
         }
-        return Ok(());
+        return Ok(AuthenticatedLauncherProcess {
+            handle: handle as isize,
+        });
     }
-
     #[cfg(not(windows))]
     {
-        if destination.exists() {
-            fs::remove_file(destination).map_err(io_message)?;
-        }
-        fs::rename(source, destination).map_err(io_message)?;
+        let _ = (pid, expected_creation_time, target);
+        Err("Installer handoff is supported only on Windows.".to_string())
+    }
+}
+
+fn validate_launcher_image(actual_image: &Path, target: &Path) -> Result<(), String> {
+    let expected_image = target.join("fable-launcher.exe");
+    if same_windows_path(actual_image, &expected_image) {
         Ok(())
+    } else {
+        Err(format!(
+            "The launcher process image does not match the manual installation (actual: {}, expected: {}).",
+            actual_image.display(),
+            expected_image.display()
+        ))
     }
 }
 
-fn verify_installed_files(
-    target: &Path,
-    extraction: &Path,
-    files: &[String],
-) -> Result<(), String> {
-    for relative in files {
-        let expected = fs::read(extraction.join(relative)).map_err(io_message)?;
-        let actual = fs::read(target.join(relative)).map_err(io_message)?;
-        if Sha256::digest(expected) != Sha256::digest(actual) {
-            return Err("Installed file verification failed.".to_string());
-        }
-    }
-    Ok(())
-}
-
-fn wait_for_launcher(arguments: &Arguments) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        for _ in 0..90 {
-            if !process_exists(arguments.pid) {
-                return Ok(());
-            }
-            thread::sleep(Duration::from_millis(250));
-        }
-        return Err("The launcher did not exit within the update timeout.".to_string());
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = arguments;
-        Ok(())
+fn process_image_query_failure_message(error: u32, process_exited: bool) -> String {
+    if process_exited {
+        format!(
+            "The launcher exited before its image could be authenticated (QueryFullProcessImageNameW error {error})."
+        )
+    } else {
+        format!(
+            "Unable to verify the launcher process image (QueryFullProcessImageNameW error {error})."
+        )
     }
 }
 
-fn process_exists(pid: u32) -> bool {
-    #[cfg(windows)]
-    unsafe {
-        use windows_sys::Win32::Foundation::CloseHandle;
-        use windows_sys::Win32::System::Threading::{
-            GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-        };
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if handle.is_null() {
-            return false;
-        }
-        let mut code = 0;
-        let result = GetExitCodeProcess(handle, &mut code);
-        CloseHandle(handle);
-        result != 0 && code == 259
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = pid;
-        false
-    }
+trait UpdateHost {
+    fn wait_for_launcher_exit(&mut self) -> Result<(), String>;
+    fn run_installer(&mut self) -> Result<(), String>;
+    fn verify_installation(&mut self) -> Result<(), String>;
+    fn restart_launcher(&mut self) -> Result<(), String>;
 }
 
-fn wait_for_confirmation(
-    path: &Path,
-    transaction_id: &str,
-    child: &mut Child,
-) -> Result<(), String> {
-    let start = SystemTime::now();
-    loop {
-        if fs::read_to_string(path)
-            .map(|value| value == transaction_id)
-            .unwrap_or(false)
+fn run_update_sequence(host: &mut impl UpdateHost) -> Result<(), String> {
+    host.wait_for_launcher_exit()?;
+    host.run_installer()?;
+    host.verify_installation()?;
+    host.restart_launcher()
+}
+
+struct SystemUpdateHost {
+    target: PathBuf,
+    request: UpdateRequest,
+    launcher: AuthenticatedLauncherProcess,
+}
+
+impl UpdateHost for SystemUpdateHost {
+    fn wait_for_launcher_exit(&mut self) -> Result<(), String> {
+        wait_for_launcher_exit(&self.launcher, LAUNCHER_EXIT_TIMEOUT)
+    }
+
+    fn run_installer(&mut self) -> Result<(), String> {
+        let installer = validate_staged_installer(
+            &self.request,
+            &updates_staging_directory(&self.request.version)?,
+        )?;
+        let mut command = Command::new(installer);
+        command
+            .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"])
+            .arg(inno_directory_argument(&self.target)?)
+            .arg(format!("/LOG={}", self.request.installer_log.display()))
+            .current_dir(&self.target)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        #[cfg(windows)]
         {
-            return Ok(());
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
         }
-        if child.try_wait().map_err(io_message)?.is_some() && !path.exists() {
-            return Err("Updated launcher exited before startup confirmation.".to_string());
-        }
-        if start.elapsed().unwrap_or_default() >= STARTUP_TIMEOUT {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("Updated launcher startup confirmation timed out.".to_string());
-        }
-        thread::sleep(Duration::from_millis(250));
+        let mut installer = command.spawn().map_err(|error| {
+            format!(
+                "Unable to start the verified update installer (Windows error {:?}).",
+                error.raw_os_error()
+            )
+        })?;
+        wait_for_installer_process(&mut installer, INSTALLER_TIMEOUT)
+    }
+
+    fn verify_installation(&mut self) -> Result<(), String> {
+        postflight(&self.target, &self.request.version)
+    }
+
+    fn restart_launcher(&mut self) -> Result<(), String> {
+        let executable = self.target.join("fable-launcher.exe");
+        Command::new(&executable)
+            .current_dir(&self.target)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| {
+                format!(
+                    "The verified launcher could not be restarted (Windows error {:?}).",
+                    error.raw_os_error()
+                )
+            })
     }
 }
 
-fn recover_incomplete_transaction(target: &Path) -> Result<(), String> {
-    let journal_path = target.join(JOURNAL_DIR).join(JOURNAL_NAME);
-    if !journal_path.exists() {
-        return Ok(());
-    }
-    let journal: TransactionJournal =
-        serde_json::from_slice(&fs::read(&journal_path).map_err(io_message)?)
-            .map_err(|_| "Incomplete Inno transaction journal is corrupt.".to_string())?;
-    if journal.target_directory != target.to_string_lossy()
-        || journal.installation_identity != "com.fablelauncher.app-manual"
-        || journal.transaction_id.is_empty()
+fn inno_directory_argument(target: &Path) -> Result<String, String> {
+    let normal_path = normalize_windows_path(target)?;
+    let normal_path = normal_path.to_str().ok_or_else(|| {
+        "The installation path cannot be passed to the update installer.".to_string()
+    })?;
+    Ok(format!("/DIR={normal_path}"))
+}
+
+fn wait_for_launcher_exit(
+    launcher: &AuthenticatedLauncherProcess,
+    timeout: Duration,
+) -> Result<(), String> {
+    #[cfg(windows)]
     {
-        return Err("Incomplete Inno transaction journal failed identity validation.".to_string());
-    }
-    if matches!(
-        journal.state,
-        TransactionState::Committed | TransactionState::RolledBack
-    ) {
-        return Ok(());
-    }
-    let backup = PathBuf::from(&journal.backup_directory);
-    if !backup.starts_with(target) || !backup.exists() {
-        return Err("Incomplete Inno transaction has no safe backup.".to_string());
-    }
-    for relative in &journal.expected_files {
-        let source = backup.join(relative);
-        let destination = target.join(relative);
-        if !source.is_file() {
-            return Err("Incomplete Inno transaction backup is incomplete.".to_string());
+        use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+        let timeout_ms = timeout.as_millis().min(u32::MAX as u128) as u32;
+        match unsafe { WaitForSingleObject(launcher.handle as _, timeout_ms) } {
+            WAIT_OBJECT_0 => Ok(()),
+            WAIT_TIMEOUT => Err(format!(
+                "Fable Launcher did not exit within {} seconds. The installer was not started.",
+                timeout.as_secs()
+            )),
+            _ => Err(format!(
+                "Unable to wait for Fable Launcher to close (Windows error {:?}).",
+                std::io::Error::last_os_error().raw_os_error()
+            )),
         }
-        fs::copy(source, destination).map_err(io_message)?;
     }
-    let mut recovered = journal;
-    recovered.state = TransactionState::RolledBack;
-    write_journal(target, &recovered)?;
-    fs::remove_dir_all(&backup).map_err(io_message)?;
-    fs::remove_dir_all(PathBuf::from(&recovered.extraction_directory)).ok();
-    fs::remove_file(journal_path).map_err(io_message)?;
+    #[cfg(not(windows))]
+    {
+        let _ = (launcher, timeout);
+        Err("Installer handoff is supported only on Windows.".to_string())
+    }
+}
+
+fn wait_for_installer_process(
+    installer: &mut std::process::Child,
+    timeout: Duration,
+) -> Result<(), String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let status = match installer.try_wait() {
+            Ok(status) => status,
+            Err(error) => {
+                let _ = installer.kill();
+                let _ = installer.wait();
+                return Err(format!(
+                    "Unable to inspect the update installer process: {}",
+                    io_message(error)
+                ));
+            }
+        };
+        match status {
+            Some(status) if status.success() => return Ok(()),
+            Some(status) => {
+                return Err(format!(
+                    "The update installer failed with exit code {:?}.",
+                    status.code()
+                ));
+            }
+            None if Instant::now() >= deadline => {
+                let _ = installer.kill();
+                let _ = installer.wait();
+                return Err(format!(
+                    "The update installer timed out after {} seconds.",
+                    timeout.as_secs()
+                ));
+            }
+            None => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+}
+
+fn postflight(target: &Path, expected_version: &str) -> Result<(), String> {
+    if !registered_manual_installation_directory().is_some_and(|path| same_path(&path, target))
+        || registered_nsis_installation_directory().is_some_and(|path| same_path(&path, target))
+    {
+        return Err(
+            "The installed launcher is no longer registered at the manual installation path."
+                .to_string(),
+        );
+    }
+    if registry_value("DisplayName").as_deref() != Some("Fable Launcher")
+        || registry_value("DisplayVersion").as_deref() != Some(expected_version)
+    {
+        return Err("The installed launcher registration does not report the expected identity and version.".to_string());
+    }
+    verify_launcher_binary(target, expected_version, read_installed_version)
+}
+
+fn verify_launcher_binary(
+    target: &Path,
+    expected_version: &str,
+    read_version: impl FnOnce(&Path) -> Result<String, String>,
+) -> Result<(), String> {
+    let executable = target.join("fable-launcher.exe");
+    let metadata = fs::symlink_metadata(&executable)
+        .map_err(|_| "The installed launcher executable is missing.".to_string())?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err("The installed launcher executable is not a regular file.".to_string());
+    }
+    let bytes = fs::read(&executable)
+        .map_err(|_| "The installed launcher executable could not be read.".to_string())?;
+    if validate_pe_x64(&bytes).is_err() {
+        return Err("The installed launcher executable is not x64.".to_string());
+    }
+    let actual_version = read_version(&executable)?;
+    if normalize_version(&actual_version) != normalize_version(expected_version) {
+        return Err(format!(
+            "The installed launcher reports version {actual_version}, expected {expected_version}."
+        ));
+    }
     Ok(())
 }
 
-fn write_journal(target: &Path, journal: &TransactionJournal) -> Result<(), String> {
-    let root = target.join(JOURNAL_DIR);
-    fs::create_dir_all(&root).map_err(io_message)?;
-    let path = root.join(JOURNAL_NAME);
-    let temporary = root.join(format!("{JOURNAL_NAME}.tmp-{}", journal.transaction_id));
-    let bytes = serde_json::to_vec_pretty(journal).map_err(io_message)?;
-    fs::write(&temporary, bytes).map_err(io_message)?;
-    fs::rename(&temporary, &path).map_err(io_message)?;
-    Ok(())
+fn read_installed_version(executable: &Path) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO,
+        };
+        let path = executable
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect::<Vec<_>>();
+        let size = unsafe { GetFileVersionInfoSizeW(path.as_ptr(), std::ptr::null_mut()) };
+        if size == 0 {
+            return Err("The installed launcher has no version resource.".to_string());
+        }
+        let mut buffer = vec![0u8; size as usize];
+        if unsafe {
+            GetFileVersionInfoW(path.as_ptr(), 0, size, buffer.as_mut_ptr().cast::<c_void>())
+        } == 0
+        {
+            return Err("The installed launcher version resource could not be read.".to_string());
+        }
+        let query = wide_string("\\");
+        let mut value: *mut c_void = std::ptr::null_mut();
+        let mut length = 0u32;
+        if unsafe {
+            VerQueryValueW(
+                buffer.as_ptr().cast::<c_void>(),
+                query.as_ptr(),
+                &mut value,
+                &mut length,
+            )
+        } == 0
+            || value.is_null()
+            || length < std::mem::size_of::<VS_FIXEDFILEINFO>() as u32
+        {
+            return Err("The installed launcher version resource is invalid.".to_string());
+        }
+        let info = unsafe { &*(value as *const VS_FIXEDFILEINFO) };
+        Ok(format!(
+            "{}.{}.{}.{}",
+            (info.dwProductVersionMS >> 16) & 0xffff,
+            info.dwProductVersionMS & 0xffff,
+            (info.dwProductVersionLS >> 16) & 0xffff,
+            info.dwProductVersionLS & 0xffff
+        ))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = executable;
+        Err("Installed launcher version resources can be read only on Windows.".to_string())
+    }
 }
 
-fn canonical_existing(path: &Path) -> Result<PathBuf, String> {
-    fs::canonicalize(path).map_err(|_| "Required staged update file is unavailable.".to_string())
+fn normalize_version(value: &str) -> String {
+    let mut parts = value
+        .trim()
+        .strip_prefix('v')
+        .unwrap_or(value.trim())
+        .split('.')
+        .map(str::trim)
+        .collect::<Vec<_>>();
+    while parts.len() > 1 && parts.last() == Some(&"0") {
+        parts.pop();
+    }
+    parts.join(".")
 }
 
-fn io_message(error: impl std::fmt::Display) -> String {
-    error.to_string()
+fn registry_value(value: &str) -> Option<String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let key = format!(
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{}_is1",
+            MANUAL_INSTALLATION_ID
+        );
+        let windir = env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
+        let reg = PathBuf::from(windir).join("System32").join("reg.exe");
+        let output = Command::new(reg)
+            .args(["query", &key, "/v", value])
+            .creation_flags(0x08000000)
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        return stdout
+            .lines()
+            .find(|line| line.trim_start().starts_with(value))
+            .and_then(|line| {
+                line.split_once("REG_SZ")
+                    .map(|(_, item)| item.trim().to_string())
+            });
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = value;
+        None
+    }
+}
+
+fn application_data_directory() -> Result<PathBuf, String> {
+    let app_data = env::var_os("APPDATA")
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "APPDATA is unavailable.".to_string())?;
+    Ok(PathBuf::from(app_data).join(PRODUCT_ID))
+}
+
+fn notify_failure(message: &str) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND,
+        };
+        let body = wide_string(message);
+        let title = wide_string("Fable Launcher update failed");
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                body.as_ptr(),
+                title.as_ptr(),
+                MB_ICONERROR | MB_OK | MB_SETFOREGROUND,
+            );
+        }
+    }
+    #[cfg(not(windows))]
+    eprintln!("Fable Launcher update failed: {message}");
+}
+
+#[cfg(windows)]
+fn wide_string(value: &str) -> Vec<u16> {
+    value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn io_message(error: std::io::Error) -> String {
+    format!(
+        "File operation failed (kind={:?}, Windows error {:?}).",
+        error.kind(),
+        error.raw_os_error()
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fable_launcher_lib::manual_installation::process_creation_time;
 
-    #[test]
-    fn transaction_ids_are_strictly_bounded() {
-        assert!(is_safe_transaction_id(
-            "01234567-89ab-cdef-0123-456789abcdef"
-        ));
-        assert!(!is_safe_transaction_id("0123456789abcdef"));
-        assert!(!is_safe_transaction_id("../transaction"));
-        assert!(!is_safe_transaction_id(
-            "01234567-89ab-cdef-0123-456789abcdeg"
-        ));
+    #[derive(Default)]
+    struct FakeHost {
+        events: Vec<&'static str>,
+        launcher_exited: bool,
+        launcher_error: Option<String>,
+        installer_error: Option<String>,
+        verify_error: Option<String>,
     }
 
-    #[test]
-    fn only_the_manual_identity_and_contract_paths_are_accepted() {
-        assert!(is_permitted_update_target("fable-launcher.exe"));
-        assert!(is_permitted_update_target("resources/icon.ico"));
-        assert!(!is_permitted_update_target("../fable-launcher.exe"));
-        assert!(!is_permitted_update_target("..\\..\\System32\\cmd.exe"));
-        assert_ne!("com.fablelauncher.app-manual", "com.fablelauncher.app");
-        assert_eq!(
-            ALLOWED_ENTRIES,
-            ["fable-launcher.exe", "resources/icon.ico"]
-        );
+    impl UpdateHost for FakeHost {
+        fn wait_for_launcher_exit(&mut self) -> Result<(), String> {
+            self.events.push("wait_for_launcher_exit");
+            if let Some(error) = self.launcher_error.clone() {
+                return Err(error);
+            }
+            self.launcher_exited = true;
+            Ok(())
+        }
+
+        fn run_installer(&mut self) -> Result<(), String> {
+            assert!(
+                self.launcher_exited,
+                "installer cannot run before launcher exit"
+            );
+            self.events.push("run_installer");
+            self.installer_error.clone().map_or(Ok(()), Err)
+        }
+
+        fn verify_installation(&mut self) -> Result<(), String> {
+            self.events.push("verify_installation");
+            self.verify_error.clone().map_or(Ok(()), Err)
+        }
+
+        fn restart_launcher(&mut self) -> Result<(), String> {
+            self.events.push("restart_launcher");
+            Ok(())
+        }
     }
 
-    #[test]
-    fn only_one_active_transaction_lock_may_exist() {
-        let root = std::env::temp_dir().join(format!("fable-inno-lock-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(&root).unwrap();
-        let first = acquire_lock(&root).unwrap();
-        let second = acquire_lock(&root);
-        assert!(second.is_err());
-        drop(first);
-        let recovered = acquire_lock(&root).unwrap();
-        drop(recovered);
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn replay_handoff_requires_the_exact_authenticated_release() {
-        let tag = if CHANNEL == "beta" { "Beta" } else { "Release" };
-        let manifest = InnoUpdateManifest {
-            schema_version: 1,
-            product: PRODUCT_ID.to_string(),
-            channel: CHANNEL.to_string(),
-            platform: "windows".to_string(),
-            architecture: "x86_64".to_string(),
-            version: "0.1.11".to_string(),
-            issued_at: "2026-10-29T10:00:00Z".to_string(),
-            expires_at: "2026-10-30T10:00:00Z".to_string(),
-            release_sequence: 2,
-            package: fable_launcher_lib::inno_update::UpdatePackage {
-                package_type: fable_launcher_lib::inno_update::LEGACY_ZIP_PACKAGE_TYPE.into(),
-                filename: "FableLauncher-0.1.11-windows-x86_64.zip".to_string(),
-                url: format!("https://github.com/FableLauncher/Installer/releases/download/{tag}/FableLauncher-0.1.11-windows-x86_64.zip"),
-                size: 10,
-                sha256: "a".repeat(64),
-            },
-            signature: fable_launcher_lib::inno_update::UpdateSignature {
-                algorithm: "ed25519".to_string(),
-                key_id: "test-key".to_string(),
-                value: "signature".to_string(),
-            },
+    fn pe_file(x64: bool) -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x200];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[0x3c..0x40].copy_from_slice(&(0x80u32).to_le_bytes());
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let (machine, magic) = if x64 {
+            (0x8664u16, 0x020bu16)
+        } else {
+            (0x014cu16, 0x010bu16)
         };
-        let state = ReplayState {
-            product: PRODUCT_ID.to_string(),
-            channel: CHANNEL.to_string(),
-            highest_sequence: 2,
-            highest_version: "0.1.11".to_string(),
-            artifact_sha256: "a".repeat(64),
-        };
-        assert!(replay_state_matches_manifest(&state, &manifest));
-        let mut older = state.clone();
-        older.highest_sequence = 1;
-        assert!(!replay_state_matches_manifest(&older, &manifest));
+        bytes[0x84..0x86].copy_from_slice(&machine.to_le_bytes());
+        bytes[0x98..0x9a].copy_from_slice(&magic.to_le_bytes());
+        bytes
+    }
+
+    fn next_version() -> String {
+        let mut version = semver::Version::parse(env!("CARGO_PKG_VERSION")).unwrap();
+        version.patch += 1;
+        version.to_string()
     }
 
     #[test]
-    fn replace_files_only_overwrites_contract_entries_and_keeps_hashes() {
-        let root =
-            std::env::temp_dir().join(format!("fable-inno-replace-{}", uuid::Uuid::new_v4()));
-        let target = root.join("manual");
-        let extraction = root.join("staged");
-        fs::create_dir_all(target.join("resources")).unwrap();
-        fs::create_dir_all(extraction.join("resources")).unwrap();
-        fs::write(target.join("fable-launcher.exe"), "old-exe").unwrap();
-        fs::write(target.join("resources/icon.ico"), "old-icon").unwrap();
-        fs::write(extraction.join("fable-launcher.exe"), "new-exe").unwrap();
-        fs::write(extraction.join("resources/icon.ico"), "new-icon").unwrap();
-
-        replace_files(
-            &target,
-            &extraction,
-            &[
-                "fable-launcher.exe".to_string(),
-                "resources/icon.ico".to_string(),
-            ],
-        )
-        .unwrap();
-
+    fn successful_handoff_waits_installs_verifies_then_restarts() {
+        let mut host = FakeHost::default();
+        run_update_sequence(&mut host).unwrap();
         assert_eq!(
-            fs::read_to_string(target.join("fable-launcher.exe")).unwrap(),
-            "new-exe"
+            host.events,
+            [
+                "wait_for_launcher_exit",
+                "run_installer",
+                "verify_installation",
+                "restart_launcher"
+            ]
         );
-        assert_eq!(
-            fs::read_to_string(target.join("resources/icon.ico")).unwrap(),
-            "new-icon"
-        );
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
-    fn recovery_replays_backup_and_marks_transaction_rolled_back() {
-        let root =
-            std::env::temp_dir().join(format!("fable-inno-recover-{}", uuid::Uuid::new_v4()));
-        let backup = root.join(".fable-inno-update").join("backup-test");
-        fs::create_dir_all(backup.join("resources")).unwrap();
-        fs::create_dir_all(root.join("resources")).unwrap();
-        fs::write(root.join("fable-launcher.exe"), "original-exe").unwrap();
-        fs::write(root.join("resources/icon.ico"), "original-icon").unwrap();
-        fs::write(backup.join("fable-launcher.exe"), "backup-exe").unwrap();
-        fs::write(backup.join("resources/icon.ico"), "backup-icon").unwrap();
-
-        let journal = TransactionJournal {
-            transaction_id: "01234567-89ab-cdef-0123-456789abcdef".to_string(),
-            installation_identity: "com.fablelauncher.app-manual".to_string(),
-            target_directory: root.to_string_lossy().to_string(),
-            package_path: "/tmp/package.zip".to_string(),
-            manifest_path: "/tmp/package.json".to_string(),
-            backup_directory: backup.to_string_lossy().to_string(),
-            extraction_directory: root
-                .join(".fable-inno-update")
-                .join("extract-test")
-                .to_string_lossy()
-                .to_string(),
-            old_version: "0.1.10".to_string(),
-            target_version: "0.1.11".to_string(),
-            expected_files: ALLOWED_ENTRIES
+    fn launcher_exit_is_required_before_installer_launch() {
+        let mut host = FakeHost::default();
+        run_update_sequence(&mut host).unwrap();
+        assert_eq!(
+            host.events
                 .iter()
-                .map(|value| (*value).to_string())
-                .collect(),
-            state: TransactionState::Prepared,
-        };
-        let journal_path = root.join(".fable-inno-update").join(JOURNAL_NAME);
-        fs::create_dir_all(journal_path.parent().unwrap()).unwrap();
-        fs::write(&journal_path, serde_json::to_vec(&journal).unwrap()).unwrap();
+                .position(|event| *event == "wait_for_launcher_exit"),
+            Some(0)
+        );
+        assert_eq!(
+            host.events
+                .iter()
+                .position(|event| *event == "run_installer"),
+            Some(1)
+        );
+    }
 
-        recover_incomplete_transaction(&root).unwrap();
-        assert!(!journal_path.exists());
+    #[test]
+    fn launcher_timeout_prevents_installer_launch() {
+        let mut host = FakeHost {
+            launcher_error: Some("launcher timed out".into()),
+            ..FakeHost::default()
+        };
+        assert!(run_update_sequence(&mut host)
+            .unwrap_err()
+            .contains("timed out"));
+        assert_eq!(host.events, ["wait_for_launcher_exit"]);
+    }
+
+    #[test]
+    fn installer_failure_prevents_verification_and_restart() {
+        let mut host = FakeHost {
+            installer_error: Some("installer failed".into()),
+            ..FakeHost::default()
+        };
         assert_eq!(
-            fs::read_to_string(root.join("fable-launcher.exe")).unwrap(),
-            "backup-exe"
+            run_update_sequence(&mut host).unwrap_err(),
+            "installer failed"
         );
-        assert_eq!(
-            fs::read_to_string(root.join("resources/icon.ico")).unwrap(),
-            "backup-icon"
-        );
+        assert_eq!(host.events, ["wait_for_launcher_exit", "run_installer"]);
+    }
+
+    #[test]
+    fn installer_timeout_prevents_restart() {
+        let mut host = FakeHost {
+            installer_error: Some("installer timed out".into()),
+            ..FakeHost::default()
+        };
+        assert!(run_update_sequence(&mut host)
+            .unwrap_err()
+            .contains("timed out"));
+        assert!(!host.events.contains(&"restart_launcher"));
+    }
+
+    #[test]
+    fn installer_timeout_kills_process() {
+        if std::env::var_os("FABLE_SLOW_INSTALLER_TEST_CHILD").is_some() {
+            std::thread::sleep(Duration::from_secs(30));
+            return;
+        }
+        let mut child = Command::new(env::current_exe().unwrap())
+            .args(["--exact", "tests::slow_installer_test_child", "--nocapture"])
+            .env("FABLE_SLOW_INSTALLER_TEST_CHILD", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let result = wait_for_installer_process(&mut child, Duration::from_millis(100));
+        assert!(result.unwrap_err().contains("timed out"));
+        assert!(child.try_wait().unwrap().is_some());
+    }
+
+    #[test]
+    fn slow_installer_test_child() {
+        if std::env::var_os("FABLE_SLOW_INSTALLER_TEST_CHILD").is_some() {
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    }
+
+    #[test]
+    fn postflight_failure_prevents_restart() {
+        let mut host = FakeHost {
+            verify_error: Some("unexpected installed version".into()),
+            ..FakeHost::default()
+        };
+        assert!(run_update_sequence(&mut host)
+            .unwrap_err()
+            .contains("unexpected"));
+        assert!(!host.events.contains(&"restart_launcher"));
+    }
+
+    #[test]
+    fn invalid_installer_path_is_rejected() {
+        let directory =
+            std::env::temp_dir().join(format!("fable-updater-path-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let approved = directory.join("approved");
+        fs::create_dir_all(&approved).unwrap();
+        let version = next_version();
+        let channel = env!("FABLE_UPDATE_CHANNEL");
+        let filename = expected_installer_filename(&version, channel).unwrap();
+        let file = directory.join(filename);
+        let bytes = pe_file(true);
+        fs::write(&file, &bytes).unwrap();
+        let request = UpdateRequest {
+            installer_path: file,
+            installer_sha256: hex::encode(Sha256::digest(&bytes)),
+            installer_size: bytes.len() as u64,
+            version,
+            channel: channel.into(),
+            target_directory: directory.clone(),
+            launcher_pid: 1,
+            launcher_creation_time: 1,
+            launcher_ready_path: directory.join("launcher-authenticated.status"),
+            installer_log: directory.join("installer.log"),
+        };
+        assert!(validate_staged_installer(&request, &approved)
+            .unwrap_err()
+            .contains("outside the approved"));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn incorrect_installer_sha256_is_rejected() {
+        let root =
+            std::env::temp_dir().join(format!("fable-updater-hash-{}", uuid::Uuid::new_v4()));
+        let version = next_version();
+        let channel = env!("FABLE_UPDATE_CHANNEL");
+        let staging = root.join(&version);
+        fs::create_dir_all(&staging).unwrap();
+        let path = staging.join(expected_installer_filename(&version, channel).unwrap());
+        let bytes = pe_file(true);
+        fs::write(&path, &bytes).unwrap();
+        let request = UpdateRequest {
+            installer_path: path,
+            installer_sha256: "b".repeat(64),
+            installer_size: bytes.len() as u64,
+            version,
+            channel: channel.into(),
+            target_directory: root.clone(),
+            launcher_pid: 1,
+            launcher_creation_time: 1,
+            launcher_ready_path: root.join("launcher-authenticated.status"),
+            installer_log: root.join("installer.log"),
+        };
+        assert!(validate_staged_installer(&request, &staging)
+            .unwrap_err()
+            .contains("SHA-256 checksum"));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn invalid_sha256_is_rejected_before_installer_execution() {
+        assert!(!valid_sha256(&"A".repeat(64)));
+        assert!(!valid_sha256("not-a-checksum"));
+        assert!(valid_sha256(&"a".repeat(64)));
+    }
+
+    #[test]
+    fn missing_installed_executable_fails_postflight() {
+        let directory =
+            std::env::temp_dir().join(format!("fable-updater-missing-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let result = verify_launcher_binary(&directory, "0.2.5", |_| Ok("0.2.5".into()));
+        assert!(result.unwrap_err().contains("missing"));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn unexpected_installed_version_fails_postflight() {
+        let directory =
+            std::env::temp_dir().join(format!("fable-updater-version-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("fable-launcher.exe"), pe_file(true)).unwrap();
+        let result = verify_launcher_binary(&directory, "0.2.5", |_| Ok("0.2.4".into()));
+        assert!(result.unwrap_err().contains("expected 0.2.5"));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn non_x64_launcher_fails_postflight() {
+        let directory =
+            std::env::temp_dir().join(format!("fable-updater-arch-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("fable-launcher.exe"), pe_file(false)).unwrap();
+        assert!(verify_launcher_binary(&directory, "0.2.5", |_| Ok("0.2.5".into())).is_err());
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn version_normalization_accepts_implicit_windows_build_component() {
+        assert_eq!(normalize_version("0.2.5.0"), "0.2.5");
+        assert_eq!(normalize_version("0.2.5"), "0.2.5");
+    }
+
+    #[test]
+    fn direct_arguments_preserve_paths_with_spaces() {
+        let arguments = [
+            "--installer".into(),
+            r"C:\Users\Fable User\Updates\0.2.5\FableLauncher-0.2.5-Beta.exe".into(),
+            "--sha256".into(),
+            "a".repeat(64).into(),
+            "--size".into(),
+            "123".into(),
+            "--version".into(),
+            "0.2.5".into(),
+            "--channel".into(),
+            "beta".into(),
+            "--target".into(),
+            r"C:\Users\Fable User\AppData\Local\Fable Launcher".into(),
+            "--launcher-pid".into(),
+            "42".into(),
+            "--launcher-created".into(),
+            "99".into(),
+            "--launcher-ready".into(),
+            r"C:\Users\Fable User\AppData\Roaming\Fable\launcher-authenticated.status".into(),
+            "--installer-log".into(),
+            r"C:\Users\Fable User\AppData\Roaming\Fable\update.log".into(),
+        ];
+        let request = parse_request(arguments.into_iter()).unwrap();
+        assert_eq!(
+            request.target_directory,
+            PathBuf::from(r"C:\Users\Fable User\AppData\Local\Fable Launcher")
+        );
+        assert_eq!(
+            request.installer_path.file_name().unwrap(),
+            "FableLauncher-0.2.5-Beta.exe"
+        );
+    }
+
+    #[test]
+    fn inno_directory_argument_normalizes_extended_drive_path_as_one_argument() {
+        let target = PathBuf::from(r"\\?\C:\Users\Fable User\AppData\Local\Fable Launcher");
+        let argument = inno_directory_argument(&target).unwrap();
+        assert_eq!(
+            argument,
+            r"/DIR=C:\Users\Fable User\AppData\Local\Fable Launcher"
+        );
+
+        let mut command = Command::new("setup.exe");
+        command.arg(&argument);
+        let arguments = command.get_args().collect::<Vec<_>>();
+        assert_eq!(arguments.len(), 1);
+        assert_eq!(arguments[0].to_str(), Some(argument.as_str()));
+        assert_eq!(
+            target,
+            PathBuf::from(r"\\?\C:\Users\Fable User\AppData\Local\Fable Launcher")
+        );
+    }
+
+    #[test]
+    fn inno_directory_argument_normalizes_extended_unc_path() {
+        let target = PathBuf::from(r"\\?\UNC\server\share\Fable Launcher");
+        assert_eq!(
+            inno_directory_argument(&target).unwrap(),
+            r"/DIR=\\server\share\Fable Launcher"
+        );
+    }
+
+    #[test]
+    fn inno_directory_argument_rejects_device_and_relative_paths() {
+        for target in [
+            r"\\.\PhysicalDrive0",
+            r"\\?\GLOBALROOT\Device\HarddiskVolume1",
+            r"relative\Fable Launcher",
+            r"C:relative\Fable Launcher",
+        ] {
+            assert!(
+                inno_directory_argument(Path::new(target)).is_err(),
+                "{target}"
+            );
+        }
+    }
+
+    #[test]
+    fn launcher_image_verification_accepts_normal_and_extended_paths() {
+        let target = Path::new(r"C:\Users\Fable User\AppData\Local\Fable Launcher");
+        assert!(validate_launcher_image(
+            Path::new(r"C:\Users\Fable User\AppData\Local\Fable Launcher\fable-launcher.exe"),
+            target
+        )
+        .is_ok());
+        assert!(validate_launcher_image(
+            Path::new(r"\\?\C:\Users\Fable User\AppData\Local\Fable Launcher\fable-launcher.exe"),
+            target
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn launcher_image_verification_rejects_another_executable() {
+        assert!(validate_launcher_image(
+            Path::new(r"C:\Other\fable-launcher.exe"),
+            Path::new(r"C:\Users\Fable User\AppData\Local\Fable Launcher")
+        )
+        .unwrap_err()
+        .contains("does not match"));
+    }
+
+    #[test]
+    fn process_image_query_error_reports_win32_code_and_exit_state() {
+        assert!(process_image_query_failure_message(5, false).contains("error 5"));
+        assert!(process_image_query_failure_message(87, true).contains("exited before"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn launcher_process_test_child() {
+        if std::env::var_os("FABLE_LAUNCHER_PROCESS_TEST_CHILD").is_some() {
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    }
+
+    #[cfg(windows)]
+    fn spawn_launcher_test_child() -> (PathBuf, std::process::Child) {
+        let directory =
+            std::env::temp_dir().join(format!("fable-launcher-process-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let launcher_image = directory.join("fable-launcher.exe");
+        fs::copy(env::current_exe().unwrap(), &launcher_image).unwrap();
+        let child = Command::new(&launcher_image)
+            .args([
+                "--exact",
+                "tests::launcher_process_test_child",
+                "--nocapture",
+            ])
+            .env("FABLE_LAUNCHER_PROCESS_TEST_CHILD", "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        (directory, child)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn launcher_process_handle_waits_for_full_process_exit() {
+        let (directory, mut child) = spawn_launcher_test_child();
+        let created = process_creation_time(child.id()).unwrap();
+        let launcher = open_launcher_process(child.id(), created, &directory)
+            .expect("running launcher should be held by a process handle");
+        assert!(
+            wait_for_launcher_exit(&launcher, Duration::from_millis(100))
+                .unwrap_err()
+                .contains("installer was not started")
+        );
+        assert!(child.try_wait().unwrap().is_none());
+        child.kill().unwrap();
+        child.wait().unwrap();
+        wait_for_launcher_exit(&launcher, Duration::from_secs(5)).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn launcher_process_wait_timeout_prevents_installation() {
+        let (directory, mut child) = spawn_launcher_test_child();
+        let created = process_creation_time(child.id()).unwrap();
+        let launcher = open_launcher_process(child.id(), created, &directory).unwrap();
+        let result = wait_for_launcher_exit(&launcher, Duration::from_millis(100));
+        assert!(result.unwrap_err().contains("installer was not started"));
+        assert!(child.try_wait().unwrap().is_none());
+        child.kill().unwrap();
+        child.wait().unwrap();
+        drop(launcher);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn wrong_process_image_and_stale_pid_are_rejected() {
+        let directory = std::env::temp_dir().join(format!(
+            "fable-launcher-wrong-image-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let current_created = process_creation_time(std::process::id()).unwrap();
+        assert!(open_launcher_process(std::process::id(), current_created, &directory).is_err());
+
+        let (child_directory, mut child) = spawn_launcher_test_child();
+        let stale_pid = child.id();
+        let stale_created = process_creation_time(stale_pid).unwrap();
+        assert!(
+            open_launcher_process(stale_pid, stale_created + 1, &child_directory)
+                .err()
+                .unwrap()
+                .contains("different process")
+        );
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(open_launcher_process(stale_pid, stale_created, &child_directory).is_err());
+        fs::remove_dir_all(child_directory).unwrap();
+        fs::remove_dir_all(directory).unwrap();
     }
 }

@@ -38,6 +38,36 @@ test("launcher preference defaults match current safe behavior", () => {
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.libraryCardSize, "small");
 });
 
+test("automatic update checks persist through launcher settings and gate only scheduled checks", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  assert.match(settings, /checked=\{draft\.preferences\.automaticUpdateChecksEnabled\}/);
+  assert.match(settings, /updatePreferences\("automaticUpdateChecksEnabled", checked\)/);
+  assert.match(app, /save_launcher_settings[\s\S]*preferences: draft\.preferences/);
+  assert.match(app, /!launcherPreferences\.automaticUpdateChecksEnabled/);
+  assert.match(app, /window\.setInterval\(checkAutomatically, 6 \* 60 \* 60 \* 1000\)/);
+  const manualCheck = settings.slice(
+    settings.indexOf("const checkForLauncherUpdates"),
+    settings.indexOf("const chooseDirectory"),
+  );
+  assert.doesNotMatch(manualCheck, /automaticUpdateChecksEnabled/);
+});
+
+test("automatic update-check preference is wired to the saved setting and GitHub schedule", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  assert.match(settings, /checked=\{draft\.preferences\.automaticUpdateChecksEnabled\}/);
+  assert.match(settings, /updatePreferences\("automaticUpdateChecksEnabled", checked\)/);
+  assert.match(app, /save_launcher_settings[\s\S]*preferences: draft\.preferences/);
+  assert.match(app, /!launcherPreferences\.automaticUpdateChecksEnabled/);
+  assert.match(app, /window\.setInterval\(checkAutomatically, 6 \* 60 \* 60 \* 1000\)/);
+  const manualCheck = settings.slice(
+    settings.indexOf("const checkForLauncherUpdates"),
+    settings.indexOf("const chooseDirectory"),
+  );
+  assert.doesNotMatch(manualCheck, /automaticUpdateChecksEnabled/);
+});
+
 test("appearance presets update the complete global appearance preference set", () => {
   const compact = applyAppearancePreset(DEFAULT_LAUNCHER_PREFERENCES, "compact");
   assert.equal(compact.interfaceScalePercent, 90);
@@ -157,6 +187,23 @@ test("disabling all toasts leaves notification history independent", () => {
     ...DEFAULT_LAUNCHER_PREFERENCES,
     toastNotificationsEnabled: false,
   }), false);
+});
+
+test("automatic update preference persists and gates only automatic GitHub checks", async () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const updater = readFileSync(new URL("../src/features/updates/inno.ts", import.meta.url), "utf8");
+
+  assert.match(settings, /checked=\{draft\.preferences\.automaticUpdateChecksEnabled\}/);
+  assert.match(app, /"save_launcher_settings"[\s\S]*?preferences: draft\.preferences/);
+  assert.match(app, /!launcherPreferences\.automaticUpdateChecksEnabled[\s\S]*?window\.setInterval\(checkAutomatically, 6 \* 60 \* 60 \* 1000\)/);
+  const manualCheck = settings.slice(
+    settings.indexOf("const checkForLauncherUpdates"),
+    settings.indexOf("const chooseDirectory"),
+  );
+  assert.doesNotMatch(manualCheck, /automaticUpdateChecksEnabled/);
+  assert.match(updater, /if \(checkRequest\) return checkRequest/);
+  assert.match(updater, /if \(installRequest\) return installRequest/);
 });
 
 test("success preference suppresses successful operation toasts", () => {

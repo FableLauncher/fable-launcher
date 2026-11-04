@@ -3,6 +3,8 @@ import { Button } from "../ui/Button";
 import fableLogoUrl from "../../assets/fable-logo.jpeg";
 import { APP_VERSION } from "../../config/appVersion.ts";
 import { startupStatusMessage, type StartupFailure, type StartupStage } from "../../features/startup/model";
+import { formatDownloadProgress } from "../../features/updates/model";
+import type { InnoUpdateProgress } from "../../features/updates/inno";
 import "./StartupScreen.css";
 
 export async function verifyStartupLogo() {
@@ -22,6 +24,7 @@ export async function verifyStartupLogo() {
 interface StartupScreenProps {
   stage: StartupStage;
   progress: number;
+  updateProgress?: InnoUpdateProgress | null;
   exiting?: boolean;
   onVisible?: () => void;
 }
@@ -33,10 +36,41 @@ interface StartupFailureScreenProps {
 
 const clipboardAvailable = typeof navigator !== "undefined" && typeof navigator.clipboard?.writeText === "function";
 
-export function StartupScreen({ stage, progress, exiting = false, onVisible }: StartupScreenProps) {
+export function StartupScreen({ stage, progress, updateProgress, exiting = false, onVisible }: StartupScreenProps) {
   useLayoutEffect(() => {
     onVisible?.();
   }, [onVisible]);
+
+  const updateBusy = updateProgress && [
+    "checking",
+    "downloading",
+    "verifying",
+    "preparingInstall",
+    "installing",
+    "restarting",
+  ].includes(updateProgress.status);
+  const updateStatusMessage = updateBusy ? (() => {
+    switch (updateProgress.status) {
+      case "checking": return "Checking for updates...";
+      case "downloading": {
+        const amount = formatDownloadProgress(updateProgress.downloadedBytes, updateProgress.totalBytes);
+        const speed = updateProgress.bytesPerSecond
+          ? ` · ${(updateProgress.bytesPerSecond / 1_000_000).toFixed(1)} MB/s`
+          : "";
+        return `Downloading update... ${amount}${speed}`;
+      }
+      case "verifying": return "Verifying update...";
+      case "preparingInstall": return "Preparing update...";
+      case "installing": return "Installing update...";
+      case "restarting": return "Restarting Fable Launcher...";
+      default: return startupStatusMessage(stage);
+    }
+  })() : startupStatusMessage(stage);
+  const updatePercentage = updateBusy && updateProgress.totalBytes !== null
+    ? updateProgress.percentage
+    : null;
+  const progressValue = updatePercentage ?? progress;
+  const indeterminate = Boolean(updateBusy && updatePercentage === null);
 
   return (
     <main className={`startup-screen${exiting ? " startup-screen-exiting" : ""}`} aria-label="Fable Launcher starting">
@@ -47,12 +81,14 @@ export function StartupScreen({ stage, progress, exiting = false, onVisible }: S
         aria-label="Startup progress"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.min(progress, 100)}
-        data-stage={stage}
+        aria-valuenow={indeterminate ? undefined : Math.min(progressValue, 100)}
+        aria-valuetext={updateBusy ? updateStatusMessage : undefined}
+        data-stage={updateBusy ? updateProgress.status : stage}
+        data-indeterminate={indeterminate}
       >
-        <span className="startup-progress-fill" style={{ width: `${Math.min(progress, 100)}%` }} />
+        <span className={`startup-progress-fill${indeterminate ? " startup-progress-fill-indeterminate" : ""}`} style={{ width: indeterminate ? undefined : `${Math.min(progressValue, 100)}%` }} />
       </div>
-      <p className="startup-status" role="status" aria-live="polite">{startupStatusMessage(stage)}</p>
+      <p className="startup-status" role="status" aria-live="polite">{updateStatusMessage}</p>
     </main>
   );
 }
