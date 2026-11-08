@@ -160,8 +160,8 @@ test("updater-enabled builds fail closed when signing configuration is missing",
   assert.match(result.stderr, /Updater enablement requires FABLE_TAURI_UPDATER_PUBLIC_KEY_PATH/);
 });
 
-test("release script requires signing and copies only matching versioned NSIS artifacts", async () => {
-  const script = await read("../build-release.cmd");
+test("signed release script requires signing and copies only matching versioned NSIS artifacts", async () => {
+  const script = await read("../build-signed-release.cmd");
   assert.match(script, /if not defined FABLE_TAURI_UPDATER_PUBLIC_KEY_PATH/);
   assert.match(script, /if not defined TAURI_SIGNING_PRIVATE_KEY/);
   assert.match(script, /set "FABLE_TAURI_UPDATER_ENABLED=1"/);
@@ -434,7 +434,7 @@ test("removed Inno updater is absent while installer identity and build remain",
   const cargo = await read("../src-tauri/Cargo.toml");
   const nativeEntry = await read("../src-tauri/src/lib.rs");
   const runner = await read("../scripts/run-tauri.mjs");
-  const release = await read("../build-release.cmd");
+  const release = await read("../build-signed-release.cmd");
   const installerBuild = await read("../build-inno-release.cmd");
   const installer = await read("../installer/FableLauncher-Inno.iss");
   assert.doesNotMatch(entry, /(?:mod|pub mod)\s+inno_(?:update|pipeline|manifest|release)|^\s*inno_(?:update|pipeline|manifest|release)::/m);
@@ -451,7 +451,7 @@ test("removed Inno updater is absent while installer identity and build remain",
   assert.doesNotMatch(installerBuild, /FABLE_INNO_MANIFEST|FABLE_INNO_TRUST|fable-inno-package|fable-inno-key/);
   assert.match(installer, /AppId=\{#ManualAppId\}/);
   assert.match(installer, /#define ManualAppId "com\.fablelauncher\.app-manual"/);
-  assert.match(installer, /DefaultDirName=\{localappdata\}\\Fable Launcher/);
+  assert.match(installer, /DefaultDirName=\{localappdata\}\\Fable Launcher Manual/);
 });
 
 test("the NSIS updater remains configured independently of the removed Inno updater", async () => {

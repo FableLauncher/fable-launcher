@@ -1,5 +1,5 @@
 export const APP_VERSION = {
-  version: "0.2.9",
+  version: "0.2.10",
   beta: true,
 } as const;
 
