@@ -69,6 +69,22 @@ async fn get_neoforge_minecraft_versions(
 }
 
 #[tauri::command]
+async fn get_loader_minecraft_versions(
+    app: tauri::AppHandle,
+    loader: instances::MinecraftLoader,
+    include_snapshots: bool,
+    refresh: Option<bool>,
+) -> Result<Vec<minecraft::MinecraftVersion>, String> {
+    let minecraft_versions = minecraft::get_versions(&app, include_snapshots).await?;
+    loaders::LoaderService::compatible_minecraft_versions(
+        &minecraft_versions,
+        loader,
+        refresh.unwrap_or(false),
+    )
+    .await
+}
+
+#[tauri::command]
 async fn get_minecraft_version(
     app: tauri::AppHandle,
     version_id: String,
@@ -80,8 +96,14 @@ async fn get_minecraft_version(
 async fn get_loader_versions(
     minecraft_version: String,
     loader: instances::MinecraftLoader,
+    refresh: Option<bool>,
 ) -> Result<Vec<instances::LoaderVersion>, String> {
-    loaders::LoaderService::compatible_versions(&minecraft_version, loader).await
+    loaders::LoaderService::compatible_versions_with_refresh(
+        &minecraft_version,
+        loader,
+        refresh.unwrap_or(false),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -243,6 +265,7 @@ pub fn run() {
             instances::open_instance_folder,
             get_minecraft_versions,
             get_neoforge_minecraft_versions,
+            get_loader_minecraft_versions,
             get_minecraft_version,
             get_loader_versions,
             install_minecraft,

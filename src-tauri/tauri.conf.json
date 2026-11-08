@@ -1,6 +1,6 @@
 {
   "productName": "Fable Launcher",
-  "version": "0.2.6",
+  "version": "0.2.9",
   "identifier": "com.fablelauncher.app",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -21,7 +21,8 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://api.modrinth.com https://textures.minecraft.net data:; img-src 'self' asset: http://asset.localhost https://cdn.modrinth.com https://textures.minecraft.net data: blob:; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
+      "devCsp": "default-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420 https://api.modrinth.com https://textures.minecraft.net data:; img-src 'self' asset: http://asset.localhost https://cdn.modrinth.com https://textures.minecraft.net data: blob:; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {

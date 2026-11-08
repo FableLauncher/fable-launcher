@@ -194,8 +194,9 @@ test("manual Inno installer is separate, versioned, and preserves user data", as
   assert.match(script, /AppId=\{#ManualAppId\}/);
   assert.match(script, /AppName=\{#AppName\}/);
   assert.match(script, /AppVersion=\{#AppVersion\}/);
+  assert.match(script, /AppVerName=\{#AppName\} \{#AppVersion\} \{#AppBuildType\}/);
   assert.doesNotMatch(script, /#define AppVersion|#define AppChannel/);
-  assert.match(script, /DefaultDirName=\{localappdata\}\\Fable Launcher\r?\n/);
+  assert.match(script, /DefaultDirName=\{localappdata\}\\Fable Launcher Manual\r?\n/);
   assert.match(script, /UninstallDisplayName=\{#AppName\}/);
   assert.match(script, /\{autoprograms\}\\\{#AppName\}/);
   assert.match(script, /\{autodesktop\}\\\{#AppName\}/);
@@ -305,7 +306,7 @@ test("NSIS release signatures remain isolated to Tauri's updater API", async () 
   assert.doesNotMatch(app, /FABLE_INNO_MANIFEST|verify_update_manifest|replayState/);
 });
 
-test("automatic Inno updates share the coordinator and leave normal startup independent", async () => {
+test("the initial updater check gates startup while manual checks keep the shared coordinator", async () => {
   const startup = await read("../src-tauri/src/startup.rs");
   const app = await read("../src/App.tsx");
   const model = await read("../src/features/startup/model.ts");
@@ -320,6 +321,17 @@ test("automatic Inno updates share the coordinator and leave normal startup inde
   assert.doesNotMatch(startup, /installer_handoff|ensure_no_incomplete_transaction|confirm_startup_transaction|installerRecoveryRequired/);
   assert.doesNotMatch(installation, /TransactionJournal|InstallerHandoffAcceptance|startup-confirmed|recovery_required/);
   assert.match(app, /checkAndStartInnoUpdate/);
+  assert.match(app, /startupUpdateCheckRef\.current\s*\?\?/);
+  assert.match(app, /startupUpdateCheckRef\.current = null/);
+  assert.match(app, /status: "checking"/);
+  const startupEffect = app.slice(
+    app.indexOf("void startStartupAttemptAfterCommit("),
+    app.indexOf("if (startupState.status === \"ready\"")
+  );
+  assert.ok(startupEffect.indexOf("await updateCheck") >= 0);
+  assert.ok(startupEffect.indexOf("await updateCheck") < startupEffect.indexOf("runStartupAttempt("));
+  assert.match(startupEffect, /updateResult\.status === "failed"/);
+  assert.match(startupEffect, /updateResult\.status !== "upToDate" && updateResult\.status !== "manualInstallationRequired"/);
   assert.match(app, /listen<InnoUpdateProgress>\("inno-update-progress"/);
   assert.match(app, /updateProgress=\{innoUpdate\}/);
   assert.match(service, /invoke<InnoUpdateProgress>\("check_for_inno_updates"\)/);
@@ -378,11 +390,12 @@ test("automatic Inno updates share the coordinator and leave normal startup inde
   assert.match(settings, /progress\.totalBytes === null \|\| progress\.percentage === null/);
   assert.match(screen, /aria-valuenow=\{indeterminate \? undefined : Math\.min\(progressValue, 100\)\}/);
   assert.match(screen, /Checking for updates/);
+  assert.match(screen, /case "updateAvailable": return updateProgress\.message/);
   assert.match(screen, /updatePercentage === null/);
   assert.match(app, /innoUpdate\.status !== "failed"/);
   assert.match(app, /innoUpdate\.message \?\? "The Fable Launcher update could not be completed\."/);
-  assert.doesNotMatch(model, /checkingUpdates|STARTUP_UPDATE_WAIT_MS|waitForStartupUpdate/);
-  assert.match(model, /return "Starting launcher"/);
+  assert.match(model, /"checkingUpdates"/);
+  assert.match(model, /return stage === "checkingUpdates" \? "Checking for updates\.\.\." : "Starting launcher\.\.\."/);
   assert.doesNotMatch(app, /window\.setInterval\(checkAutomatically, 6 \* 60 \* 60 \* 1000\)[\s\S]*checkTauriForUpdates/);
 });
 

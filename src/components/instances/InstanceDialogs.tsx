@@ -48,9 +48,6 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   const [loaderVersions, setLoaderVersions] = useState<LoaderVersion[]>([]);
   const [loaderVersion, setLoaderVersion] = useState("");
   const [loaderVersionsLoading, setLoaderVersionsLoading] = useState(false);
-  const [neoForgeMinecraftVersions, setNeoForgeMinecraftVersions] = useState<string[] | null>(null);
-  const [neoForgeMinecraftVersionsLoading, setNeoForgeMinecraftVersionsLoading] = useState(false);
-  const [neoForgeMetadataError, setNeoForgeMetadataError] = useState("");
   const [systemMemory, setSystemMemory] = useState<SystemMemory | null>(null);
   const [version, setVersion] = useState("");
   const [requiredJavaMajor, setRequiredJavaMajor] = useState<number | null>(null);
@@ -70,6 +67,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [metadataRefresh, setMetadataRefresh] = useState(0);
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   const [gameVersionOpen, setGameVersionOpen] = useState(false);
   const [gameVersionSearch, setGameVersionSearch] = useState("");
@@ -82,16 +80,12 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   const iconPreviewButtonRef = useRef<HTMLButtonElement>(null);
   const nameEditedRef = useRef(false);
   const versionQuery = gameVersionSearch.trim().toLowerCase();
-  const selectableVersions = loader === "neoforge"
-    ? versions.filter((item) => neoForgeMinecraftVersions?.includes(item.id))
-    : versions;
+  const selectableVersions = versions;
   const filteredVersions = selectableVersions.filter((item) => !versionQuery || item.id.toLowerCase().includes(versionQuery));
   const iconSearchQuery = iconLibrarySearch.trim().toLowerCase();
   const filteredBuiltinIcons = builtinInstanceIcons.filter((asset) => !iconSearchQuery || asset.fileName.toLowerCase().includes(iconSearchQuery) || getInstanceIconLabel(asset.fileName).toLowerCase().includes(iconSearchQuery));
   const selectedVersionLabel = selectableVersions.find((item) => item.id === version)?.id
-    ?? (loader === "neoforge" && neoForgeMinecraftVersionsLoading
-      ? "Loading NeoForge versions..."
-      : loadingVersions ? "Loading versions..." : "Choose a version");
+    ?? (loadingVersions ? "Loading versions..." : "Choose a version");
 
   useEffect(() => {
     if (!isOpen) {
@@ -179,9 +173,11 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
     }
     let current = true;
     setLoadingVersions(true);
+    setVersions([]);
+    setVersion("");
     setError("");
     Promise.all([
-      invoke<MinecraftVersion[]>("get_minecraft_versions", { includeSnapshots }),
+      invoke<MinecraftVersion[]>("get_loader_minecraft_versions", { loader, includeSnapshots, refresh: metadataRefresh > 0 }),
       invoke<SystemMemory>("get_system_memory"),
       invoke<LauncherConfig>("get_launcher_config"),
     ])
@@ -205,7 +201,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
         if (current) setLoadingVersions(false);
       });
     return () => { current = false; };
-  }, [includeSnapshots, isOpen]);
+  }, [includeSnapshots, isOpen, loader, metadataRefresh]);
 
   useEffect(() => {
     if (isOpen && version && !nameEditedRef.current) {
@@ -214,39 +210,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   }, [instances, isOpen, version]);
 
   useEffect(() => {
-    if (!isOpen || loader !== "neoforge" || !isTauri()) {
-      setNeoForgeMinecraftVersions(null);
-      setNeoForgeMinecraftVersionsLoading(false);
-      setNeoForgeMetadataError("");
-      return;
-    }
-    let active = true;
-    setNeoForgeMinecraftVersions(null);
-    setNeoForgeMinecraftVersionsLoading(true);
-    setNeoForgeMetadataError("");
-    invoke<string[]>("get_neoforge_minecraft_versions", { includeSnapshots })
-      .then((available) => {
-        if (!active) return;
-        setNeoForgeMinecraftVersions(available);
-        setVersion((selected) => available.includes(selected) ? selected : available[0] ?? "");
-      })
-      .catch((reason: unknown) => {
-        if (!active) return;
-        setNeoForgeMinecraftVersions([]);
-        setVersion("");
-        setNeoForgeMetadataError(typeof reason === "string"
-          ? `Unable to load NeoForge compatibility metadata: ${reason}`
-          : "Unable to load NeoForge compatibility metadata. Check your connection and try again.");
-      })
-      .finally(() => {
-        if (active) setNeoForgeMinecraftVersionsLoading(false);
-      });
-    return () => { active = false; };
-  }, [includeSnapshots, isOpen, loader]);
-
-  useEffect(() => {
-    if (!isOpen || !version || loader === "vanilla" || !isTauri()
-      || (loader === "neoforge" && !neoForgeMinecraftVersions?.includes(version))) {
+    if (!isOpen || !version || loader === "vanilla" || !isTauri()) {
       setLoaderVersions([]);
       setLoaderVersion("");
       setLoaderVersionsLoading(false);
@@ -255,7 +219,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
     let active = true;
     setLoaderVersionsLoading(true);
     setError("");
-    invoke<LoaderVersion[]>("get_loader_versions", { minecraftVersion: version, loader })
+    invoke<LoaderVersion[]>("get_loader_versions", { minecraftVersion: version, loader, refresh: metadataRefresh > 0 })
       .then((available) => {
         if (!active) return;
         setLoaderVersions(available);
@@ -268,7 +232,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
       })
       .finally(() => { if (active) setLoaderVersionsLoading(false); });
     return () => { active = false; };
-  }, [isOpen, version, loader, neoForgeMinecraftVersions]);
+  }, [isOpen, version, loader, metadataRefresh]);
 
   useEffect(() => {
     if (!isOpen || !version || !isTauri()) return;
@@ -444,7 +408,6 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
     ?? (duplicateName ? "An instance with this name already exists. Choose a different name." : null);
   const canCreate = !saving && !loadingVersions && !loaderVersionsLoading && Boolean(version)
     && !visibleNameError && memoryIsValid && requiredJavaMajor !== null && javaRequirementVersion === version
-    && (loader !== "neoforge" || (!neoForgeMinecraftVersionsLoading && !neoForgeMetadataError && Boolean(neoForgeMinecraftVersions?.includes(version))))
     && (loader === "vanilla" || Boolean(loaderVersion && loaderVersions.length > 0));
 
   return (
@@ -492,22 +455,18 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
                 className="create-version-trigger"
                 aria-haspopup="dialog"
                 aria-expanded={gameVersionOpen}
-                disabled={loadingVersions || neoForgeMinecraftVersionsLoading || selectableVersions.length === 0}
+                disabled={loadingVersions || selectableVersions.length === 0}
                 onClick={() => setGameVersionOpen((open) => !open)}
               >
                 <span>{selectedVersionLabel}</span>
                 <ChevronDown size={17} aria-hidden="true" />
               </button>
             </label>
-            {neoForgeMetadataError ? <p className="instance-form-error" role="alert">{neoForgeMetadataError}</p> : null}
-            {loader === "neoforge" && !neoForgeMinecraftVersionsLoading && neoForgeMinecraftVersions?.length === 0 && !neoForgeMetadataError
-              ? <p className="instance-form-note">No compatible Minecraft versions were found in NeoForge release metadata.</p>
-              : null}
             <div className="create-field">
               <span>Mod loader</span>
               <div className="create-loader-options" role="group" aria-label="Mod loader">
                 {loaderOptions.map((option) => (
-                  <button key={option} type="button" className={`create-loader-option ${loader === option ? "selected" : ""}`.trim()} aria-pressed={loader === option} onClick={() => { setLoader(option); setLoaderVersion(""); }} disabled={!version || loadingVersions}>
+                  <button key={option} type="button" className={`create-loader-option ${loader === option ? "selected" : ""}`.trim()} aria-pressed={loader === option} onClick={() => { setLoader(option); setVersion(""); setLoaderVersion(""); }} disabled={loadingVersions}>
                     {loader === option ? <Check size={15} aria-hidden="true" /> : null}
                     <span>{option === "neoforge" ? "NeoForge" : option[0].toUpperCase() + option.slice(1)}</span>
                   </button>
@@ -531,9 +490,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
               <input value={gameVersionSearch} onChange={(event) => setGameVersionSearch(event.target.value)} placeholder="Search versions" aria-label="Search Minecraft versions" />
             </label>
             <div className="create-version-list" role="listbox" aria-label="Minecraft versions">
-              {loader === "neoforge" && neoForgeMinecraftVersionsLoading
-                ? <p className="create-version-empty">Loading NeoForge-compatible versions...</p>
-                : loadingVersions ? <p className="create-version-empty">Loading official versions...</p> : filteredVersions.length > 0 ? filteredVersions.map((item) => (
+              {loadingVersions ? <p className="create-version-empty">Loading compatible versions...</p> : filteredVersions.length > 0 ? filteredVersions.map((item) => (
                 <button key={item.id} type="button" className={`create-version-option ${item.id === version ? "selected" : ""}`.trim()} role="option" aria-selected={item.id === version} onClick={() => selectGameVersion(item.id)}>
                   <span>{item.id}<small>{item.versionType === "release" ? "Release" : "Snapshot"}</small></span>
                   {item.id === version ? <Check size={17} aria-hidden="true" /> : null}
@@ -590,7 +547,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
           <label className="snapshot-option"><input type="checkbox" checked={includeSnapshots} onChange={() => setIncludeSnapshots((current) => !current)} /><span>Include snapshots and historical versions</span></label>
         </div> : null}
 
-        {error ? <p className="instance-form-error" role="alert">{error}</p> : null}
+        {error ? <p className="instance-form-error" role="alert">{error} <button type="button" onClick={() => { setError(""); setMetadataRefresh((value) => value + 1); }}>Retry</button></p> : null}
         <div className="modal-actions create-instance-footer">
           <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button type="submit" icon={<Plus size={17} />} disabled={!canCreate}>{saving ? "Creating..." : "Create Instance"}</Button>

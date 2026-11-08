@@ -113,6 +113,7 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
   const [loadingLoaderVersions, setLoadingLoaderVersions] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [metadataRefresh, setMetadataRefresh] = useState(0);
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isManagedInstance = instance.managedInstance != null;
@@ -171,6 +172,7 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
     void invoke<LoaderVersion[]>("get_loader_versions", {
       minecraftVersion: draft.minecraftVersion,
       loader: draft.loader,
+      refresh: metadataRefresh > 0,
     })
       .then((available) => {
         if (!active) return;
@@ -188,20 +190,33 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
       })
       .finally(() => { if (active) setLoadingLoaderVersions(false); });
     return () => { active = false; };
-  }, [category, draft.minecraftVersion, draft.loader]);
+  }, [category, draft.minecraftVersion, draft.loader, metadataRefresh]);
 
   useEffect(() => {
     if (category !== "Installation" || isManagedInstance || !isTauri()) return;
     let active = true;
     setLoadingVersions(true);
-    void invoke<MinecraftVersion[]>("get_minecraft_versions", { includeSnapshots: true })
-      .then((availableVersions) => { if (active) setVersions(availableVersions); })
+    setVersions([]);
+    setLoaderVersions([]);
+    setDraft((current) => ({ ...current, loaderVersion: "" }));
+    void invoke<MinecraftVersion[]>("get_loader_minecraft_versions", { loader: draft.loader, includeSnapshots: true, refresh: metadataRefresh > 0 })
+      .then((availableVersions) => {
+        if (!active) return;
+        setVersions(availableVersions);
+        setDraft((current) => ({
+          ...current,
+          minecraftVersion: availableVersions.some((item) => item.id === current.minecraftVersion)
+            ? current.minecraftVersion
+            : availableVersions[0]?.id ?? "",
+          loaderVersion: availableVersions.some((item) => item.id === current.minecraftVersion) ? current.loaderVersion : "",
+        }));
+      })
       .catch((reason: unknown) => {
         if (active) setError(typeof reason === "string" ? reason : "Unable to load Minecraft versions.");
       })
       .finally(() => { if (active) setLoadingVersions(false); });
     return () => { active = false; };
-  }, [category, isManagedInstance]);
+  }, [category, isManagedInstance, draft.loader, metadataRefresh]);
 
   const updateWindow = <Key extends keyof WindowSettings>(key: Key, value: WindowSettings[Key]) => {
     setDraft((current) => ({ ...current, settings: { ...current.settings, window: { ...current.settings.window, [key]: value } } }));
@@ -262,9 +277,7 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
     ? "Auto"
     : [2048, 4096, 6144, 8192].includes(draft.memoryMax) ? String(draft.memoryMax) : "custom";
 
-  const shownVersionOptions = versions.some((version) => version.id === instance.minecraftVersion)
-    ? versions
-    : [{ id: instance.minecraftVersion, versionType: "release", url: "", time: "", releaseTime: "" }, ...versions];
+  const shownVersionOptions = versions;
 
   const appShell = document.querySelector(".app-shell");
 
@@ -409,7 +422,7 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
             <div className="empty-state"><h4>No legacy options available.</h4><p>No supported compatibility options are currently available for this instance.</p></div>
           </section> : null}
 
-          {error ? <p className="instance-form-error" role="alert">{error}</p> : null}
+          {error ? <p className="instance-form-error" role="alert">{error} <button type="button" onClick={() => { setError(null); setMetadataRefresh((value) => value + 1); }}>Retry</button></p> : null}
           </div>
           <footer className="instance-settings-footer">
             <Button type="button" variant="ghost" onClick={() => closeDialog()} disabled={saving}>Cancel</Button>

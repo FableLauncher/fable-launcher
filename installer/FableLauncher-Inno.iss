@@ -13,9 +13,11 @@
 AppId={#ManualAppId}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppVerName={#AppName} {#AppVersion} {#AppChannel}
+AppVerName={#AppName} {#AppVersion} {#AppBuildType}
 AppPublisher={#AppPublisher}
-DefaultDirName={localappdata}\Fable Launcher
+Compression=zip
+SolidCompression=no
+DefaultDirName={localappdata}\Fable Launcher Manual
 DisableProgramGroupPage=yes
 DisableWelcomePage=yes
 DisableDirPage=yes
@@ -167,10 +169,10 @@ end;
 
 function ConflictingInstallationAtDefaultDirectory(): Boolean;
 var
-  DefaultDirectory: String;
+  ManualDirectory: String;
   ExistingManualDirectory: String;
 begin
-  DefaultDirectory := ExpandConstant('{localappdata}\Fable Launcher');
+  ManualDirectory := ExpandConstant('{localappdata}\Fable Launcher Manual');
   if RegKeyExists(
     HKEY_CURRENT_USER,
     'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#ManualAppId}_is1'
@@ -186,17 +188,17 @@ begin
       Result := True;
       Exit;
     end;
-    if CompareText(RemoveBackslash(ExistingManualDirectory), RemoveBackslash(DefaultDirectory)) <> 0 then
+    if CompareText(RemoveBackslash(ExistingManualDirectory), RemoveBackslash(ManualDirectory)) <> 0 then
     begin
       Result := False;
       Exit;
     end;
   end;
   Result :=
-    InstallLocationMatches('Fable Launcher', DefaultDirectory) or
-    InstallLocationMatches('com.fablelauncher.app_is1', DefaultDirectory) or
-    ((DirExists(DefaultDirectory) or FileExists(DefaultDirectory + '\fable-launcher.exe')) and
-      not InstallLocationMatches('{#ManualAppId}_is1', DefaultDirectory));
+    InstallLocationMatches('Fable Launcher', ManualDirectory) or
+    InstallLocationMatches('com.fablelauncher.app_is1', ManualDirectory) or
+    ((DirExists(ManualDirectory) or FileExists(ManualDirectory + '\fable-launcher.exe')) and
+      not InstallLocationMatches('{#ManualAppId}_is1', ManualDirectory));
 end;
 
 function ExistingManualInstallationMatchesAppDir(): Boolean;
@@ -210,7 +212,7 @@ begin
   if ConflictingInstallationAtDefaultDirectory() then
   begin
     MsgBox(
-      'A different Fable Launcher installation already occupies the default installation directory.'#13#10#13#10 +
+      'A different Fable Launcher installation already occupies the manual installation directory.'#13#10#13#10 +
       'This manual installer will not overwrite or replace that installation. Uninstall it first or choose a different installation directory.',
       mbError,
       MB_OK
@@ -219,6 +221,6 @@ begin
     Exit;
   end;
   { A matching manual installation is updated in place by AppId. Other
-    products at the default directory are rejected above; there is no
+    products at the manual directory are rejected above; there is no
     confirmation flow for the supported same-AppId update path. }
 end;

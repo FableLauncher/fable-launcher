@@ -10,7 +10,7 @@ import {
   getCachedFeaturedModpacks,
   getNextFeaturedIndex,
   invalidateFeaturedModpacksCache,
-  isFeaturedModpacksCacheFresh,
+  randomizeFeaturedCandidates,
   resolveFeaturedModpacks,
   type FeaturedModpack,
 } from "../features/content/featured";
@@ -58,7 +58,6 @@ export function Home({ profileName, onNavigate, onCreate, onProjectOpen, reduced
     setTopDownloadsLoading(true);
     setTopDownloadsError(null);
     const cached = getCachedFeaturedModpacks();
-    const cacheIsFresh = isFeaturedModpacksCacheFresh(cached);
     if (cached) setFeaturedProjects(cached.projects);
     setFeaturedLoading(!cached);
     setFeaturedError(null);
@@ -70,7 +69,7 @@ export function Home({ profileName, onNavigate, onCreate, onProjectOpen, reduced
           query: "",
           projectType: "modpack",
           sort: "downloads",
-          limit: 24,
+          limit: 100,
           offset: 0,
         }, controller.signal);
         if (controller.signal.aborted) return;
@@ -86,8 +85,9 @@ export function Home({ profileName, onNavigate, onCreate, onProjectOpen, reduced
         setTopDownloadsError(null);
         setTopDownloadsLoading(false);
 
-        if (cacheIsFresh) return;
-        const featured = await resolveFeaturedModpacks(contentProviders.modrinth, distinctProjects, controller.signal);
+        if (cached) return;
+        const shuffledCandidates = randomizeFeaturedCandidates(distinctProjects);
+        const featured = await resolveFeaturedModpacks(contentProviders.modrinth, shuffledCandidates, controller.signal);
         if (controller.signal.aborted) return;
         if (featured.length === 0) throw new Error("No Modrinth modpacks with usable artwork were found.");
         cacheFeaturedModpacks(featured);
@@ -97,7 +97,7 @@ export function Home({ profileName, onNavigate, onCreate, onProjectOpen, reduced
         if (controller.signal.aborted) return;
         const message = error instanceof Error ? error.message : "Unable to load Modrinth modpacks.";
         if (!searchLoaded) setTopDownloadsError(message);
-        if (!cacheIsFresh) setFeaturedError(message);
+        if (!cached) setFeaturedError(message);
         else setFeaturedError("Showing saved featured modpacks. Refresh failed.");
       } finally {
         if (!controller.signal.aborted) {

@@ -1,18 +1,76 @@
+use super::manager::DownloadUrlPolicy;
 use reqwest::{Response, Url};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-// External mirrors in pack indexes are intentionally not trusted without a separately reviewed allowlist.
 const MODRINTH_DOWNLOAD_HOSTS: &[&str] = &["cdn.modrinth.com"];
+const MINECRAFT_DOWNLOAD_HOSTS: &[&str] = &[
+    "launcher.mojang.com",
+    "launchermeta.mojang.com",
+    "piston-data.mojang.com",
+    "piston-meta.mojang.com",
+    "resources.download.minecraft.net",
+    "libraries.minecraft.net",
+    "repo.maven.apache.org",
+    "repo1.maven.org",
+];
+const FABRIC_DOWNLOAD_HOSTS: &[&str] = &[
+    "maven.fabricmc.net",
+    "libraries.minecraft.net",
+    "repo.maven.apache.org",
+    "repo1.maven.org",
+];
+const FORGE_DOWNLOAD_HOSTS: &[&str] = &[
+    "maven.minecraftforge.net",
+    "libraries.minecraft.net",
+    "repo.maven.apache.org",
+    "repo1.maven.org",
+];
+const NEOFORGE_DOWNLOAD_HOSTS: &[&str] = &[
+    "maven.neoforged.net",
+    "libraries.minecraft.net",
+    "repo.maven.apache.org",
+    "repo1.maven.org",
+];
+const QUILT_DOWNLOAD_HOSTS: &[&str] = &[
+    "maven.quiltmc.org",
+    "libraries.minecraft.net",
+    "repo.maven.apache.org",
+    "repo1.maven.org",
+];
+const TEMURIN_DOWNLOAD_HOSTS: &[&str] = &[
+    "api.adoptium.net",
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+];
+const ZULU_DOWNLOAD_HOSTS: &[&str] = &["api.azul.com", "cdn.azul.com"];
 const MAX_REDIRECTS: usize = 5;
 
-pub fn validate_modrinth_download_url(value: &str) -> Result<Url, String> {
+fn policy_hosts(policy: DownloadUrlPolicy) -> &'static [&'static str] {
+    match policy {
+        DownloadUrlPolicy::Minecraft => MINECRAFT_DOWNLOAD_HOSTS,
+        DownloadUrlPolicy::Fabric => FABRIC_DOWNLOAD_HOSTS,
+        DownloadUrlPolicy::Forge => FORGE_DOWNLOAD_HOSTS,
+        DownloadUrlPolicy::NeoForge => NEOFORGE_DOWNLOAD_HOSTS,
+        DownloadUrlPolicy::Quilt => QUILT_DOWNLOAD_HOSTS,
+        DownloadUrlPolicy::Temurin => TEMURIN_DOWNLOAD_HOSTS,
+        DownloadUrlPolicy::Zulu => ZULU_DOWNLOAD_HOSTS,
+        DownloadUrlPolicy::Modrinth => MODRINTH_DOWNLOAD_HOSTS,
+    }
+}
+
+pub fn validate_download_url(value: &str, policy: DownloadUrlPolicy) -> Result<Url, String> {
+    validate_url(value, policy, false)
+}
+
+fn validate_url(value: &str, policy: DownloadUrlPolicy, is_redirect: bool) -> Result<Url, String> {
     let url =
-        Url::parse(value).map_err(|_| "Modrinth returned an invalid file URL.".to_string())?;
+        Url::parse(value).map_err(|_| "Provider returned an invalid download URL.".to_string())?;
     let host = url
         .host_str()
         .map(|host| host.strip_suffix('.').unwrap_or(host))
-        .filter(|host| MODRINTH_DOWNLOAD_HOSTS.contains(host))
-        .ok_or_else(|| "Modrinth returned a download URL from an unsupported host.".to_string())?;
+        .filter(|host| policy_hosts(policy).contains(host))
+        .ok_or_else(|| "Provider returned a download URL from an unsupported host.".to_string())?;
 
     if url.scheme() != "https"
         || url.port_or_known_default() != Some(443)
@@ -21,10 +79,62 @@ pub fn validate_modrinth_download_url(value: &str) -> Result<Url, String> {
         || url.fragment().is_some()
         || host.parse::<IpAddr>().is_ok()
     {
-        return Err("Modrinth returned an insecure or invalid file URL.".to_string());
+        return Err("Provider returned an insecure or invalid download URL.".to_string());
+    }
+
+    match policy {
+        DownloadUrlPolicy::Temurin => {
+            let allowed = match host {
+                "api.adoptium.net" => {
+                    url.path().starts_with("/v3/assets/") || url.path().starts_with("/v3/binary/")
+                }
+                "github.com" => is_temurin_release_url(url.path()),
+                "release-assets.githubusercontent.com" | "objects.githubusercontent.com" => {
+                    is_redirect
+                }
+                _ => false,
+            };
+            if !allowed {
+                return Err("Eclipse Temurin returned an unexpected runtime URL.".to_string());
+            }
+        }
+        DownloadUrlPolicy::Zulu => {
+            let allowed = match host {
+                "api.azul.com" => url.path().starts_with("/metadata/v1/zulu/packages/"),
+                "cdn.azul.com" => url.path().starts_with("/zulu/bin/"),
+                _ => false,
+            };
+            if !allowed {
+                return Err("Azul returned an unexpected runtime URL.".to_string());
+            }
+        }
+        _ => {}
     }
 
     Ok(url)
+}
+
+fn is_temurin_release_url(path: &str) -> bool {
+    let segments = path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect::<Vec<_>>();
+    segments.len() >= 5
+        && segments[0] == "adoptium"
+        && [
+            "temurin8-binaries",
+            "temurin16-binaries",
+            "temurin17-binaries",
+            "temurin21-binaries",
+            "temurin25-binaries",
+        ]
+        .contains(&segments[1])
+        && segments[2] == "releases"
+        && segments[3] == "download"
+}
+
+pub fn validate_modrinth_download_url(value: &str) -> Result<Url, String> {
+    validate_download_url(value, DownloadUrlPolicy::Modrinth)
 }
 
 fn is_public_address(address: SocketAddr) -> bool {
@@ -74,39 +184,61 @@ fn is_public_ipv6(ip: Ipv6Addr) -> bool {
 async fn resolve_public_addresses(url: &Url) -> Result<Vec<SocketAddr>, String> {
     let host = url
         .host_str()
-        .ok_or_else(|| "Modrinth returned an invalid download host.".to_string())?;
+        .ok_or_else(|| "Provider returned an invalid download host.".to_string())?;
     let port = url
         .port_or_known_default()
-        .ok_or_else(|| "Modrinth returned an invalid download port.".to_string())?;
+        .ok_or_else(|| "Provider returned an invalid download port.".to_string())?;
     let addresses = tokio::time::timeout(
         std::time::Duration::from_secs(15),
         tokio::net::lookup_host((host, port)),
     )
     .await
-    .map_err(|_| "Resolving the Modrinth download host timed out.".to_string())?
-    .map_err(|_| "Unable to resolve the Modrinth download host.".to_string())?
+    .map_err(|_| "Resolving the provider download host timed out.".to_string())?
+    .map_err(|_| "Unable to resolve the provider download host.".to_string())?
     .collect::<Vec<_>>();
     if addresses.is_empty() || addresses.iter().any(|address| !is_public_address(*address)) {
-        return Err("Modrinth download host resolved to a non-public address.".to_string());
+        return Err("Provider download host resolved to a non-public address.".to_string());
     }
     Ok(addresses)
 }
 
-fn redirect_destination(current: &Url, location: &str) -> Result<Url, String> {
+fn redirect_destination(
+    current: &Url,
+    location: &str,
+    policy: DownloadUrlPolicy,
+) -> Result<Url, String> {
     let next = current
         .join(location)
-        .map_err(|_| "Modrinth returned an invalid download redirect.".to_string())?;
-    validate_modrinth_download_url(next.as_str())
+        .map_err(|_| "Provider returned an invalid download redirect.".to_string())?;
+    validate_url(next.as_str(), policy, true)
 }
 
-pub async fn get_modrinth_download(value: &str) -> Result<Response, String> {
-    let mut current = validate_modrinth_download_url(value)?;
+pub async fn get_download_response(
+    value: &str,
+    policy: DownloadUrlPolicy,
+) -> Result<Response, String> {
+    request_download_response(value, policy, reqwest::Method::GET).await
+}
+
+pub async fn head_download_response(
+    value: &str,
+    policy: DownloadUrlPolicy,
+) -> Result<Response, String> {
+    request_download_response(value, policy, reqwest::Method::HEAD).await
+}
+
+async fn request_download_response(
+    value: &str,
+    policy: DownloadUrlPolicy,
+    method: reqwest::Method,
+) -> Result<Response, String> {
+    let mut current = validate_download_url(value, policy)?;
 
     for redirect_count in 0..=MAX_REDIRECTS {
         let addresses = resolve_public_addresses(&current).await?;
         let host = current
             .host_str()
-            .ok_or_else(|| "Modrinth returned an invalid download host.".to_string())?;
+            .ok_or_else(|| "Provider returned an invalid download host.".to_string())?;
         let client = reqwest::Client::builder()
             .connect_timeout(std::time::Duration::from_secs(15))
             .timeout(std::time::Duration::from_secs(600))
@@ -115,37 +247,44 @@ pub async fn get_modrinth_download(value: &str) -> Result<Response, String> {
             .no_proxy()
             .resolve_to_addrs(host, &addresses)
             .build()
-            .map_err(|_| "Unable to prepare the Modrinth download request.".to_string())?;
+            .map_err(|_| "Unable to prepare the provider download request.".to_string())?;
         let response = client
-            .get(current.clone())
+            .request(method.clone(), current.clone())
             .send()
             .await
-            .map_err(|_| "Unable to download the Modrinth file.".to_string())?;
+            .map_err(|_| "Unable to download the provider file.".to_string())?;
 
         if response.status().is_redirection() {
             if redirect_count == MAX_REDIRECTS {
-                return Err("Modrinth download exceeded the redirect limit.".to_string());
+                return Err("Provider download exceeded the redirect limit.".to_string());
             }
             let location = response
                 .headers()
                 .get(reqwest::header::LOCATION)
                 .and_then(|value| value.to_str().ok())
-                .ok_or_else(|| "Modrinth returned an invalid download redirect.".to_string())?;
-            current = redirect_destination(&current, location)?;
+                .ok_or_else(|| "Provider returned an invalid download redirect.".to_string())?;
+            current = redirect_destination(&current, location, policy)?;
             continue;
         }
+
         return Ok(response);
     }
 
-    Err("Modrinth download exceeded the redirect limit.".to_string())
+    Err("Provider download exceeded the redirect limit.".to_string())
+}
+
+pub async fn get_modrinth_download(value: &str) -> Result<Response, String> {
+    get_download_response(value, DownloadUrlPolicy::Modrinth).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        is_public_address, redirect_destination, validate_modrinth_download_url,
-        MODRINTH_DOWNLOAD_HOSTS,
+        is_public_address, redirect_destination, resolve_public_addresses, validate_download_url,
+        validate_modrinth_download_url, MODRINTH_DOWNLOAD_HOSTS,
     };
+    use crate::downloads::DownloadUrlPolicy;
+    use reqwest::Url;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
     #[test]
@@ -212,9 +351,132 @@ mod tests {
     #[test]
     fn rejects_redirects_to_unlisted_hosts_and_private_destinations() {
         let current = validate_modrinth_download_url("https://cdn.modrinth.com/file.jar").unwrap();
-        assert!(redirect_destination(&current, "https://evil.example/file.jar").is_err());
-        assert!(redirect_destination(&current, "http://cdn.modrinth.com/file.jar").is_err());
-        assert!(redirect_destination(&current, "https://127.0.0.1/file.jar").is_err());
-        assert!(redirect_destination(&current, "//cdn.modrinth.com/new-file.jar").is_ok());
+        assert!(redirect_destination(
+            &current,
+            "https://evil.example/file.jar",
+            DownloadUrlPolicy::Modrinth
+        )
+        .is_err());
+        assert!(redirect_destination(
+            &current,
+            "http://cdn.modrinth.com/file.jar",
+            DownloadUrlPolicy::Modrinth
+        )
+        .is_err());
+        assert!(redirect_destination(
+            &current,
+            "https://127.0.0.1/file.jar",
+            DownloadUrlPolicy::Modrinth
+        )
+        .is_err());
+        assert!(redirect_destination(
+            &current,
+            "//cdn.modrinth.com/new-file.jar",
+            DownloadUrlPolicy::Modrinth
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn provider_download_policies_allow_expected_hosts_and_reject_cross_provider_urls() {
+        for (policy, valid) in [
+            (
+                DownloadUrlPolicy::Minecraft,
+                "https://resources.download.minecraft.net/ab/file",
+            ),
+            (
+                DownloadUrlPolicy::Fabric,
+                "https://maven.fabricmc.net/group/artifact/1.jar",
+            ),
+            (
+                DownloadUrlPolicy::Forge,
+                "https://maven.minecraftforge.net/group/artifact/1.jar",
+            ),
+            (
+                DownloadUrlPolicy::NeoForge,
+                "https://maven.neoforged.net/releases/group/artifact/1.jar",
+            ),
+            (
+                DownloadUrlPolicy::Quilt,
+                "https://maven.quiltmc.org/repository/release/group/artifact/1.jar",
+            ),
+            (
+                DownloadUrlPolicy::Temurin,
+                "https://github.com/adoptium/temurin21-binaries/releases/download/jdk/file.zip",
+            ),
+            (
+                DownloadUrlPolicy::Zulu,
+                "https://cdn.azul.com/zulu/bin/file.zip",
+            ),
+        ] {
+            assert!(validate_download_url(valid, policy).is_ok(), "{valid}");
+            assert!(validate_download_url("https://attacker.example/file", policy).is_err());
+            assert!(validate_download_url("https://127.0.0.1/file", policy).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_insecure_or_malformed_provider_urls_and_unexpected_provider_paths() {
+        for value in [
+            "http://maven.fabricmc.net/file.jar",
+            "ftp://maven.fabricmc.net/file.jar",
+            "https://maven.fabricmc.net:444/file.jar",
+            "https://user:pass@maven.fabricmc.net/file.jar",
+            "https://maven.fabricmc.net/file.jar#fragment",
+            "https://",
+        ] {
+            assert!(
+                validate_download_url(value, DownloadUrlPolicy::Fabric).is_err(),
+                "{value}"
+            );
+        }
+        assert!(validate_download_url(
+            "https://github.com/untrusted/project/releases/download/x/file.zip",
+            DownloadUrlPolicy::Temurin
+        )
+        .is_err());
+        assert!(validate_download_url(
+            "https://cdn.azul.com/unexpected/file.zip",
+            DownloadUrlPolicy::Zulu
+        )
+        .is_err());
+        assert!(validate_download_url(
+            "https://release-assets.githubusercontent.com/download/file.zip",
+            DownloadUrlPolicy::Temurin
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn validates_java_provider_redirects_against_the_provider_chain() {
+        let temurin = validate_download_url(
+            "https://github.com/adoptium/temurin21-binaries/releases/download/jdk/file.zip",
+            DownloadUrlPolicy::Temurin,
+        )
+        .unwrap();
+        assert!(redirect_destination(
+            &temurin,
+            "https://release-assets.githubusercontent.com/asset/file",
+            DownloadUrlPolicy::Temurin,
+        )
+        .is_ok());
+        assert!(redirect_destination(
+            &temurin,
+            "https://github.com/attacker/project/releases/download/x/file.zip",
+            DownloadUrlPolicy::Temurin,
+        )
+        .is_err());
+        assert!(redirect_destination(
+            &temurin,
+            "http://release-assets.githubusercontent.com/asset/file",
+            DownloadUrlPolicy::Temurin,
+        )
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn rejects_dns_resolution_failures_for_reserved_invalid_hosts() {
+        let url = Url::parse("https://does-not-resolve.invalid/file").unwrap();
+        assert!(resolve_public_addresses(&url).await.is_err());
     }
 }

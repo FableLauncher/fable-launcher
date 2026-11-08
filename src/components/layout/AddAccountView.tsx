@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { UserRound, X } from "lucide-react";
 import fableLogoUrl from "../../assets/fable-logo.jpeg";
 
@@ -35,7 +36,7 @@ export function AddAccountView({
         return;
       }
       if (event.key !== "Tab") return;
-      const focusable = dialogRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)");
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]");
       if (!focusable?.length) {
         if (required) {
           event.preventDefault();
@@ -54,7 +55,7 @@ export function AddAccountView({
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    const firstFocusable = dialogRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+    const firstFocusable = dialogRef.current?.querySelector<HTMLElement>("button:not(:disabled), a[href]");
     (firstFocusable ?? dialogRef.current)?.focus();
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose, required, accountLoadError]);
@@ -90,6 +91,32 @@ export function AddAccountView({
               <span>Offline</span>
             </button>
           </div>
+          <p className="account-selector-legal-notice">
+            By adding an account to Fable Launcher, you agree to our{" "}
+            <a
+              href="https://fablelauncher.lol/terms"
+              onClick={(event) => {
+                event.preventDefault();
+                void openUrl("https://fablelauncher.lol/terms").catch((error: unknown) => {
+                  console.error("Unable to open the Fable Launcher Terms of Service.", error);
+                });
+              }}
+            >
+              Terms of Service
+            </a>{" "}
+            and acknowledge our{" "}
+            <a
+              href="https://fablelauncher.lol/privacy"
+              onClick={(event) => {
+                event.preventDefault();
+                void openUrl("https://fablelauncher.lol/privacy").catch((error: unknown) => {
+                  console.error("Unable to open the Fable Launcher Privacy Policy.", error);
+                });
+              }}
+            >
+              Privacy Policy
+            </a>.
+          </p>
           {accountLoadError ? (
             <div className="account-selector-error" role="alert">
               <span>{accountLoadError}</span>

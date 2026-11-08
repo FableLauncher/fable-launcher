@@ -2,6 +2,7 @@ import type { LauncherPreferences } from "../settings/preferences";
 import type { AccountState, Instance, InstanceOrganization, LibraryGroup } from "../../types/instance";
 
 export type StartupStage =
+  | "checkingUpdates"
   | "initializing"
   | "checkingResources"
   | "checkingDirectories"
@@ -184,11 +185,11 @@ const startupClock: StartupClock = {
 };
 
 export function createStartupState(attemptId: string): StartupState {
-  return { status: "loading", attemptId, stage: "initializing", progress: 0 };
+  return { status: "loading", attemptId, stage: "checkingUpdates", progress: 0 };
 }
 
-export function startupStatusMessage(_stage: StartupStage): string {
-  return "Starting launcher";
+export function startupStatusMessage(stage: StartupStage): string {
+  return stage === "checkingUpdates" ? "Checking for updates..." : "Starting launcher...";
 }
 
 export function reduceStartupState(state: StartupState, action: StartupAction): StartupState {

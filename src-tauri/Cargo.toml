@@ -1,7 +1,7 @@
 [package]
 name = "fable-launcher"
 default-run = "fable-launcher"
-version = "0.2.6"
+version = "0.2.9"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"

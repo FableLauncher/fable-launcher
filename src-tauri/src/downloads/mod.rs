@@ -8,4 +8,7 @@ pub use manager::{
     cancel_install, download_files, is_install_active, missing_download_bytes, register_install,
     unregister_install, DownloadSpec, DownloadUrlPolicy,
 };
-pub use url_policy::{get_modrinth_download, validate_modrinth_download_url};
+pub use url_policy::{
+    get_download_response, get_modrinth_download, head_download_response, validate_download_url,
+    validate_modrinth_download_url,
+};

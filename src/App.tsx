@@ -58,13 +58,10 @@ import "./fable-theme.css";
 
 type InstanceActionMode = "settings" | "rename" | "delete" | "duplicate";
 
-function App() {
-  const [attempt, setAttempt] = useState(0);
-  const [startupState, dispatchStartup] = useReducer(reduceStartupState, createStartupState(""));
-  const [presentedStage, setPresentedStage] = useState<StartupStage>("initializing");
-  const [innoUpdate, setInnoUpdate] = useState<InnoUpdateProgress>(() => ({
+function initialInnoUpdateProgress(): InnoUpdateProgress {
+  return {
     operationId: null,
-    status: "idle",
+    status: "checking",
     channel: APP_VERSION.beta ? "beta" : "stable",
     installedVersion: APP_VERSION.version,
     availableVersion: null,
@@ -74,7 +71,15 @@ function App() {
     bytesPerSecond: null,
     message: null,
     errorCode: null,
-  }));
+  };
+}
+
+function App() {
+  const [attempt, setAttempt] = useState(0);
+  const [startupState, dispatchStartup] = useReducer(reduceStartupState, createStartupState(""));
+  const [presentedStage, setPresentedStage] = useState<StartupStage>("checkingUpdates");
+  const [innoUpdate, setInnoUpdate] = useState<InnoUpdateProgress>(initialInnoUpdateProgress);
+  const startupUpdateCheckRef = useRef<Promise<InnoUpdateProgress> | null>(null);
   const splashVisibleAt = useRef<number | null>(null);
   const onSplashVisible = useCallback(() => {
     splashVisibleAt.current ??= performance.now();
@@ -121,7 +126,7 @@ function App() {
       }
       unlisten = stop;
       const snapshot = await getInnoUpdateState();
-      if (active) setInnoUpdate(snapshot);
+      if (active && snapshot.status !== "idle") setInnoUpdate(snapshot);
     };
     void initializeUpdater().catch((error: unknown) => {
       console.warn("Launcher updater state is unavailable; startup will continue.", error);
@@ -145,7 +150,7 @@ function App() {
       ? crypto.randomUUID()
       : `startup-${Date.now()}-${attempt}`;
     const controller = new AbortController();
-    const initialStage: StartupStage = "initializing";
+    const initialStage: StartupStage = "checkingUpdates";
     setPresentedStage(initialStage);
     const statusPresenter = new StartupStatusPresenter(
       initialStage,
@@ -156,6 +161,24 @@ function App() {
 
     void startStartupAttemptAfterCommit(controller.signal, async () => {
       try {
+        if (isTauri()) {
+          const updateCheck = startupUpdateCheckRef.current
+            ?? (startupUpdateCheckRef.current = checkAndStartInnoUpdate());
+          const updateResult = await updateCheck;
+          if (controller.signal.aborted) return;
+          if (updateResult.status === "failed") {
+            throw {
+              code: updateResult.errorCode ?? "updaterUnavailable",
+              message: updateResult.message ?? "The update check could not be completed. Retry launching Fable Launcher.",
+              retryable: true,
+            };
+          }
+          if (updateResult.status !== "upToDate" && updateResult.status !== "manualInstallationRequired") return;
+        }
+        if (controller.signal.aborted) return;
+        setPresentedStage("initializing");
+        statusPresenter.push("initializing");
+
         let showStartupProgress = false;
         let latestStartupStage: StartupStage | null = null;
         const reportPromise = isTauri()
@@ -253,6 +276,8 @@ function App() {
         failure={startupState.failure}
         onRetry={() => {
           splashVisibleAt.current = null;
+          startupUpdateCheckRef.current = null;
+          setInnoUpdate(initialInnoUpdateProgress());
           setAttempt((current) => current + 1);
         }}
       />

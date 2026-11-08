@@ -438,7 +438,7 @@ async fn install_with_provider<P: LoaderProvider + ?Sized>(
                 vec![DownloadSpec {
                     url: metadata.url,
                     fallback_urls: Vec::new(),
-                    url_policy: crate::downloads::DownloadUrlPolicy::Default,
+                    url_policy: loader_download_policy(&loader),
                     target: installer_path.clone(),
                     sha1: Some(metadata.sha1),
                     size: metadata.size,
@@ -798,7 +798,7 @@ fn read_forge_installer_metadata(
             }
         }
         for pair in args.windows(2) {
-            if pair[0].as_str() == Some("--output") {
+            if matches!(pair[0].as_str(), Some("--output") | Some("--out-jar")) {
                 if let Some(name) = pair[1]
                     .as_str()
                     .and_then(|value| value.strip_prefix('{'))
@@ -1711,8 +1711,9 @@ async fn library_download_specs(
                     .and_then(|values| values.iter().find_map(Value::as_str))
             })
             .map(str::to_string);
+        let download_policy = loader_download_policy(&loader);
         if sha1.is_none() {
-            sha1 = Some(fetch_sha1(&url).await?);
+            sha1 = Some(fetch_sha1(&url, download_policy).await?);
         }
         let sha1 = sha1.unwrap();
         validate_sha1(&sha1)?;
@@ -1722,7 +1723,7 @@ async fn library_download_specs(
             .or_else(|| library.get("size").and_then(Value::as_u64))
             .unwrap_or(0);
         let size = if size == 0 {
-            head_size(&url).await.unwrap_or(0)
+            head_size(&url, download_policy).await.unwrap_or(0)
         } else {
             size
         };
@@ -1736,7 +1737,7 @@ async fn library_download_specs(
         specs.push(DownloadSpec {
             url,
             fallback_urls: Vec::new(),
-            url_policy: crate::downloads::DownloadUrlPolicy::Default,
+            url_policy: download_policy,
             target: libraries_root.join("libraries").join(relative_path),
             sha1: Some(sha1),
             size,
@@ -2139,6 +2140,16 @@ fn safe_relative_library_path(value: &str) -> Result<PathBuf, String> {
     Ok(path.to_path_buf())
 }
 
+fn loader_download_policy(loader: &MinecraftLoader) -> crate::downloads::DownloadUrlPolicy {
+    match loader {
+        MinecraftLoader::Vanilla => crate::downloads::DownloadUrlPolicy::Minecraft,
+        MinecraftLoader::Fabric => crate::downloads::DownloadUrlPolicy::Fabric,
+        MinecraftLoader::Forge => crate::downloads::DownloadUrlPolicy::Forge,
+        MinecraftLoader::NeoForge => crate::downloads::DownloadUrlPolicy::NeoForge,
+        MinecraftLoader::Quilt => crate::downloads::DownloadUrlPolicy::Quilt,
+    }
+}
+
 fn default_maven(loader: &MinecraftLoader) -> &'static str {
     match loader {
         MinecraftLoader::Fabric => "https://maven.fabricmc.net/",
@@ -2163,20 +2174,25 @@ fn trusted_maven_url(url: &str) -> bool {
     .any(|prefix| url.starts_with(prefix))
 }
 
-async fn fetch_sha1(url: &str) -> Result<String, String> {
-    let text = reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|error| error.to_string())?
-        .get(format!("{url}.sha1"))
-        .send()
-        .await
-        .map_err(|error| format!("Unable to retrieve library checksum: {error}"))?
+async fn fetch_sha1(
+    url: &str,
+    policy: crate::downloads::DownloadUrlPolicy,
+) -> Result<String, String> {
+    let response = crate::downloads::get_download_response(&format!("{url}.sha1"), policy)
+        .await?
         .error_for_status()
-        .map_err(|error| format!("Library checksum request failed: {error}"))?
-        .text()
+        .map_err(|_| "Library checksum request failed.".to_string())?;
+    if response.content_length().is_some_and(|size| size > 4096) {
+        return Err("Library checksum response is too large.".to_string());
+    }
+    let bytes = response
+        .bytes()
         .await
-        .map_err(|error| format!("Unable to read library checksum: {error}"))?;
+        .map_err(|_| "Unable to read library checksum.".to_string())?;
+    if bytes.len() > 4096 {
+        return Err("Library checksum response is too large.".to_string());
+    }
+    let text = String::from_utf8_lossy(&bytes);
     let hash = text
         .split_whitespace()
         .next()
@@ -2186,17 +2202,11 @@ async fn fetch_sha1(url: &str) -> Result<String, String> {
     Ok(hash)
 }
 
-async fn head_size(url: &str) -> Result<u64, String> {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|error| error.to_string())?
-        .head(url)
-        .send()
-        .await
-        .map_err(|error| error.to_string())?
+async fn head_size(url: &str, policy: crate::downloads::DownloadUrlPolicy) -> Result<u64, String> {
+    crate::downloads::head_download_response(url, policy)
+        .await?
         .error_for_status()
-        .map_err(|error| error.to_string())?
+        .map_err(|_| "Library size request failed.".to_string())?
         .content_length()
         .ok_or_else(|| "Library metadata did not provide a file size.".to_string())
 }
@@ -2287,7 +2297,7 @@ mod tests {
                 {
                     "sides": ["client"],
                     "jar": "org.example:processor:1",
-                    "args": ["--input", "{MC_SLIM}", "--output", "{MC_SRG}"]
+                    "args": ["--input", "{MC_SLIM}", "--out-jar", "{MC_SRG}"]
                 },
                 {
                     "sides": ["client"],
@@ -2403,7 +2413,7 @@ mod tests {
         let specs = vec![DownloadSpec {
             url: "https://maven.minecraftforge.net/missing-client.jar".to_string(),
             fallback_urls: Vec::new(),
-            url_policy: crate::downloads::DownloadUrlPolicy::Default,
+            url_policy: crate::downloads::DownloadUrlPolicy::Forge,
             target: libraries_root.join("libraries").join(relative),
             sha1: Some(sha1),
             size: b"installer-built-client-library".len() as u64,
@@ -2444,7 +2454,7 @@ mod tests {
             DownloadSpec {
                 url: "https://maven.minecraftforge.net/installertools.jar".to_string(),
                 fallback_urls: Vec::new(),
-                url_policy: crate::downloads::DownloadUrlPolicy::Default,
+                url_policy: crate::downloads::DownloadUrlPolicy::Forge,
                 target: game_directory.join("libraries").join(valid_relative),
                 sha1: Some(format!("{:x}", Sha1::digest(valid_bytes))),
                 size: valid_bytes.len() as u64,
@@ -2453,7 +2463,7 @@ mod tests {
             DownloadSpec {
                 url: "https://maven.minecraftforge.net/processor.jar".to_string(),
                 fallback_urls: Vec::new(),
-                url_policy: crate::downloads::DownloadUrlPolicy::Default,
+                url_policy: crate::downloads::DownloadUrlPolicy::Forge,
                 target: game_directory.join("libraries").join(invalid_relative),
                 sha1: Some("0000000000000000000000000000000000000000".to_string()),
                 size: 0,

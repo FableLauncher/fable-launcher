@@ -942,17 +942,21 @@ mod tests {
 
     #[test]
     fn launch_logs_redact_authentication_and_password_arguments() {
+        let token = "real-minecraft-access-token";
         let arguments = vec![
             "--accessToken".to_string(),
-            "offline-placeholder".to_string(),
+            token.to_string(),
             "--uuid".to_string(),
             "offline-uuid".to_string(),
             "-Dpassword=hidden".to_string(),
+            format!("-DaccessToken={token}"),
         ];
         let redacted = redact_arguments(&arguments);
         assert_eq!(redacted[1], "<redacted>");
         assert_eq!(redacted[3], "offline-uuid");
         assert_eq!(redacted[4], "-Dpassword=<redacted>");
+        assert_eq!(redacted[5], "-DaccessToken=<redacted>");
+        assert!(!redacted.join(" ").contains(token));
     }
 
     #[test]

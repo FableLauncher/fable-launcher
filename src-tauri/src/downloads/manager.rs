@@ -11,6 +11,8 @@ use uuid::Uuid;
 
 const MAX_PARALLEL_DOWNLOADS: usize = 6;
 const MAX_ATTEMPTS: usize = 3;
+const MAX_DOWNLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_JAVA_DOWNLOAD_BYTES: u64 = 1024 * 1024 * 1024;
 
 static ACTIVE_INSTALLS: OnceLock<Mutex<HashMap<String, CancellationToken>>> = OnceLock::new();
 
@@ -27,7 +29,13 @@ pub struct DownloadSpec {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadUrlPolicy {
-    Default,
+    Minecraft,
+    Fabric,
+    Forge,
+    NeoForge,
+    Quilt,
+    Temurin,
+    Zulu,
     Modrinth,
 }
 
@@ -36,6 +44,13 @@ struct TempDownloadFile(PathBuf);
 impl Drop for TempDownloadFile {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn max_download_bytes(policy: DownloadUrlPolicy) -> u64 {
+    match policy {
+        DownloadUrlPolicy::Temurin | DownloadUrlPolicy::Zulu => MAX_JAVA_DOWNLOAD_BYTES,
+        _ => MAX_DOWNLOAD_BYTES,
     }
 }
 
@@ -128,21 +143,22 @@ async fn is_valid_cached_file(spec: &DownloadSpec) -> bool {
 }
 
 async fn download_one(
-    client: reqwest::Client,
     spec: DownloadSpec,
     reporter: std::sync::Arc<ProgressReporter>,
     cancellation: CancellationToken,
 ) -> Result<(), String> {
     validate_target(&spec.target)?;
+    let max_download_bytes = max_download_bytes(spec.url_policy);
+    if spec.size > max_download_bytes {
+        return Err("Download metadata exceeds the accepted file size limit.".to_string());
+    }
     let urls = std::iter::once(spec.url.as_str())
         .chain(spec.fallback_urls.iter().map(String::as_str))
         .collect::<Vec<_>>();
-    if urls.iter().any(|url| match spec.url_policy {
-        DownloadUrlPolicy::Default => !url.starts_with("https://"),
-        DownloadUrlPolicy::Modrinth => {
-            crate::downloads::validate_modrinth_download_url(url).is_err()
-        }
-    }) {
+    if urls
+        .iter()
+        .any(|url| crate::downloads::validate_download_url(url, spec.url_policy).is_err())
+    {
         return Err("Download metadata contained an unsupported or insecure URL.".to_string());
     }
     if is_valid_cached_file(&spec).await {
@@ -169,20 +185,20 @@ async fn download_one(
             let result = async {
                 let response = tokio::select! {
                     _ = cancellation.cancelled() => return Err("Installation cancelled.".to_string()),
-                    response = async {
-                        match spec.url_policy {
-                            DownloadUrlPolicy::Default => client.get(url).send().await
-                                .map_err(|_| format!("Request to {url} failed.")),
-                            DownloadUrlPolicy::Modrinth => crate::downloads::get_modrinth_download(url).await,
-                        }
-                    } => response?,
+                    response = crate::downloads::get_download_response(url, spec.url_policy) => response?,
                 }
                 .error_for_status()
-                .map_err(|_| format!("Request to {url} failed with an unsuccessful status."))?;
+                .map_err(|_| "Provider download returned an unsuccessful status.".to_string())?;
+                if response
+                    .content_length()
+                    .is_some_and(|size| size > max_download_bytes)
+                {
+                    return Err("Provider response exceeds the accepted file size limit.".to_string());
+                }
                 let mut stream = response.bytes_stream();
                 let mut file = tokio::fs::File::create(&temp_path).await.map_err(|error| {
                     format!(
-                        "Unable to create staged download {} from {url}: {error}",
+                        "Unable to create staged download {}: {error}",
                         temp_path.display()
                     )
                 })?;
@@ -193,26 +209,30 @@ async fn download_one(
                         next = stream.next() => next,
                     };
                     let Some(chunk) = next else { break; };
-                    let chunk = chunk.map_err(|error| format!("Reading {url} failed: {error}"))?;
+                    let chunk = chunk.map_err(|_| "Reading the provider download failed.".to_string())?;
+                    let next_size = downloaded_this_attempt.saturating_add(chunk.len() as u64);
+                    if next_size > max_download_bytes {
+                        return Err("Provider response exceeds the accepted file size limit.".to_string());
+                    }
                     file.write_all(&chunk).await.map_err(|error| {
                         format!(
-                            "Writing staged download {} from {url} failed: {error}",
+                            "Writing staged download {} failed: {error}",
                             temp_path.display()
                         )
                     })?;
                     hasher.update(&chunk);
-                    downloaded_this_attempt += chunk.len() as u64;
+                    downloaded_this_attempt = next_size;
                     reporter.advance(chunk.len() as u64, &spec.phase, &spec.target.to_string_lossy());
                 }
                 file.sync_all().await.map_err(|error| {
                     format!(
-                        "Flushing staged download {} from {url} failed: {error}",
+                        "Flushing staged download {} failed: {error}",
                         temp_path.display()
                     )
                 })?;
                 if spec.size > 0 && downloaded_this_attempt != spec.size {
                     return Err(format!(
-                        "Downloaded file from {url} had size {downloaded_this_attempt}; expected {} bytes.",
+                        "Downloaded file had size {downloaded_this_attempt}; expected {} bytes.",
                         spec.size
                     ));
                 }
@@ -220,7 +240,7 @@ async fn download_one(
                     let actual_hash = format!("{:x}", hasher.finalize());
                     if !actual_hash.eq_ignore_ascii_case(expected_hash) {
                         return Err(format!(
-                            "Downloaded file from {url} failed SHA-1 verification: expected {expected_hash}, received {actual_hash}."
+                            "Downloaded file failed SHA-1 verification: expected {expected_hash}, received {actual_hash}."
                         ));
                     }
                 }
@@ -243,10 +263,11 @@ async fn download_one(
                     if cancellation.is_cancelled() {
                         return Err("Installation cancelled.".to_string());
                     }
-                    last_error = format!("{error} (URL: {url}; target: {})", spec.target.display());
+                    last_error = format!("{error} (target: {})", spec.target.display());
                     if attempt == MAX_ATTEMPTS {
                         eprintln!(
-                            "Download failed after {MAX_ATTEMPTS} attempts for {url}: {last_error}"
+                            "Download failed after {MAX_ATTEMPTS} attempts for target {}: {last_error}",
+                            spec.target.display()
                         );
                     }
                 }
@@ -267,19 +288,11 @@ pub async fn download_files(
     let total = specs.iter().map(|spec| spec.size).sum();
     let max_parallel_downloads = crate::settings::download_concurrency(&app);
     let reporter = ProgressReporter::new(app, instance_id, total);
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .timeout(std::time::Duration::from_secs(120))
-        .user_agent(concat!("Fable Launcher/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|error| error.to_string())?;
-
     stream::iter(specs)
         .map(|spec| {
-            let client = client.clone();
             let reporter = reporter.clone();
             let cancellation = cancellation.clone();
-            async move { download_one(client, spec, reporter, cancellation).await }
+            async move { download_one(spec, reporter, cancellation).await }
         })
         .buffer_unordered(max_parallel_downloads)
         .try_collect::<Vec<_>>()
@@ -305,7 +318,10 @@ pub async fn missing_download_bytes(specs: &[DownloadSpec]) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_valid_cached_file, DownloadSpec, DownloadUrlPolicy};
+    use super::{
+        is_valid_cached_file, max_download_bytes, DownloadSpec, DownloadUrlPolicy,
+        TempDownloadFile, MAX_DOWNLOAD_BYTES, MAX_JAVA_DOWNLOAD_BYTES,
+    };
     use sha1::{Digest, Sha1};
     use uuid::Uuid;
 
@@ -319,7 +335,7 @@ mod tests {
         let valid_spec = DownloadSpec {
             url: "https://example.invalid/artifact.jar".to_string(),
             fallback_urls: Vec::new(),
-            url_policy: DownloadUrlPolicy::Default,
+            url_policy: DownloadUrlPolicy::Minecraft,
             target: target.clone(),
             sha1: Some(format!("{:x}", Sha1::digest(bytes))),
             size: bytes.len() as u64,
@@ -336,6 +352,39 @@ mod tests {
 
         std::fs::remove_file(&target).unwrap();
         assert!(!is_valid_cached_file(&valid_spec).await);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn download_limits_preserve_large_content_while_bounding_java_archives() {
+        assert_eq!(
+            max_download_bytes(DownloadUrlPolicy::Modrinth),
+            MAX_DOWNLOAD_BYTES
+        );
+        assert_eq!(
+            max_download_bytes(DownloadUrlPolicy::Minecraft),
+            MAX_DOWNLOAD_BYTES
+        );
+        assert_eq!(
+            max_download_bytes(DownloadUrlPolicy::Temurin),
+            MAX_JAVA_DOWNLOAD_BYTES
+        );
+        assert_eq!(
+            max_download_bytes(DownloadUrlPolicy::Zulu),
+            MAX_JAVA_DOWNLOAD_BYTES
+        );
+    }
+
+    #[test]
+    fn temporary_download_guard_removes_partial_files_on_drop() {
+        let root = std::env::temp_dir().join(format!("fable-download-part-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("artifact.part");
+        std::fs::write(&path, b"partial").unwrap();
+        {
+            let _guard = TempDownloadFile(path.clone());
+        }
+        assert!(!path.exists());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

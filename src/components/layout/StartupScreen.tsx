@@ -43,6 +43,7 @@ export function StartupScreen({ stage, progress, updateProgress, exiting = false
 
   const updateBusy = updateProgress && [
     "checking",
+    "updateAvailable",
     "downloading",
     "verifying",
     "preparingInstall",
@@ -52,6 +53,7 @@ export function StartupScreen({ stage, progress, updateProgress, exiting = false
   const updateStatusMessage = updateBusy ? (() => {
     switch (updateProgress.status) {
       case "checking": return "Checking for updates...";
+      case "updateAvailable": return updateProgress.message ?? "An update is available...";
       case "downloading": {
         const amount = formatDownloadProgress(updateProgress.downloadedBytes, updateProgress.totalBytes);
         const speed = updateProgress.bytesPerSecond

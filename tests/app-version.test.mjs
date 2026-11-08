@@ -47,10 +47,12 @@ async function createVersionFixture(root, config = `export const APP_VERSION = {
   return manifest;
 }
 
-test("central application version retains the verified project version and boolean beta flag", () => {
+test("central application version matches the package version and retains its beta flag", async () => {
+  const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.match(APP_VERSION.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(APP_VERSION.version, packageJson.version);
   assert.equal(typeof APP_VERSION.beta, "boolean");
-  assert.deepEqual(APP_VERSION, { version: "0.2.6", beta: true });
+  assert.equal(APP_VERSION.beta, true);
 });
 
 test("the shared version label renders the configured version and beta badge", () => {

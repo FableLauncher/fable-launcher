@@ -35,6 +35,34 @@
   box-sizing: border-box;
 }
 
+*,
+*::before,
+*::after {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+input,
+select,
+textarea,
+[contenteditable]:not([contenteditable="false"]),
+[role="textbox"],
+pre,
+code,
+samp,
+kbd,
+.project-markdown,
+.project-details-description,
+.instance-log-output,
+.minecraft-console-output {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
+
 html,
 body,
 #root {
@@ -1167,7 +1195,6 @@ select {
   border-radius: 0;
   image-rendering: pixelated;
   pointer-events: none;
-  user-select: none;
 }
 
 .minecraft-skin-head-base {

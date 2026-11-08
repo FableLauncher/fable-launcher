@@ -14,6 +14,14 @@ const MOJANG_RUNTIME_INDEX: &str =
     "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json";
 const MAX_RUNTIME_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024;
 
+struct RuntimeArchiveCleanup(PathBuf);
+
+impl Drop for RuntimeArchiveCleanup {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum JavaSource {
@@ -216,44 +224,53 @@ fn safe_runtime_path(path: &str) -> Result<PathBuf, String> {
     Ok(candidate.to_path_buf())
 }
 
-async fn json_request<T: for<'de> Deserialize<'de>>(url: &str) -> Result<T, String> {
-    if !url.starts_with("https://") {
-        return Err("Java provider returned a non-secure metadata URL.".to_string());
-    }
-    reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(45))
-        .user_agent(concat!("Fable Launcher/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|error| error.to_string())?
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| format!("Unable to retrieve Java runtime metadata: {error}"))?
+async fn json_request<T: for<'de> Deserialize<'de>>(
+    url: &str,
+    policy: crate::downloads::DownloadUrlPolicy,
+) -> Result<T, String> {
+    let response = crate::downloads::get_download_response(url, policy)
+        .await?
         .error_for_status()
-        .map_err(|error| format!("Java runtime provider returned an error: {error}"))?
-        .json()
+        .map_err(|_| "Java runtime provider returned an unsuccessful status.".to_string())?;
+    if response
+        .content_length()
+        .is_some_and(|size| size > 16 * 1024 * 1024)
+    {
+        return Err("Java runtime metadata exceeds the accepted size limit.".to_string());
+    }
+    let bytes = response
+        .bytes()
         .await
-        .map_err(|error| format!("Java runtime metadata is invalid: {error}"))
+        .map_err(|_| "Unable to read Java runtime metadata.".to_string())?;
+    if bytes.len() > 16 * 1024 * 1024 {
+        return Err("Java runtime metadata exceeds the accepted size limit.".to_string());
+    }
+    serde_json::from_slice(&bytes).map_err(|_| "Java runtime metadata is invalid.".to_string())
 }
 
-async fn remote_file_size(url: &str) -> Result<u64, String> {
-    if !url.starts_with("https://") {
-        return Err("Java provider returned a non-secure runtime URL.".to_string());
+fn optional_sha256(
+    value: Option<&serde_json::Value>,
+    provider: &str,
+) -> Result<Option<String>, String> {
+    match value {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(value))
+            if value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
+        {
+            Ok(Some(value.to_ascii_lowercase()))
+        }
+        Some(_) => Err(format!("{provider} returned an invalid SHA-256 checksum.")),
     }
-    reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(30))
-        .user_agent(concat!("Fable Launcher/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|error| error.to_string())?
-        .head(url)
-        .send()
-        .await
-        .map_err(|error| format!("Unable to retrieve Java archive size: {error}"))?
-        .error_for_status()
-        .map_err(|error| format!("Java provider download is unavailable: {error}"))?
-        .content_length()
-        .filter(|size| *size > 0)
-        .ok_or_else(|| "Java provider did not report the runtime archive size.".to_string())
+}
+
+fn optional_size(value: Option<&serde_json::Value>, provider: &str) -> Result<u64, String> {
+    match value {
+        None | Some(serde_json::Value::Null) => Ok(0),
+        Some(serde_json::Value::Number(value)) => value
+            .as_u64()
+            .ok_or_else(|| format!("{provider} returned an invalid archive size.")),
+        Some(_) => Err(format!("{provider} returned an invalid archive size.")),
+    }
 }
 
 fn sha256_file(path: &Path) -> Result<String, String> {
@@ -286,7 +303,8 @@ async fn temurin_download(major: u32) -> Result<(String, String, u64, Option<Str
     let url = format!(
         "https://api.adoptium.net/v3/assets/latest/{major}/hotspot?architecture={architecture}&archive_type=zip&image_type=jdk&os={os}&vendor=eclipse"
     );
-    let values: serde_json::Value = json_request(&url).await?;
+    let values: serde_json::Value =
+        json_request(&url, crate::downloads::DownloadUrlPolicy::Temurin).await?;
     let entry = values
         .as_array()
         .and_then(|entries| entries.first())
@@ -300,14 +318,8 @@ async fn temurin_download(major: u32) -> Result<(String, String, u64, Option<Str
         .or_else(|| entry["version"]["openjdk_version"].as_str())
         .unwrap_or("latest")
         .to_string();
-    let size = match binary["size"].as_u64() {
-        Some(size) if size > 0 => size,
-        _ => remote_file_size(link).await?,
-    };
-    let checksum = binary["checksum"]
-        .as_str()
-        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .map(str::to_string);
+    let size = optional_size(binary.get("size"), "Eclipse Temurin")?;
+    let checksum = optional_sha256(binary.get("checksum"), "Eclipse Temurin")?;
     Ok((link.to_string(), version, size, checksum))
 }
 
@@ -327,7 +339,8 @@ async fn zulu_download(major: u32) -> Result<(String, String, u64, Option<String
     let url = format!(
         "https://api.azul.com/metadata/v1/zulu/packages/?java_version={major}&os={os}&arch={architecture}&archive_type=zip&java_package_type=jdk&release_status=ga&availability_types=CA&javafx_bundled=false&crac_supported=false&latest=true"
     );
-    let values: serde_json::Value = json_request(&url).await?;
+    let values: serde_json::Value =
+        json_request(&url, crate::downloads::DownloadUrlPolicy::Zulu).await?;
     let entry = values
         .as_array()
         .and_then(|entries| entries.first())
@@ -336,15 +349,12 @@ async fn zulu_download(major: u32) -> Result<(String, String, u64, Option<String
         .as_str()
         .ok_or_else(|| "Azul Zulu metadata omitted the download URL.".to_string())?;
     let version = entry["name"].as_str().unwrap_or("latest").to_string();
-    let checksum = entry["sha256_hash"]
-        .as_str()
-        .or_else(|| entry["sha256"].as_str())
-        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .map(str::to_string);
-    let size = match entry["size"].as_u64() {
-        Some(size) if size > 0 => size,
-        _ => remote_file_size(link).await?,
-    };
+    let checksum_value = entry
+        .get("sha256_hash")
+        .filter(|value| !value.is_null())
+        .or_else(|| entry.get("sha256"));
+    let checksum = optional_sha256(checksum_value, "Azul Zulu")?;
+    let size = optional_size(entry.get("size"), "Azul Zulu")?;
     Ok((link.to_string(), version, size, checksum))
 }
 
@@ -363,16 +373,22 @@ async fn download_archive(
     if size > MAX_RUNTIME_ARCHIVE_BYTES {
         return Err("Java runtime archive exceeds the accepted size limit.".to_string());
     }
+    let download_policy = match source {
+        JavaSource::Temurin => crate::downloads::DownloadUrlPolicy::Temurin,
+        JavaSource::Zulu => crate::downloads::DownloadUrlPolicy::Zulu,
+        JavaSource::Mojang => unreachable!(),
+    };
     let base = runtime_root(app)?;
     fs::create_dir_all(&base).map_err(|error| error.to_string())?;
     let archive = base.join(format!("java-{major}-{}.zip", Uuid::new_v4()));
+    let _archive_cleanup = RuntimeArchiveCleanup(archive.clone());
     download_files(
         app.clone(),
         operation_id.to_string(),
         vec![DownloadSpec {
             url,
             fallback_urls: Vec::new(),
-            url_policy: crate::downloads::DownloadUrlPolicy::Default,
+            url_policy: download_policy,
             target: archive.clone(),
             sha1: None,
             size,
@@ -490,15 +506,22 @@ async fn install_mojang(
     major: u32,
     cancellation: CancellationToken,
 ) -> Result<JavaRuntime, String> {
-    let index: HashMap<String, HashMap<String, Vec<MojangRuntimeEntry>>> =
-        json_request(MOJANG_RUNTIME_INDEX).await?;
+    let index: HashMap<String, HashMap<String, Vec<MojangRuntimeEntry>>> = json_request(
+        MOJANG_RUNTIME_INDEX,
+        crate::downloads::DownloadUrlPolicy::Minecraft,
+    )
+    .await?;
     let platform = platform_key()?;
     let entries = index
         .get(platform)
         .and_then(|platform| platform.get(mojang_component(major)))
         .and_then(|entries| entries.first())
         .ok_or_else(|| format!("Mojang does not provide Java {major} for {platform}."))?;
-    let manifest: MojangRuntimeManifest = json_request(&entries.manifest.url).await?;
+    let manifest: MojangRuntimeManifest = json_request(
+        &entries.manifest.url,
+        crate::downloads::DownloadUrlPolicy::Minecraft,
+    )
+    .await?;
     let installation = runtime_dir(app, major)?;
     let staging = runtime_root(app)?.join(format!(".java-{major}-{}", Uuid::new_v4()));
     let mut specs = Vec::new();
@@ -537,7 +560,7 @@ async fn install_mojang(
                 specs.push(DownloadSpec {
                     url: downloads.raw.url.clone(),
                     fallback_urls: Vec::new(),
-                    url_policy: crate::downloads::DownloadUrlPolicy::Default,
+                    url_policy: crate::downloads::DownloadUrlPolicy::Minecraft,
                     target: staging.join(&relative),
                     sha1: Some(downloads.raw.sha1.clone()),
                     size: downloads.raw.size,
@@ -786,7 +809,8 @@ pub fn remove_java_runtime(app: &tauri::AppHandle, path: &str) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::{
-        mojang_component, safe_runtime_path, select_existing_runtime, validate_major, JavaSource,
+        mojang_component, optional_sha256, optional_size, safe_runtime_path,
+        select_existing_runtime, validate_major, JavaSource, RuntimeArchiveCleanup,
     };
     use crate::java::JavaRuntime;
 
@@ -862,6 +886,67 @@ mod tests {
             serde_json::to_string(&JavaSource::Zulu).unwrap(),
             "\"zulu\""
         );
+    }
+
+    #[test]
+    fn optional_provider_sha256_accepts_absent_values_but_rejects_malformed_values() {
+        assert_eq!(optional_sha256(None, "Test").unwrap(), None);
+        assert_eq!(
+            optional_sha256(Some(&serde_json::Value::Null), "Test").unwrap(),
+            None
+        );
+        assert_eq!(
+            optional_sha256(Some(&serde_json::Value::String("A".repeat(64))), "Test").unwrap(),
+            Some("a".repeat(64))
+        );
+        assert!(optional_sha256(
+            Some(&serde_json::Value::String("not-a-digest".to_string())),
+            "Test"
+        )
+        .is_err());
+        assert!(optional_sha256(
+            Some(&serde_json::Value::Number(serde_json::Number::from(42))),
+            "Test"
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn optional_provider_size_accepts_absence_and_rejects_malformed_values() {
+        assert_eq!(optional_size(None, "Test").unwrap(), 0);
+        assert_eq!(
+            optional_size(
+                Some(&serde_json::Value::Number(serde_json::Number::from(0))),
+                "Test"
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            optional_size(
+                Some(&serde_json::Value::Number(serde_json::Number::from(123))),
+                "Test"
+            )
+            .unwrap(),
+            123
+        );
+        assert!(
+            optional_size(Some(&serde_json::Value::String("123".to_string())), "Test").is_err()
+        );
+    }
+
+    #[test]
+    fn temporary_java_archive_guard_removes_files_on_early_errors() {
+        let root =
+            std::env::temp_dir().join(format!("fable-java-archive-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("runtime.zip");
+        std::fs::write(&path, b"partial").unwrap();
+        {
+            let _guard = RuntimeArchiveCleanup(path.clone());
+        }
+        assert!(!path.exists());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

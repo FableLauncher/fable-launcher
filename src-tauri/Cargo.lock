@@ -1090,7 +1090,7 @@ dependencies = [
 
 [[package]]
 name = "fable-launcher"
-version = "0.2.6"
+version = "0.2.9"
 dependencies = [
  "axum",
  "base64 0.22.1",

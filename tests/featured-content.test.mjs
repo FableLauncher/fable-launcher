@@ -7,7 +7,7 @@ import {
   cacheFeaturedModpacks,
   getCachedFeaturedModpacks,
   invalidateFeaturedModpacksCache,
-  isFeaturedModpacksCacheFresh,
+  randomizeFeaturedCandidates,
   resolveFeaturedModpacks,
 } from "../src/features/content/featured.ts";
 
@@ -74,13 +74,13 @@ test("featured search uses Modrinth's modpack facet and downloads ranking", asyn
       query: "featured-regression-case",
       projectType: "modpack",
       sort: "downloads",
-      limit: 24,
+      limit: 100,
       offset: 0,
     });
     assert.equal(requestUrl.pathname, "/v2/search");
     assert.equal(requestUrl.searchParams.get("index"), "downloads");
     assert.deepEqual(JSON.parse(requestUrl.searchParams.get("facets")), [["project_type:modpack"]]);
-    assert.equal(requestUrl.searchParams.get("limit"), "24");
+    assert.equal(requestUrl.searchParams.get("limit"), "100");
     assert.deepEqual(page.projects.map(({ id }) => id), ["pack-1"]);
   } finally {
     globalThis.fetch = originalFetch;
@@ -137,19 +137,54 @@ test("carousel index wraps in both directions and handles empty and single-slide
   assert.equal(getNextFeaturedIndex(0, -1, 0), 0);
 });
 
-test("featured cache freshness expires at its recorded deadline", () => {
-  assert.equal(isFeaturedModpacksCacheFresh({ expiresAt: 101, projects: [] }, 100), true);
-  assert.equal(isFeaturedModpacksCacheFresh({ expiresAt: 100, projects: [] }, 100), false);
-  assert.equal(isFeaturedModpacksCacheFresh(null, 100), false);
+test("featured candidate randomization shuffles unique modpacks and excludes other types", () => {
+  const candidates = [
+    project({ id: "pack-1" }),
+    project({ id: "pack-2" }),
+    project({ id: "pack-3" }),
+    project({ id: "pack-4" }),
+    project({ id: "pack-5" }),
+    project({ id: "pack-6" }),
+    project({ id: "pack-1" }),
+    project({ id: "mod-1", type: "mod" }),
+  ];
+  const first = randomizeFeaturedCandidates(candidates, () => 0);
+  const second = randomizeFeaturedCandidates(candidates, () => 0.5);
+
+  assert.equal(first.length, 6);
+  assert.equal(new Set(first.map(({ id }) => id)).size, 6);
+  assert.ok(first.every(({ type }) => type === "modpack"));
+  assert.notDeepEqual(first.map(({ id }) => id), second.map(({ id }) => id));
 });
 
-test("featured results are cached and explicit retry invalidates their freshness", () => {
+test("featured results stay cached for the app session until explicit retry invalidates them", () => {
   const slides = [{ project: project(), artworkUrls: ["https://cdn.example/featured.jpg"] }];
-  cacheFeaturedModpacks(slides, 100);
+  cacheFeaturedModpacks(slides);
   const cache = getCachedFeaturedModpacks();
   assert.deepEqual(cache?.projects, slides);
-  assert.equal(isFeaturedModpacksCacheFresh(cache, 100), true);
+  assert.equal(getCachedFeaturedModpacks(), cache);
 
   invalidateFeaturedModpacksCache();
-  assert.equal(isFeaturedModpacksCacheFresh(getCachedFeaturedModpacks(), 100), false);
+  assert.equal(getCachedFeaturedModpacks(), null);
+});
+
+test("featured resolution tolerates empty and fewer-than-five valid modpack pools", async () => {
+  const candidates = [project({ id: "pack-1" }), project({ id: "pack-2" }), project({ id: "pack-1" })];
+  const provider = {
+    ...contentProviders.modrinth,
+    getProject: async (id) => project({ id, slug: id }),
+  };
+
+  const featured = await resolveFeaturedModpacks(provider, candidates);
+  assert.deepEqual(featured.map(({ project: item }) => item.id), ["pack-1", "pack-2"]);
+  assert.deepEqual(await resolveFeaturedModpacks(provider, []), []);
+});
+
+test("featured resolution reports API failure without replacing the existing session cache", async () => {
+  const slides = [{ project: project(), artworkUrls: ["https://cdn.example/featured.jpg"] }];
+  cacheFeaturedModpacks(slides);
+  const provider = { ...contentProviders.modrinth, getProject: async () => { throw new Error("offline"); } };
+
+  await assert.rejects(resolveFeaturedModpacks(provider, [project()]), /Unable to resolve Modrinth featured modpacks/i);
+  assert.deepEqual(getCachedFeaturedModpacks()?.projects, slides);
 });

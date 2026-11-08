@@ -3,8 +3,11 @@ use crate::minecraft::MinecraftVersion;
 use reqwest::StatusCode;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
-use std::collections::HashMap;
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
+use std::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 mod providers;
@@ -20,28 +23,49 @@ const FORGE_PROMOTIONS: &str =
     "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
 const NEOFORGE_VERSIONS: &str =
     "https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge";
+const FABRIC_GAME_VERSIONS: &str = "https://meta.fabricmc.net/v2/versions/game";
+const QUILT_GAME_VERSIONS: &str = "https://meta.quiltmc.org/v3/versions/game";
 const MAX_METADATA_BODY_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ERROR_BODY_BYTES: usize = 512;
 const METADATA_REQUEST_ATTEMPTS: usize = 3;
+const METADATA_CACHE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
-#[derive(Debug, Deserialize)]
+static METADATA_CACHE: OnceLock<Mutex<HashMap<String, (Instant, serde_json::Value)>>> =
+    OnceLock::new();
+
+#[derive(Debug, Deserialize, Serialize)]
 struct LoaderInfo {
     version: String,
     #[serde(default)]
     stable: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct LoaderResponse {
     loader: LoaderInfo,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
+struct GameVersionInfo {
+    version: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct QuiltLoaderInfo {
+    loader: QuiltLoaderDetails,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct QuiltLoaderDetails {
+    version: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 struct ForgePromotions {
     promos: HashMap<String, String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct NeoForgeVersions {
     versions: Vec<String>,
 }
@@ -56,6 +80,35 @@ fn client() -> Result<reqwest::Client, String> {
 
 async fn json<T: DeserializeOwned>(url: &str) -> Result<T, String> {
     json_with_cancellation(url, None).await
+}
+
+async fn cached_json<T: DeserializeOwned + Serialize>(
+    cache_key: &str,
+    url: &str,
+    refresh: bool,
+    cancellation: Option<&CancellationToken>,
+) -> Result<T, String> {
+    let cache = METADATA_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if !refresh {
+        if let Some((created, value)) = cache
+            .lock()
+            .map_err(|_| "Metadata cache is unavailable.".to_string())?
+            .get(cache_key)
+        {
+            if created.elapsed() < METADATA_CACHE_TTL {
+                return serde_json::from_value(value.clone())
+                    .map_err(|error| format!("Cached loader metadata is invalid: {error}"));
+            }
+        }
+    }
+    let value: T = json_with_cancellation(url, cancellation).await?;
+    let serialized = serde_json::to_value(&value)
+        .map_err(|error| format!("Loader metadata could not be cached: {error}"))?;
+    cache
+        .lock()
+        .map_err(|_| "Metadata cache is unavailable.".to_string())?
+        .insert(cache_key.to_string(), (Instant::now(), serialized));
+    Ok(value)
 }
 
 async fn json_with_cancellation<T: DeserializeOwned>(
@@ -244,17 +297,8 @@ async fn json_with_cancellation<T: DeserializeOwned>(
             ));
         }
 
-        match serde_json::from_slice::<T>(&body) {
-            Ok(value) => {
-                log_metadata_diagnostic(
-                    &endpoint,
-                    attempt,
-                    Some(status),
-                    content_type.as_deref(),
-                    &format!("JSON response validated ({} bytes)", body.len()),
-                );
-                return Ok(value);
-            }
+        let json_value = match serde_json::from_slice::<serde_json::Value>(&body) {
+            Ok(value) => value,
             Err(error) => {
                 let message = format!(
                     "malformed JSON at line {}, column {}",
@@ -269,6 +313,32 @@ async fn json_with_cancellation<T: DeserializeOwned>(
                     &message,
                 );
                 return Err(format!("Loader metadata API returned {message}."));
+            }
+        };
+
+        match serde_json::from_value::<T>(json_value) {
+            Ok(value) => {
+                log_metadata_diagnostic(
+                    &endpoint,
+                    attempt,
+                    Some(status),
+                    content_type.as_deref(),
+                    &format!("JSON response validated ({} bytes)", body.len()),
+                );
+                return Ok(value);
+            }
+            Err(error) => {
+                let message = format!("schema mismatch: {error}");
+                log_metadata_diagnostic(
+                    &endpoint,
+                    attempt,
+                    Some(status),
+                    content_type.as_deref(),
+                    &message,
+                );
+                return Err(format!(
+                    "Loader metadata API returned {message} for {endpoint}."
+                ));
             }
         }
     }
@@ -397,6 +467,62 @@ async fn read_response_body(
 pub struct LoaderService;
 
 impl LoaderService {
+    pub async fn compatible_minecraft_versions(
+        minecraft_versions: &[MinecraftVersion],
+        loader: MinecraftLoader,
+        refresh: bool,
+    ) -> Result<Vec<MinecraftVersion>, String> {
+        if loader.is_vanilla() {
+            return Ok(minecraft_versions.to_vec());
+        }
+        let supported = match loader {
+            MinecraftLoader::Fabric => {
+                let metadata: Vec<GameVersionInfo> =
+                    cached_json("fabric-game-versions", FABRIC_GAME_VERSIONS, refresh, None)
+                        .await?;
+                metadata
+                    .into_iter()
+                    .map(|entry| entry.version)
+                    .collect::<HashSet<_>>()
+            }
+            MinecraftLoader::Quilt => {
+                let metadata: Vec<GameVersionInfo> =
+                    cached_json("quilt-game-versions", QUILT_GAME_VERSIONS, refresh, None)
+                        .await
+                        .map_err(|error| format!("Quilt game metadata request failed: {error}"))?;
+                metadata
+                    .into_iter()
+                    .map(|entry| entry.version)
+                    .collect::<HashSet<_>>()
+            }
+            MinecraftLoader::Forge => {
+                let metadata: ForgePromotions =
+                    cached_json("forge-promotions", FORGE_PROMOTIONS, refresh, None).await?;
+                forge_minecraft_version_ids(&metadata.promos)
+            }
+            MinecraftLoader::NeoForge => {
+                let metadata: NeoForgeVersions =
+                    cached_json("neoforge-versions", NEOFORGE_VERSIONS, refresh, None).await?;
+                return Ok(
+                    neoforge_minecraft_version_ids(minecraft_versions, &metadata.versions)
+                        .into_iter()
+                        .filter_map(|id| {
+                            minecraft_versions
+                                .iter()
+                                .find(|version| version.id == id)
+                                .cloned()
+                        })
+                        .collect(),
+                );
+            }
+            MinecraftLoader::Vanilla => unreachable!(),
+        };
+        Ok(filter_minecraft_versions_by_ids(
+            minecraft_versions,
+            &supported,
+        ))
+    }
+
     pub async fn compatible_minecraft_version_ids(
         minecraft_versions: &[MinecraftVersion],
     ) -> Result<Vec<String>, String> {
@@ -438,6 +564,17 @@ impl LoaderService {
         cancellation: Option<&CancellationToken>,
     ) -> Result<(), String> {
         if loader == MinecraftLoader::Forge {
+            let compatible = Self::forge(minecraft_version, false).await?;
+            if !metadata_contains_requested_version(
+                &compatible,
+                minecraft_version,
+                &MinecraftLoader::Forge,
+                loader_version,
+            ) {
+                return Err(format!(
+                    "The selected Forge version is not published for Minecraft {minecraft_version}."
+                ));
+            }
             return match cancellation {
                 Some(cancellation) => {
                     providers::validate_forge_version_with_cancellation(
@@ -472,11 +609,25 @@ impl LoaderService {
         }
     }
 
+    pub async fn compatible_versions_with_refresh(
+        minecraft_version: &str,
+        loader: MinecraftLoader,
+        refresh: bool,
+    ) -> Result<Vec<LoaderVersion>, String> {
+        Self::compatible_versions_with_cancellation_and_refresh(
+            minecraft_version,
+            loader,
+            None,
+            refresh,
+        )
+        .await
+    }
+
     pub async fn compatible_versions(
         minecraft_version: &str,
         loader: MinecraftLoader,
     ) -> Result<Vec<LoaderVersion>, String> {
-        Self::compatible_versions_with_cancellation(minecraft_version, loader, None).await
+        Self::compatible_versions_with_refresh(minecraft_version, loader, false).await
     }
 
     pub(crate) async fn compatible_versions_cancellable(
@@ -493,6 +644,21 @@ impl LoaderService {
         loader: MinecraftLoader,
         cancellation: Option<&CancellationToken>,
     ) -> Result<Vec<LoaderVersion>, String> {
+        Self::compatible_versions_with_cancellation_and_refresh(
+            minecraft_version,
+            loader,
+            cancellation,
+            false,
+        )
+        .await
+    }
+
+    async fn compatible_versions_with_cancellation_and_refresh(
+        minecraft_version: &str,
+        loader: MinecraftLoader,
+        cancellation: Option<&CancellationToken>,
+        refresh: bool,
+    ) -> Result<Vec<LoaderVersion>, String> {
         if minecraft_version.is_empty()
             || minecraft_version.len() > 64
             || !minecraft_version
@@ -507,19 +673,20 @@ impl LoaderService {
                     .get_versions(minecraft_version)
                     .await
             }
-            MinecraftLoader::Fabric => Self::fabric(minecraft_version, cancellation).await,
-            MinecraftLoader::Forge => Self::forge(minecraft_version).await,
-            MinecraftLoader::NeoForge => Self::neo_forge(minecraft_version).await,
-            MinecraftLoader::Quilt => Self::quilt(minecraft_version, cancellation).await,
+            MinecraftLoader::Fabric => Self::fabric(minecraft_version, cancellation, refresh).await,
+            MinecraftLoader::Forge => Self::forge(minecraft_version, refresh).await,
+            MinecraftLoader::NeoForge => Self::neo_forge(minecraft_version, refresh).await,
+            MinecraftLoader::Quilt => Self::quilt(minecraft_version, cancellation, refresh).await,
         }
     }
 
     async fn fabric(
         minecraft_version: &str,
         cancellation: Option<&CancellationToken>,
+        refresh: bool,
     ) -> Result<Vec<LoaderVersion>, String> {
         let url = Self::fabric_versions_url(minecraft_version);
-        let metadata: Vec<LoaderResponse> = json_with_cancellation(&url, cancellation).await?;
+        let metadata: Vec<LoaderResponse> = cached_json(&url, &url, refresh, cancellation).await?;
         let mut versions = metadata
             .into_iter()
             .map(|entry| LoaderVersion {
@@ -540,15 +707,19 @@ impl LoaderService {
     async fn quilt(
         minecraft_version: &str,
         cancellation: Option<&CancellationToken>,
+        refresh: bool,
     ) -> Result<Vec<LoaderVersion>, String> {
         let url = format!("{QUILT_META}/versions/loader/{minecraft_version}");
-        let metadata: Vec<LoaderResponse> = json_with_cancellation(&url, cancellation).await?;
+        let metadata: Vec<QuiltLoaderInfo> =
+            cached_json(&url, &url, refresh, cancellation)
+                .await
+                .map_err(|error| format!("Quilt loader metadata request failed: {error}"))?;
         let mut versions = metadata
             .into_iter()
             .map(|entry| LoaderVersion {
                 loader: MinecraftLoader::Quilt,
                 minecraft_version: minecraft_version.to_string(),
-                stable: entry.loader.stable || !entry.loader.version.contains('-'),
+                stable: !entry.loader.version.contains('-'),
                 version: entry.loader.version,
             })
             .collect::<Vec<_>>();
@@ -556,8 +727,9 @@ impl LoaderService {
         Ok(versions)
     }
 
-    async fn forge(minecraft_version: &str) -> Result<Vec<LoaderVersion>, String> {
-        let metadata: ForgePromotions = json(FORGE_PROMOTIONS).await?;
+    async fn forge(minecraft_version: &str, refresh: bool) -> Result<Vec<LoaderVersion>, String> {
+        let metadata: ForgePromotions =
+            cached_json("forge-promotions", FORGE_PROMOTIONS, refresh, None).await?;
         let latest_key = format!("{minecraft_version}-latest");
         let recommended_key = format!("{minecraft_version}-recommended");
         let latest = metadata.promos.get(&latest_key);
@@ -585,8 +757,12 @@ impl LoaderService {
         Ok(result)
     }
 
-    async fn neo_forge(minecraft_version: &str) -> Result<Vec<LoaderVersion>, String> {
-        let metadata: NeoForgeVersions = json(NEOFORGE_VERSIONS).await?;
+    async fn neo_forge(
+        minecraft_version: &str,
+        refresh: bool,
+    ) -> Result<Vec<LoaderVersion>, String> {
+        let metadata: NeoForgeVersions =
+            cached_json("neoforge-versions", NEOFORGE_VERSIONS, refresh, None).await?;
         neoforge_versions_from_metadata(minecraft_version, metadata.versions)
     }
 }
@@ -595,13 +771,6 @@ fn neoforge_versions_from_metadata(
     minecraft_version: &str,
     metadata_versions: Vec<String>,
 ) -> Result<Vec<LoaderVersion>, String> {
-    let family = neoforge_minecraft_family(minecraft_version)
-        .ok_or_else(|| format!("Minecraft {minecraft_version} is not supported by NeoForge."))?;
-    if family.1 < (1, 20, 2) {
-        return Err(format!(
-            "Minecraft {minecraft_version} is not supported by NeoForge."
-        ));
-    }
     let prefix = neoforge_prefix(minecraft_version)?;
     let mut versions = metadata_versions
         .into_iter()
@@ -614,7 +783,25 @@ fn neoforge_versions_from_metadata(
         })
         .collect::<Vec<_>>();
     versions.sort_by(|left, right| compare_loader_versions(&right.version, &left.version));
+    if versions.is_empty() {
+        return Err(format!(
+            "Minecraft {minecraft_version} is not supported by NeoForge."
+        ));
+    }
     Ok(versions)
+}
+
+fn forge_minecraft_version_ids(promotions: &HashMap<String, String>) -> HashSet<String> {
+    promotions
+        .iter()
+        .filter(|(_, build)| !build.trim().is_empty())
+        .filter_map(|(key, _)| {
+            key.strip_suffix("-latest")
+                .or_else(|| key.strip_suffix("-recommended"))
+                .filter(|version| !version.is_empty())
+                .map(str::to_string)
+        })
+        .collect()
 }
 
 fn neoforge_minecraft_version_ids(
@@ -625,35 +812,32 @@ fn neoforge_minecraft_version_ids(
         .iter()
         .filter_map(|version| {
             let mut parts = version.split('.');
-            let major = parts.next()?.parse::<u32>().ok()?;
-            let minor = parts.next()?.parse::<u32>().ok()?;
-            Some((major, minor))
+            Some((
+                parts.next()?.parse::<u32>().ok()?,
+                parts.next()?.parse::<u32>().ok()?,
+            ))
         })
         .collect::<std::collections::HashSet<_>>();
 
     minecraft_versions
         .iter()
         .filter_map(|version| {
-            let (family, minecraft_numeric_version) = neoforge_minecraft_family(&version.id)?;
-            if minecraft_numeric_version < (1, 20, 2) || !supported_families.contains(&family) {
+            let prefix = neoforge_prefix(&version.id).ok()?;
+            let family = prefix
+                .trim_end_matches('.')
+                .split('.')
+                .take(2)
+                .collect::<Vec<_>>();
+            let family = (
+                family.first()?.parse::<u32>().ok()?,
+                family.get(1)?.parse::<u32>().ok()?,
+            );
+            if !supported_families.contains(&family) {
                 return None;
             }
             Some(version.id.clone())
         })
         .collect()
-}
-
-fn neoforge_minecraft_family(version: &str) -> Option<((u32, u32), (u32, u32, u32))> {
-    let parts = version.split('.').collect::<Vec<_>>();
-    let major = parts.first()?.parse::<u32>().ok()?;
-    let minor = parts.get(1)?.parse::<u32>().ok()?;
-    let (family, numeric) = if major == 1 {
-        let patch = parts.get(2)?.parse::<u32>().ok()?;
-        ((minor, patch), (major, minor, patch))
-    } else {
-        ((major, minor), (major, minor, 0))
-    };
-    Some((family, numeric))
 }
 
 fn compare_loader_versions(left: &str, right: &str) -> std::cmp::Ordering {
@@ -704,12 +888,7 @@ fn neoforge_prefix(minecraft_version: &str) -> Result<String, String> {
         );
     }
     let prefix = if parts[0] == "1" {
-        if parts.len() < 3 {
-            return Err(
-                "NeoForge does not provide metadata for this Minecraft version.".to_string(),
-            );
-        }
-        format!("{}.{}.", parts[1], parts[2])
+        format!("{}.{}.", parts[1], parts.get(2).unwrap_or(&"0"))
     } else {
         format!("{}.{}.", parts[0], parts[1])
     };
@@ -729,16 +908,28 @@ fn metadata_contains_requested_version(
     })
 }
 
+fn filter_minecraft_versions_by_ids(
+    minecraft_versions: &[MinecraftVersion],
+    supported_ids: &HashSet<String>,
+) -> Vec<MinecraftVersion> {
+    minecraft_versions
+        .iter()
+        .filter(|version| supported_ids.contains(&version.id))
+        .cloned()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        compare_loader_versions, http_failure_category, is_json_content_type,
-        json_with_cancellation, metadata_contains_requested_version,
-        neoforge_minecraft_version_ids, neoforge_prefix, neoforge_versions_from_metadata,
-        LoaderResponse, LoaderService,
+        compare_loader_versions, filter_minecraft_versions_by_ids, forge_minecraft_version_ids,
+        http_failure_category, is_json_content_type, json_with_cancellation,
+        metadata_contains_requested_version, neoforge_minecraft_version_ids, neoforge_prefix,
+        neoforge_versions_from_metadata, LoaderResponse, LoaderService, QuiltLoaderInfo,
     };
     use crate::instances::{LoaderVersion, MinecraftLoader};
     use crate::minecraft::MinecraftVersion;
+    use std::collections::{HashMap, HashSet};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     async fn metadata_test_server(responses: Vec<String>) -> String {
@@ -842,6 +1033,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn quilt_loader_metadata_parses_the_official_nested_loader_shape() {
+        let body = r#"[{"loader":{"maven":"org.quiltmc:quilt-loader:0.30.2","version":"0.30.2","build":2}}]"#;
+        let url = metadata_test_server(vec![metadata_response(
+            "200 OK",
+            "application/json",
+            body,
+            body.len(),
+        )])
+        .await;
+        let response: Vec<QuiltLoaderInfo> = json_with_cancellation(&url, None).await.unwrap();
+        assert_eq!(response[0].loader.version, "0.30.2");
+    }
+
+    #[tokio::test]
+    async fn metadata_schema_errors_are_distinguished_from_malformed_json() {
+        let url = metadata_test_server(vec![metadata_response(
+            "200 OK",
+            "application/json",
+            r#"[{"version":"0.30.2"}]"#,
+            r#"[{"version":"0.30.2"}]"#.len(),
+        )])
+        .await;
+        let error = json_with_cancellation::<Vec<QuiltLoaderInfo>>(&url, None)
+            .await
+            .unwrap_err();
+        assert!(error.contains("schema mismatch"), "{error}");
+        assert!(!error.contains("malformed JSON"), "{error}");
+    }
+
+    #[tokio::test]
     async fn metadata_request_retries_transient_http_failures() {
         let body = r#"[{"loader":{"version":"0.16.14","stable":true}}]"#;
         let url = metadata_test_server(vec![
@@ -942,7 +1163,55 @@ mod tests {
         assert_eq!(versions.len(), 1);
         assert_eq!(versions[0].minecraft_version, "1.20.2");
         assert_eq!(versions[0].version, "20.2.1");
-        assert!(neoforge_versions_from_metadata("1.20.1", vec!["20.1.9".to_string()]).is_err());
+        let older = neoforge_versions_from_metadata("1.20.1", vec!["20.1.9".to_string()]).unwrap();
+        assert_eq!(older[0].version, "20.1.9");
+        assert!(neoforge_versions_from_metadata("1.19.4", vec!["20.1.9".to_string()]).is_err());
+    }
+
+    #[test]
+    fn loader_game_metadata_filters_manifest_without_ranges_or_fallbacks() {
+        let manifest = ["1.19.4", "1.20.1", "1.21.1"]
+            .into_iter()
+            .map(|id| MinecraftVersion {
+                id: id.to_string(),
+                version_type: "release".to_string(),
+                url: String::new(),
+                time: String::new(),
+                release_time: String::new(),
+            })
+            .collect::<Vec<_>>();
+        let fabric = HashSet::from(["1.20.1".to_string(), "1.21.1".to_string()]);
+        let quilt = HashSet::from(["1.19.4".to_string()]);
+        assert_eq!(
+            filter_minecraft_versions_by_ids(&manifest, &fabric)
+                .iter()
+                .map(|v| v.id.as_str())
+                .collect::<Vec<_>>(),
+            ["1.20.1", "1.21.1"]
+        );
+        assert_eq!(
+            filter_minecraft_versions_by_ids(&manifest, &quilt)
+                .iter()
+                .map(|v| v.id.as_str())
+                .collect::<Vec<_>>(),
+            ["1.19.4"]
+        );
+    }
+
+    #[test]
+    fn forge_promotions_provide_the_supported_minecraft_ids() {
+        let promotions = HashMap::from([
+            ("1.15.2-recommended".to_string(), "31.2.57".to_string()),
+            ("1.15.2-latest".to_string(), "31.2.62".to_string()),
+            ("1.20.1-recommended".to_string(), "47.4.28".to_string()),
+            ("1.20.1-latest".to_string(), "".to_string()),
+        ]);
+        let ids = forge_minecraft_version_ids(&promotions);
+        assert_eq!(
+            ids,
+            HashSet::from(["1.15.2".to_string(), "1.20.1".to_string()])
+        );
+        assert!(!ids.contains("1.19.4"));
     }
 
     #[test]

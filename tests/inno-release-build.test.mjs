@@ -111,7 +111,7 @@ test("Inno installation identity and NSIS updater configuration remain separate"
   assert.match(installer, /#define ManualAppId "com\.fablelauncher\.app-manual"/);
   assert.match(installer, /#define AppPublisher "Wisp Studios"/);
   assert.match(installer, /AppId=\{#ManualAppId\}/);
-  assert.match(installer, /DefaultDirName=\{localappdata\}\\Fable Launcher/);
+  assert.match(installer, /DefaultDirName=\{localappdata\}\\Fable Launcher Manual/);
   assert.match(installer, /#define AppBinaryDir GetEnv\("FABLE_INNO_APP_DIR"\)/);
   assert.match(installer, /Source: "\{#AppBinaryDir\}\\fable-launcher-updater\.exe"/);
   assert.match(installer, /UninstallDisplayIcon=\{app\}\\resources\\icon\.ico/);

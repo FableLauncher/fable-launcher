@@ -129,7 +129,7 @@ fn download_info_spec(
     Ok(DownloadSpec {
         url: info.url.clone(),
         fallback_urls: Vec::new(),
-        url_policy: crate::downloads::DownloadUrlPolicy::Default,
+        url_policy: crate::downloads::DownloadUrlPolicy::Minecraft,
         target,
         sha1: info.sha1.clone(),
         size: info.size,
@@ -328,7 +328,7 @@ fn asset_downloads(index: AssetIndexData, root: &Path) -> Result<Vec<DownloadSpe
             Ok(DownloadSpec {
                 url: format!("{ASSET_OBJECT_URL}{prefix}/{}", asset.hash),
                 fallback_urls: Vec::new(),
-                url_policy: crate::downloads::DownloadUrlPolicy::Default,
+                url_policy: crate::downloads::DownloadUrlPolicy::Minecraft,
                 target: objects_directory.join(relative),
                 sha1: Some(asset.hash),
                 size: asset.size,
@@ -346,6 +346,20 @@ fn deduplicate_specs(specs: Vec<DownloadSpec>) -> Vec<DownloadSpec> {
     by_target.into_values().collect()
 }
 
+fn library_maven_identity(library: &serde_json::Value) -> Option<String> {
+    let name = library.get("name")?.as_str()?;
+    let (coordinate, extension) = name.split_once('@').unwrap_or((name, "jar"));
+    let parts = coordinate.split(':').collect::<Vec<_>>();
+    if !(3..=4).contains(&parts.len()) || parts.iter().any(|part| part.is_empty()) {
+        return None;
+    }
+    let classifier = parts.get(3).copied().unwrap_or("");
+    Some(format!(
+        "{}:{}:{}:{}",
+        parts[0], parts[1], classifier, extension
+    ))
+}
+
 fn merge_loader_profile(path: &Path, profile: &serde_json::Value) -> Result<(), String> {
     let bytes =
         fs::read(path).map_err(|error| format!("Unable to read Minecraft metadata: {error}"))?;
@@ -359,7 +373,22 @@ fn merge_loader_profile(path: &Path, profile: &serde_json::Value) -> Result<(), 
         .get_mut("libraries")
         .and_then(serde_json::Value::as_array_mut)
         .ok_or_else(|| "Minecraft metadata is missing its libraries.".to_string())?;
-    base_libraries.extend(profile_libraries.iter().cloned());
+    let mut inherited_indices = HashMap::new();
+    for (index, library) in base_libraries.iter().enumerate() {
+        if let Some(identity) = library_maven_identity(library) {
+            inherited_indices.insert(identity, index);
+        }
+    }
+    for library in profile_libraries {
+        if let Some(identity) = library_maven_identity(library) {
+            if let Some(index) = inherited_indices.get(&identity).copied() {
+                base_libraries[index] = library.clone();
+                continue;
+            }
+            inherited_indices.insert(identity, base_libraries.len());
+        }
+        base_libraries.push(library.clone());
+    }
 
     if let Some(main_class) = profile.get("mainClass") {
         if let Some(base_main_class) = base.get("mainClass").cloned() {
@@ -947,6 +976,67 @@ mod tests {
         assert_eq!(metadata["arguments"]["jvm"].as_array().unwrap().len(), 2);
         assert_eq!(metadata["arguments"]["jvm"][1], "-Dfabric=true");
         assert_eq!(metadata["arguments"]["game"].as_array().unwrap().len(), 3);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn loader_profile_replaces_inherited_maven_identity_but_preserves_classifiers() {
+        let root =
+            std::env::temp_dir().join(format!("fable-profile-conflicts-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let metadata_path = root.join("1.15.2.json");
+        std::fs::write(
+            &metadata_path,
+            serde_json::to_vec(&json!({
+                "id": "1.15.2",
+                "libraries": [
+                    {"name": "org.apache.logging.log4j:log4j-core:2.8.1", "downloads": {"artifact": {"url": "https://libraries.minecraft.net/old-core.jar"}}},
+                    {"name": "org.example:native:1.0:windows@zip", "rules": [{"action": "allow", "os": {"name": "windows"}}]}
+                ]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        merge_loader_profile(
+            &metadata_path,
+            &json!({
+                "id": "1.15.2-forge-31.2.57",
+                "inheritsFrom": "1.15.2",
+                "libraries": [
+                    {"name": "org.apache.logging.log4j:log4j-core:2.15.0", "downloads": {"artifact": {"url": "https://maven.minecraftforge.net/new-core.jar"}}},
+                    {"name": "org.example:native:1.0:linux@zip"}
+                ]
+            }),
+        )
+        .unwrap();
+
+        let metadata: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&metadata_path).unwrap()).unwrap();
+        let libraries = metadata["libraries"].as_array().unwrap();
+        assert_eq!(libraries.len(), 3);
+        assert_eq!(
+            libraries
+                .iter()
+                .filter_map(|library| library["name"].as_str())
+                .filter(|name| name.starts_with("org.apache.logging.log4j:log4j-core:"))
+                .count(),
+            1
+        );
+        assert_eq!(
+            libraries[0]["name"],
+            "org.apache.logging.log4j:log4j-core:2.15.0"
+        );
+        assert_eq!(
+            libraries[0]["downloads"]["artifact"]["url"],
+            "https://maven.minecraftforge.net/new-core.jar"
+        );
+        assert!(libraries.iter().any(|library| {
+            library["name"] == "org.example:native:1.0:windows@zip" && library["rules"].is_array()
+        }));
+        assert!(libraries
+            .iter()
+            .any(|library| library["name"] == "org.example:native:1.0:linux@zip"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

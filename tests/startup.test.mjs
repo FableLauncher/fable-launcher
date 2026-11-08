@@ -99,8 +99,9 @@ test("startup progress is monotonic and reaches 100 only after the validated rep
   assert.deepEqual(state, { status: "ready", report });
 });
 
-test("startup screen uses only the launcher-starting message", () => {
+test("startup screen distinguishes update checking from launcher startup", () => {
   const stages = [
+    "checkingUpdates",
     "initializing",
     "checkingResources",
     "checkingDirectories",
@@ -111,8 +112,10 @@ test("startup screen uses only the launcher-starting message", () => {
     "finalizing",
   ];
   const messages = stages.map(startupStatusMessage);
-  assert.deepEqual([...new Set(messages)], ["Starting launcher"]);
-  assert.ok(stages.every((stage) => startupStatusMessage(stage) === "Starting launcher"));
+  assert.deepEqual([...new Set(messages)], ["Checking for updates...", "Starting launcher..."]);
+  assert.equal(startupStatusMessage("checkingUpdates"), "Checking for updates...");
+  assert.ok(stages.filter((stage) => stage !== "checkingUpdates")
+    .every((stage) => startupStatusMessage(stage) === "Starting launcher..."));
 });
 
 test("quick startup presents each actual stage long enough before completing the four-second minimum", async () => {
@@ -264,7 +267,7 @@ test("a critical startup failure enters an error state and retry starts cleanly"
   if (state.status === "error") assert.equal(state.failure.code, "configurationMalformed");
 
   state = reduceStartupState(state, { type: "retry", attemptId: "second" });
-  assert.deepEqual(state, { status: "loading", attemptId: "second", stage: "initializing", progress: 0 });
+  assert.deepEqual(state, { status: "loading", attemptId: "second", stage: "checkingUpdates", progress: 0 });
 });
 
 test("stale and duplicate startup events cannot advance a retry", () => {
@@ -580,7 +583,7 @@ test("retry resets progress and deferred Strict Mode attempts do not duplicate i
     failure: { code: "configurationMalformed", message: "Retry.", retryable: true },
   });
   state = reduceStartupState(state, { type: "retry", attemptId: "second" });
-  assert.deepEqual(state, { status: "loading", attemptId: "second", stage: "initializing", progress: 0 });
+  assert.deepEqual(state, { status: "loading", attemptId: "second", stage: "checkingUpdates", progress: 0 });
 
   const first = new AbortController();
   const second = new AbortController();
@@ -645,4 +648,15 @@ test("Microsoft OAuth starts only from the explicit account sign-in action", asy
   assert.match(app, /onMicrosoft=\{\(\) => \{ setAddAccountOpen\(false\); beginMicrosoftSignIn\(\); \}\}/);
   assert.match(accountView, /className="account-selector-option microsoft" onClick=\{onMicrosoft\}/);
   assert.match(auth, /open::that_detached\(authorization_url\.as_str\(\)\)/);
+});
+
+test("account selector shows external legal links without submitting an account form", async () => {
+  const accountView = await readFile(new URL("../src/components/layout/AddAccountView.tsx", import.meta.url), "utf8");
+  assert.match(accountView, /By adding an account to Fable Launcher,[\s\S]*?Terms of Service[\s\S]*?acknowledge our[\s\S]*?Privacy Policy/);
+  assert.match(accountView, /href="https:\/\/fablelauncher\.lol\/terms"/);
+  assert.match(accountView, /href="https:\/\/fablelauncher\.lol\/privacy"/);
+  assert.equal((accountView.match(/openUrl\("https:\/\/fablelauncher\.lol\/(?:terms|privacy)"\)/g) ?? []).length, 2);
+  assert.equal((accountView.match(/onClick=\{\(event\) => \{\s*event\.preventDefault\(\);\s*void openUrl\(/g) ?? []).length, 2);
+  assert.match(accountView, /querySelectorAll<HTMLElement>\("button:not\(:disabled\), a\[href\]"\)/);
+  assert.doesNotMatch(accountView, /<form\b/);
 });
