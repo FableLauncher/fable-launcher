@@ -5177,6 +5177,20 @@ mod tests {
     fn modpack_instance_requirements_preserve_requested_game_and_loader_versions() {
         for (minecraft, loader_key, requested, loader, expected) in [
             (
+                "1.19.2",
+                "forge",
+                "43.2.0",
+                MinecraftLoader::Forge,
+                "1.19.2-43.2.0",
+            ),
+            (
+                "1.12.2",
+                "forge",
+                "14.23.5.2864",
+                MinecraftLoader::Forge,
+                "1.12.2-14.23.5.2864",
+            ),
+            (
                 "1.20.1",
                 "forge",
                 "47.4.10",
@@ -5350,6 +5364,31 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("fable-local-mrpack-valid-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
+        let forge_archive = root.join("legacy-forge.mrpack");
+        write_local_mrpack(
+            &forge_archive,
+            serde_json::json!({
+                "formatVersion": 1,
+                "game": "minecraft",
+                "dependencies": {"minecraft": "1.12.2", "forge": "14.23.5.2864"},
+                "files": [],
+                "overrides": "overrides"
+            }),
+            None,
+        );
+        let forge_preview = inspect_local_mrpack_path(&forge_archive).unwrap();
+        assert_eq!(forge_preview.minecraft_version, "1.12.2");
+        assert_eq!(forge_preview.loader, "Forge");
+        let forge_index = parse_pack_index(&forge_archive).unwrap();
+        assert_eq!(
+            modpack_instance_requirements(&forge_index).unwrap(),
+            (
+                "1.12.2".to_string(),
+                MinecraftLoader::Forge,
+                Some("1.12.2-14.23.5.2864".to_string())
+            )
+        );
+
         let archive = root.join("pack.mrpack");
         write_local_mrpack(
             &archive,

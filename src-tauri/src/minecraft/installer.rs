@@ -980,6 +980,55 @@ mod tests {
     }
 
     #[test]
+    fn legacy_forge_profile_keeps_fml_tweaker_and_universal_library() {
+        let root =
+            std::env::temp_dir().join(format!("fable-forge-v1-merge-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let metadata_path = root.join("1.7.10.json");
+        std::fs::write(
+            &metadata_path,
+            serde_json::to_vec(&json!({
+                "id": "1.7.10",
+                "mainClass": "net.minecraft.client.main.Main",
+                "minecraftArguments": "--version ${version_name}",
+                "libraries": [{"name": "net.minecraft:launchwrapper:1.12"}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        merge_loader_profile(
+            &metadata_path,
+            &json!({
+                "id": "1.7.10-forge-10.13.4.1614",
+                "inheritsFrom": "1.7.10",
+                "mainClass": "net.minecraft.launchwrapper.Launch",
+                "minecraftArguments": "--version ${version_name} --tweakClass cpw.mods.fml.common.launcher.FMLTweaker",
+                "libraries": [{
+                    "name": "net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10"
+                }]
+            }),
+        )
+        .unwrap();
+
+        let metadata: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&metadata_path).unwrap()).unwrap();
+        assert_eq!(metadata["mainClass"], "net.minecraft.launchwrapper.Launch");
+        assert!(metadata["minecraftArguments"]
+            .as_str()
+            .unwrap()
+            .contains("FMLTweaker"));
+        assert!(metadata["libraries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|library| {
+                library["name"] == "net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10"
+            }));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn loader_profile_replaces_inherited_maven_identity_but_preserves_classifiers() {
         let root =
             std::env::temp_dir().join(format!("fable-profile-conflicts-{}", uuid::Uuid::new_v4()));

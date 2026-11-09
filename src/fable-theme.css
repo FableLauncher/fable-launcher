@@ -3861,9 +3861,15 @@
   font-size: 14px;
 }
 
+.app-shell[data-page="browse"] .browse-page {
+  container-name: browse-content;
+  container-type: inline-size;
+  min-width: 0;
+}
+
 .app-shell[data-page="browse"] .browse-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 36%);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 48%);
   align-items: center;
   gap: 14px;
   margin: 0;
@@ -3919,6 +3925,18 @@
   color: #777;
 }
 
+.app-shell[data-page="browse"] .browse-search-controls {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-shell[data-page="browse"] .browse-search-controls .browse-search {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .app-shell[data-page="browse"] .browse-filters {
   align-items: end;
   gap: 10px 14px;
@@ -3959,32 +3977,76 @@
 }
 
 .app-shell[data-page="browse"] .browse-view-toggle {
+  display: flex;
+  flex: 0 0 auto;
   gap: 3px;
   padding: 3px;
+  border: 1px solid #262626;
   border-color: #262626;
   border-radius: 8px;
   background: #0b0b0b;
 }
 
 .app-shell[data-page="browse"] .browse-view-toggle button {
+  display: grid;
+  place-items: center;
   width: 34px;
   height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #a0a0a0;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.app-shell[data-page="browse"] .browse-view-toggle button:hover:not(.active) {
+  background: #191919;
+  color: #f2f2f2;
 }
 
 .app-shell[data-page="browse"] .browse-view-toggle button.active {
-  background: var(--surface-active);
-  color: var(--accent-hover);
+  background: color-mix(in srgb, var(--primary-button) 24%, #101010);
+  color: #57d98a;
+}
+
+.app-shell[data-page="browse"] .browse-view-toggle button:focus-visible {
+  outline: 2px solid var(--primary-button);
+  outline-offset: 1px;
 }
 
 .app-shell[data-page="browse"] .browse-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
   gap: 12px;
   margin: 0;
 }
 
+.app-shell[data-page="browse"] .browse-latest-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.app-shell[data-page="browse"] .browse-grid.list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.app-shell[data-page="browse"] .browse-grid.grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.app-shell[data-page="browse"] .browse-latest-grid.list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.app-shell[data-page="browse"] .browse-latest-grid.grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .app-shell[data-page="browse"] .browse-card {
+  min-width: 0;
   min-height: 0;
+  padding: 0;
+  overflow: hidden;
   border-color: #1e1e1e;
   border-radius: 10px;
   background: #101010;
@@ -3999,10 +4061,18 @@
 }
 
 .app-shell[data-page="browse"] .browse-card-art {
+  position: relative;
+  width: auto;
   min-height: 0;
-  aspect-ratio: 3.25 / 1;
+  overflow: hidden;
   border-color: #1e1e1e;
   background: #101010;
+}
+
+.app-shell[data-page="browse"] .browse-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .app-shell[data-page="browse"] .browse-project-icon {
@@ -4014,8 +4084,67 @@
 }
 
 .app-shell[data-page="browse"] .browse-card-body {
+  display: flex;
+  min-width: 0;
+  min-height: 146px;
+  flex-direction: column;
   gap: 0;
-  padding: 9px 10px 10px;
+  padding: 11px 12px 12px;
+}
+
+.app-shell[data-page="browse"] .browse-grid.list .browse-card {
+  display: grid;
+  grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+}
+
+.app-shell[data-page="browse"] .browse-grid.list .browse-card-art {
+  height: 100%;
+  aspect-ratio: auto;
+  border-right: 1px solid #1e1e1e;
+  border-bottom: 0;
+}
+
+.app-shell[data-page="browse"] .browse-grid.list .browse-card-body {
+  min-height: 146px;
+}
+
+.app-shell[data-page="browse"] .browse-grid.grid .browse-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell[data-page="browse"] .browse-grid.grid .browse-card-art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-right: 0;
+  border-bottom: 1px solid #1e1e1e;
+}
+
+.app-shell[data-page="browse"] .browse-grid.grid .browse-card-body {
+  min-height: 174px;
+  flex: 1 1 auto;
+}
+
+.app-shell[data-page="browse"] .browse-grid.grid .browse-card-tags {
+  display: none;
+}
+
+.app-shell[data-page="browse"] .browse-card-grid-author {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  color: #a0a0a0;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-shell[data-page="browse"] .browse-card-grid-author svg {
+  flex: 0 0 auto;
+  color: #777;
 }
 
 .app-shell[data-page="browse"] .browse-card-topline {
@@ -4024,9 +4153,14 @@
 }
 
 .app-shell[data-page="browse"] .browse-card-topline h4 {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
   color: #f2f2f2;
   font-size: 14px;
   font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-shell[data-page="browse"] .browse-download-count {
@@ -4036,43 +4170,63 @@
   gap: 4px;
   color: #b5b5b5;
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .app-shell[data-page="browse"] .browse-card-author {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
   margin-top: 3px;
   color: #b5b5b5;
   font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .app-shell[data-page="browse"] .browse-card-body p {
   min-height: 0;
+  max-height: 2.8em;
   margin: 6px 0 8px;
+  overflow: hidden;
   color: #a4a4a4;
   font-size: 12px;
   line-height: 1.4;
   -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
 }
 
 .app-shell[data-page="browse"] .browse-installed-state {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   margin-bottom: 6px;
   font-size: 11px;
 }
 
 .app-shell[data-page="browse"] .browse-card-actions {
+  min-width: 0;
   min-height: 34px;
+  gap: 8px;
   margin-top: auto;
 }
 
 .app-shell[data-page="browse"] .browse-card-tags {
+  display: flex;
   min-width: 0;
   flex-wrap: nowrap;
+  flex: 1 1 auto;
   gap: 5px;
   margin: 0;
   overflow: hidden;
 }
 
 .app-shell[data-page="browse"] .browse-card-tags span {
+  min-width: 0;
   flex: 0 1 auto;
+  overflow: hidden;
   padding: 4px 7px;
   border-color: transparent;
   border-radius: 999px;
@@ -4080,18 +4234,26 @@
   color: var(--accent-hover);
   font-size: 10px;
   text-overflow: ellipsis;
+  text-transform: none;
   white-space: nowrap;
 }
 
 .app-shell[data-page="browse"] .browse-install-button {
-  min-width: 88px;
+  min-width: 78px;
+  max-width: 122px;
   min-height: 34px;
   flex: 0 0 auto;
   gap: 6px;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: 8px;
   font-size: 12px;
   font-weight: 650;
+  white-space: nowrap;
+}
+
+.app-shell[data-page="browse"] .browse-install-button .button-icon,
+.app-shell[data-page="browse"] .browse-install-button .button-spinner {
+  flex: 0 0 auto;
 }
 
 .app-shell[data-page="browse"] .browse-pagination {
@@ -4101,13 +4263,70 @@
   border-top: 1px solid #262626;
 }
 
-.app-shell[data-page="browse"] .browse-grid.list .browse-card-art {
-  min-height: 138px;
+@container browse-content (min-width: 1420px) {
+  .app-shell[data-page="browse"] .browse-grid.list,
+  .app-shell[data-page="browse"] .browse-latest-grid.list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
-@media (max-width: 1180px) {
-  .app-shell[data-page="browse"] .browse-grid {
+@container browse-content (min-width: 1400px) {
+  .app-shell[data-page="browse"] .browse-grid.grid,
+  .app-shell[data-page="browse"] .browse-latest-grid.grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@container browse-content (min-width: 1700px) {
+  .app-shell[data-page="browse"] .browse-grid.grid,
+  .app-shell[data-page="browse"] .browse-latest-grid.grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@container browse-content (max-width: 900px) {
+  .app-shell[data-page="browse"] .browse-grid.list,
+  .app-shell[data-page="browse"] .browse-latest-grid.list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .app-shell[data-page="browse"] .browse-grid.grid,
+  .app-shell[data-page="browse"] .browse-latest-grid.grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container browse-content (max-width: 700px) {
+  .app-shell[data-page="browse"] .browse-grid.list,
+  .app-shell[data-page="browse"] .browse-latest-grid.list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-shell[data-page="browse"] .browse-grid.grid,
+  .app-shell[data-page="browse"] .browse-latest-grid.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container browse-content (max-width: 480px) {
+  .app-shell[data-page="browse"] .browse-grid.grid,
+  .app-shell[data-page="browse"] .browse-latest-grid.grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .app-shell[data-page="browse"] .browse-grid.list,
+  .app-shell[data-page="browse"] .browse-grid.grid,
+  .app-shell[data-page="browse"] .browse-latest-grid.list,
+  .app-shell[data-page="browse"] .browse-latest-grid.grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-shell[data-page="browse"] .browse-search-controls {
+    width: 100%;
+  }
+
+  .app-shell[data-page="browse"] .browse-grid.list .browse-card {
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
   }
 }
 

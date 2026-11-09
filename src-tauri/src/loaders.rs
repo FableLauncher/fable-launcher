@@ -564,17 +564,6 @@ impl LoaderService {
         cancellation: Option<&CancellationToken>,
     ) -> Result<(), String> {
         if loader == MinecraftLoader::Forge {
-            let compatible = Self::forge(minecraft_version, false).await?;
-            if !metadata_contains_requested_version(
-                &compatible,
-                minecraft_version,
-                &MinecraftLoader::Forge,
-                loader_version,
-            ) {
-                return Err(format!(
-                    "The selected Forge version is not published for Minecraft {minecraft_version}."
-                ));
-            }
             return match cancellation {
                 Some(cancellation) => {
                     providers::validate_forge_version_with_cancellation(

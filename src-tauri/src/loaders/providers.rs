@@ -3,6 +3,7 @@ use crate::downloads::{download_files, DownloadSpec};
 use crate::instances::{Instance, LoaderVersion, MinecraftLoader};
 use serde_json::Value;
 use sha1::{Digest, Sha1};
+use std::collections::HashMap;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
@@ -121,6 +122,7 @@ struct ForgeInstallerMetadata {
     processor_libraries: Vec<Value>,
     runtime_libraries: Vec<ForgeRuntimeLibrary>,
     client_artifacts: Vec<ForgeClientArtifact>,
+    launch_profile: Option<Value>,
 }
 
 #[derive(Debug, Clone)]
@@ -132,11 +134,13 @@ struct ForgeRuntimeLibrary {
     metadata: Value,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct ForgeClientArtifact {
     coordinate: String,
     path: String,
     sha1: Option<String>,
+    sha1_source: String,
+    processor: String,
 }
 
 fn retry_guidance(error: &str) -> &'static str {
@@ -234,15 +238,9 @@ async fn installer_metadata(
         .await
         .map(LoaderMetadata::Profile),
         MinecraftLoader::Forge => {
-            let url = forge_installer_url(minecraft_version, loader_version)?;
-            let full_version = loader_version.to_string();
-            remote_artifact(
-                url,
-                full_version,
-                cancellation,
-            )
-            .await
-            .map(LoaderMetadata::Installer)
+            forge_installer_artifact(minecraft_version, loader_version, cancellation)
+                .await
+                .map(LoaderMetadata::Installer)
         }
         MinecraftLoader::NeoForge => remote_artifact(
             format!("https://maven.neoforged.net/releases/net/neoforged/neoforge/{loader_version}/neoforge-{loader_version}-installer.jar"),
@@ -274,26 +272,56 @@ pub(crate) async fn validate_forge_version_with_cancellation(
     {
         return Err("Choose a valid Minecraft version before selecting Forge.".to_string());
     }
-    let url = forge_installer_url(minecraft_version, loader_version)?;
-    remote_artifact(url, loader_version.to_string(), cancellation)
+    forge_installer_artifact(minecraft_version, loader_version, cancellation)
         .await
         .map(|_| ())
 }
 
-fn forge_installer_url(minecraft_version: &str, loader_version: &str) -> Result<String, String> {
+fn forge_installer_urls(
+    minecraft_version: &str,
+    loader_version: &str,
+) -> Result<Vec<String>, String> {
     let forge_build = loader_version
         .strip_prefix(&format!("{minecraft_version}-"))
         .filter(|version| {
             !version.is_empty()
-                && version
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+                && version.split('.').all(|component| {
+                    !component.is_empty() && component.bytes().all(|byte| byte.is_ascii_digit())
+                })
         })
         .ok_or_else(|| {
-            "Forge metadata does not match the selected Minecraft version.".to_string()
+            "Forge version must match the selected Minecraft version and use a numeric build identifier."
+                .to_string()
         })?;
-    Ok(format!(
-        "https://maven.minecraftforge.net/net/minecraftforge/forge/{minecraft_version}-{forge_build}/forge-{minecraft_version}-{forge_build}-installer.jar"
+    let maven_versions = [
+        format!("{minecraft_version}-{forge_build}"),
+        format!("{minecraft_version}-{forge_build}-{minecraft_version}"),
+    ];
+    Ok(maven_versions
+        .into_iter()
+        .map(|maven_version| {
+            format!(
+                "https://maven.minecraftforge.net/net/minecraftforge/forge/{maven_version}/forge-{maven_version}-installer.jar"
+            )
+        })
+        .collect())
+}
+
+async fn forge_installer_artifact(
+    minecraft_version: &str,
+    loader_version: &str,
+    cancellation: Option<&CancellationToken>,
+) -> Result<InstallerArtifact, String> {
+    let mut errors = Vec::new();
+    for url in forge_installer_urls(minecraft_version, loader_version)? {
+        match remote_artifact(url, loader_version.to_string(), cancellation).await {
+            Ok(artifact) => return Ok(artifact),
+            Err(error) => errors.push(error),
+        }
+    }
+    Err(format!(
+        "The exact Forge version {loader_version} is unavailable at its supported official Maven coordinates: {}",
+        errors.join("; ")
     ))
 }
 
@@ -470,41 +498,46 @@ async fn install_with_provider<P: LoaderProvider + ?Sized>(
                         client_jar.display()
                     )
                 })?;
-                let mut processor_profile = serde_json::json!({
-                    "libraries": installer_metadata.processor_libraries.clone()
-                });
-                let processor_specs =
-                    library_download_specs(&mut processor_profile, &game_directory, loader.clone())
-                        .await
-                        .map_err(|error| {
-                            format!("Preparing Forge processor inputs failed: {error}")
-                        })?;
-                if processor_specs.is_empty() {
-                    return Err(
-                        "Forge installer metadata declared no downloadable processor inputs."
-                            .to_string(),
-                    );
-                }
-                seed_shared_libraries(
-                    &processor_specs,
-                    &game_directory,
-                    &data_dir.join("runtime").join("minecraft"),
-                )
-                .await?;
-                download_files(
-                    app.clone(),
-                    instance.id.clone(),
-                    processor_specs.clone(),
-                    cancellation.clone(),
-                )
-                .await
-                .map_err(|error| format!("Downloading Forge processor inputs failed: {error}"))?;
-                for spec in &processor_specs {
-                    if !spec.target.is_file() {
-                        return Err(format!(
-                            "Forge processor input {} is missing after download.",
-                            spec.target.display()
-                        ));
+                if !installer_metadata.processor_libraries.is_empty() {
+                    let mut processor_profile = serde_json::json!({
+                        "libraries": installer_metadata.processor_libraries.clone()
+                    });
+                    let processor_specs = library_download_specs(
+                        &mut processor_profile,
+                        &game_directory,
+                        loader.clone(),
+                    )
+                    .await
+                    .map_err(|error| format!("Preparing Forge processor inputs failed: {error}"))?;
+                    if processor_specs.is_empty() {
+                        return Err(
+                            "Forge installer declares processors but no downloadable processor inputs."
+                                .to_string(),
+                        );
+                    }
+                    seed_shared_libraries(
+                        &processor_specs,
+                        &game_directory,
+                        &data_dir.join("runtime").join("minecraft"),
+                    )
+                    .await?;
+                    download_files(
+                        app.clone(),
+                        instance.id.clone(),
+                        processor_specs.clone(),
+                        cancellation.clone(),
+                    )
+                    .await
+                    .map_err(|error| {
+                        format!("Downloading Forge processor inputs failed: {error}")
+                    })?;
+                    for spec in &processor_specs {
+                        if !spec.target.is_file() {
+                            return Err(format!(
+                                "Forge processor input {} is missing after download.",
+                                spec.target.display()
+                            ));
+                        }
                     }
                 }
                 forge_installer_metadata = Some(installer_metadata);
@@ -552,7 +585,14 @@ async fn install_with_provider<P: LoaderProvider + ?Sized>(
             );
             run_official_installer(app, instance, &loader, &java, command, cancellation.clone())
                 .await?;
-            find_profile(&game_directory, loader.clone(), instance)?.1
+            match find_profile(&game_directory, loader.clone(), instance) {
+                Ok((_, profile)) => profile,
+                Err(error) if loader == MinecraftLoader::Forge => forge_installer_metadata
+                    .as_ref()
+                    .and_then(|metadata| metadata.launch_profile.clone())
+                    .ok_or(error)?,
+                Err(error) => return Err(error),
+            }
         }
     };
     if !neo_installer_libraries.is_empty() {
@@ -678,35 +718,107 @@ fn read_forge_installer_metadata(
     drop(entry);
     let profile: Value = serde_json::from_slice(&bytes)
         .map_err(|error| format!("Forge installer profile is invalid: {error}"))?;
-    if profile.get("minecraft").and_then(Value::as_str) != Some(expected_minecraft_version) {
-        return Err(
-            "Forge installer profile does not match the selected Minecraft version.".to_string(),
-        );
-    }
     let build = expected_loader_version
         .strip_prefix(&format!("{expected_minecraft_version}-"))
         .ok_or_else(|| {
             "Forge version does not match the selected Minecraft version.".to_string()
         })?;
     let expected_profile_version = format!("{expected_minecraft_version}-forge-{build}");
-    if profile.get("version").and_then(Value::as_str) != Some(expected_profile_version.as_str()) {
+    let version_info = profile.get("versionInfo");
+    let version_profile = read_optional_installer_json(&mut archive, "version.json")?;
+    let install = profile.get("install");
+    let declared_minecraft_versions = [
+        profile.get("minecraft").and_then(Value::as_str),
+        install
+            .and_then(|install| install.get("minecraft"))
+            .and_then(Value::as_str),
+        version_info
+            .and_then(|info| info.get("jar"))
+            .and_then(Value::as_str),
+        version_info
+            .and_then(|info| info.get("inheritsFrom"))
+            .and_then(Value::as_str),
+        version_profile
+            .as_ref()
+            .and_then(|info| info.get("inheritsFrom"))
+            .and_then(Value::as_str),
+    ];
+    if !declared_minecraft_versions
+        .iter()
+        .any(|version| version.is_some())
+        || declared_minecraft_versions
+            .iter()
+            .flatten()
+            .any(|version| *version != expected_minecraft_version)
+    {
+        return Err(
+            "Forge installer profile does not match the selected Minecraft version.".to_string(),
+        );
+    }
+    let legacy_profile_id = version_info
+        .and_then(|info| info.get("id"))
+        .and_then(Value::as_str);
+    let expected_legacy_ids = [
+        format!("{expected_minecraft_version}-Forge{build}"),
+        format!("{expected_minecraft_version}-Forge{build}-{expected_minecraft_version}"),
+        expected_profile_version.clone(),
+    ];
+    let version_matches = profile
+        .get("version")
+        .and_then(Value::as_str)
+        .is_some_and(|version| version == expected_profile_version)
+        || legacy_profile_id.is_some_and(|version| {
+            expected_legacy_ids
+                .iter()
+                .any(|expected| version.eq_ignore_ascii_case(expected))
+        });
+    if !version_matches {
         return Err(
             "Forge installer profile does not match the selected Forge version.".to_string(),
         );
     }
 
+    let legacy_libraries = version_info
+        .and_then(|info| info.get("libraries"))
+        .and_then(Value::as_array);
+    let embedded_libraries = version_profile
+        .as_ref()
+        .and_then(|info| info.get("libraries"))
+        .and_then(Value::as_array);
     let libraries = profile
         .get("libraries")
         .and_then(Value::as_array)
+        .or(legacy_libraries)
+        .or(embedded_libraries)
         .ok_or_else(|| "Forge installer profile is missing its library metadata.".to_string())?;
+    let empty_processors = Vec::new();
     let processors = profile
         .get("processors")
         .and_then(Value::as_array)
-        .ok_or_else(|| "Forge installer profile is missing its processor metadata.".to_string())?;
+        .unwrap_or(&empty_processors);
+    let empty_data = serde_json::Map::new();
     let data = profile
         .get("data")
         .and_then(Value::as_object)
-        .ok_or_else(|| "Forge installer profile is missing its artifact metadata.".to_string())?;
+        .unwrap_or(&empty_data);
+    if profile.get("versionInfo").is_some() {
+        if !has_legacy_forge_library(libraries, expected_minecraft_version, build) {
+            return Err(
+                "Legacy Forge versionInfo is missing its matching Forge universal library."
+                    .to_string(),
+            );
+        }
+    }
+    let launch_profile = if let Some(version_profile) = version_profile.as_ref() {
+        Some(version_profile.clone())
+    } else if let Some(version_info) = version_info {
+        let mut version_profile = version_info.clone();
+        version_profile["id"] = Value::String(expected_profile_version.clone());
+        version_profile["inheritsFrom"] = Value::String(expected_minecraft_version.to_string());
+        Some(version_profile)
+    } else {
+        None
+    };
     for (name, entry) in data {
         let Some(path) = entry.get("client").and_then(Value::as_str) else {
             continue;
@@ -733,7 +845,15 @@ fn read_forge_installer_metadata(
     let mut processor_library_names = std::collections::HashSet::new();
     let mut all_processor_library_names = std::collections::HashSet::new();
     let mut output_data_names = std::collections::HashSet::new();
+    let mut output_processors = HashMap::new();
+    let mut declared_data_outputs = HashMap::new();
+    let mut direct_client_artifacts = Vec::new();
     for processor in processors {
+        let processor_id = processor
+            .get("jar")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown Forge processor")
+            .to_string();
         if let Some(jar) = processor.get("jar").and_then(Value::as_str) {
             all_processor_library_names.insert(jar.to_string());
         }
@@ -778,12 +898,54 @@ fn read_forge_installer_metadata(
             }
         }
         if let Some(outputs) = processor.get("outputs").and_then(Value::as_object) {
-            output_data_names.extend(
-                outputs
-                    .keys()
-                    .filter_map(|key| key.strip_prefix('{')?.strip_suffix('}'))
-                    .map(str::to_string),
-            );
+            for (output_key, checksum) in outputs {
+                let checksum = checksum.as_str().ok_or_else(|| {
+                    format!(
+                        "Forge processor {processor_id} output {output_key} has a non-string checksum declaration."
+                    )
+                })?;
+                if let Some(name) = output_key
+                    .strip_prefix('{')
+                    .and_then(|value| value.strip_suffix('}'))
+                {
+                    output_data_names.insert(name.to_string());
+                    output_processors.insert(name.to_string(), processor_id.clone());
+                    if declared_data_outputs
+                        .insert(
+                            name.to_string(),
+                            (
+                                checksum.to_string(),
+                                output_key.clone(),
+                                processor_id.clone(),
+                            ),
+                        )
+                        .is_some()
+                    {
+                        return Err(format!(
+                            "Forge installer declares processor output {name} more than once."
+                        ));
+                    }
+                } else if output_key.starts_with('[') && output_key.ends_with(']') {
+                    let (resolved_checksum, checksum_source) =
+                        resolve_forge_data_value(checksum, data)?;
+                    let sha1 = parse_forge_sha1(&resolved_checksum).map_err(|error| {
+                        format!(
+                            "Forge processor {processor_id} output {output_key} has invalid checksum from {checksum_source}: {error}"
+                        )
+                    })?;
+                    let coordinate = output_key[1..output_key.len() - 1].to_string();
+                    direct_client_artifacts.push(make_forge_client_artifact(
+                        &coordinate,
+                        Some(sha1),
+                        checksum_source,
+                        processor_id.clone(),
+                    )?);
+                } else {
+                    return Err(format!(
+                        "Forge processor {processor_id} output key {output_key} is neither a data reference nor a Maven artifact coordinate."
+                    ));
+                }
+            }
         }
         let args = processor
             .get("args")
@@ -805,6 +967,7 @@ fn read_forge_installer_metadata(
                     .and_then(|value| value.strip_suffix('}'))
                 {
                     output_data_names.insert(name.to_string());
+                    output_processors.insert(name.to_string(), processor_id.clone());
                 }
             }
         }
@@ -859,7 +1022,7 @@ fn read_forge_installer_metadata(
         });
     }
 
-    let mut client_artifacts = Vec::new();
+    let mut client_artifacts = direct_client_artifacts;
     for name in output_data_names {
         let Some(value) = data
             .get(&name)
@@ -870,33 +1033,176 @@ fn read_forge_installer_metadata(
                 "Forge processor output {name} is not declared in installer data."
             ));
         };
-        let coordinate = value
+        let (resolved_coordinate, _) = resolve_forge_data_value(value, data)?;
+        let coordinate = resolved_coordinate
             .strip_prefix('[')
             .and_then(|value| value.strip_suffix(']'))
-            .ok_or_else(|| format!("Forge processor output {name} is not a Maven coordinate."))?;
-        let path = safe_relative_library_path(&maven_path(coordinate)?)?;
-        let checksum_key = format!("{name}_SHA");
-        let sha1 = data
-            .get(&checksum_key)
-            .and_then(|checksum| checksum.get("client"))
-            .and_then(Value::as_str)
-            .map(|checksum| checksum.trim_matches('\'').to_string());
-        if let Some(sha1) = &sha1 {
-            validate_sha1(sha1)?;
-        }
-        client_artifacts.push(ForgeClientArtifact {
-            coordinate: coordinate.to_string(),
-            path: path.to_string_lossy().into_owned(),
+            .ok_or_else(|| {
+                format!("Forge processor output {name} does not resolve to a Maven coordinate.")
+            })?;
+        let processor_id = output_processors
+            .get(&name)
+            .cloned()
+            .unwrap_or_else(|| "Forge processor output argument".to_string());
+        let (sha1, sha1_source) = if let Some((checksum, output_key, output_processor)) =
+            declared_data_outputs.get(&name)
+        {
+            let (resolved, source) = resolve_forge_data_value(checksum, data)?;
+            let sha1 = parse_forge_sha1(&resolved).map_err(|error| {
+                format!(
+                    "Forge processor {output_processor} output {output_key} has invalid checksum from {source}: {error}"
+                )
+            })?;
+            (Some(sha1), source)
+        } else {
+            let checksum_key = format!("{name}_SHA");
+            match data
+                .get(&checksum_key)
+                .and_then(|checksum| checksum.get("client"))
+                .and_then(Value::as_str)
+            {
+                Some(checksum) => {
+                    let (resolved, source) = resolve_forge_data_value(checksum, data)?;
+                    let sha1 = parse_forge_sha1(&resolved).map_err(|error| {
+                        format!(
+                            "Forge processor {processor_id} output {name} has invalid checksum from {source}: {error}"
+                        )
+                    })?;
+                    (Some(sha1), source)
+                }
+                None => (None, format!("no checksum declared for data.{name}")),
+            }
+        };
+        client_artifacts.push(make_forge_client_artifact(
+            coordinate,
             sha1,
-        });
-    }
-    if client_artifacts.is_empty() {
-        return Err("Forge installer profile declares no client artifacts.".to_string());
+            sha1_source,
+            processor_id,
+        )?);
     }
     Ok(ForgeInstallerMetadata {
         processor_libraries,
         runtime_libraries,
         client_artifacts,
+        launch_profile,
+    })
+}
+
+fn read_optional_installer_json(
+    archive: &mut zip::ZipArchive<std::fs::File>,
+    name: &str,
+) -> Result<Option<Value>, String> {
+    if !archive.file_names().any(|entry| entry == name) {
+        return Ok(None);
+    }
+    let mut entry = archive
+        .by_name(name)
+        .map_err(|error| format!("Unable to read Forge installer {name}: {error}"))?;
+    if entry.size() > 4 * 1024 * 1024 {
+        return Err(format!("Forge installer {name} exceeds the accepted size."));
+    }
+    let mut bytes = Vec::with_capacity(entry.size() as usize);
+    entry
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("Unable to read Forge installer {name}: {error}"))?;
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|error| format!("Forge installer {name} is invalid: {error}"))
+}
+
+fn has_legacy_forge_library(libraries: &[Value], minecraft_version: &str, build: &str) -> bool {
+    let expected_versions = [
+        format!("{minecraft_version}-{build}"),
+        format!("{minecraft_version}-{build}-{minecraft_version}"),
+    ];
+    libraries.iter().any(|library| {
+        let Some(name) = library.get("name").and_then(Value::as_str) else {
+            return false;
+        };
+        let parts = name.split(':').collect::<Vec<_>>();
+        parts.len() >= 3
+            && parts[0] == "net.minecraftforge"
+            && parts[1] == "forge"
+            && expected_versions.contains(&parts[2].to_string())
+            && parts
+                .get(3)
+                .is_none_or(|classifier| *classifier == "universal")
+    })
+}
+
+fn resolve_forge_data_value(
+    value: &str,
+    data: &serde_json::Map<String, Value>,
+) -> Result<(String, String), String> {
+    let mut current = value.trim().to_string();
+    let mut references = Vec::new();
+    let mut visited = std::collections::HashSet::new();
+    for _ in 0..16 {
+        let unquoted = if current.len() >= 2
+            && ((current.starts_with('\'') && current.ends_with('\''))
+                || (current.starts_with('"') && current.ends_with('"')))
+        {
+            &current[1..current.len() - 1]
+        } else {
+            current.as_str()
+        };
+        let Some(name) = unquoted
+            .strip_prefix('{')
+            .and_then(|value| value.strip_suffix('}'))
+        else {
+            let source = if references.is_empty() {
+                "processor output literal".to_string()
+            } else {
+                references.join(" -> ")
+            };
+            return Ok((current, source));
+        };
+        if !visited.insert(name.to_string()) {
+            return Err(format!(
+                "Forge installer data references contain a cycle at {name}."
+            ));
+        }
+        let entry = data
+            .get(name)
+            .and_then(|entry| entry.get("client"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("Forge installer data reference {name} has no client value."))?;
+        references.push(format!("data.{name}.client"));
+        current = entry.trim().to_string();
+    }
+    Err("Forge installer data references exceed the resolution limit.".to_string())
+}
+
+fn parse_forge_sha1(value: &str) -> Result<String, String> {
+    let value = value.trim();
+    let value = if value.len() >= 2
+        && ((value.starts_with('\'') && value.ends_with('\''))
+            || (value.starts_with('"') && value.ends_with('"')))
+    {
+        &value[1..value.len() - 1]
+    } else {
+        value
+    };
+    validate_sha1(value)?;
+    Ok(value.to_ascii_lowercase())
+}
+
+fn make_forge_client_artifact(
+    coordinate: &str,
+    sha1: Option<String>,
+    sha1_source: String,
+    processor: String,
+) -> Result<ForgeClientArtifact, String> {
+    if let Some(sha1) = &sha1 {
+        validate_sha1(sha1)?;
+    }
+    let path = safe_relative_library_path(&maven_path(coordinate)?)?;
+    Ok(ForgeClientArtifact {
+        coordinate: coordinate.to_string(),
+        path: path.to_string_lossy().into_owned(),
+        sha1,
+        sha1_source,
+        processor,
     })
 }
 
@@ -944,8 +1250,12 @@ async fn stage_forge_client_artifacts(
         if let Some(expected) = &artifact.sha1 {
             if !sha1.eq_ignore_ascii_case(expected) {
                 return Err(format!(
-                    "Forge client artifact {} failed its installer-profile SHA-1 check.",
-                    artifact.coordinate
+                    "Forge processor {} artifact {} mismatched expected SHA-1 from {}: expected {}, actual {}.",
+                    artifact.processor,
+                    artifact.coordinate,
+                    artifact.sha1_source,
+                    expected,
+                    sha1
                 ));
             }
         }
@@ -960,10 +1270,14 @@ async fn stage_forge_client_artifacts(
                 )
             })?;
         }
-        validate_installer_cache_output(&source, &sha1).map_err(|error| {
+        validate_forge_installer_cache_output(&source, &sha1, artifact).map_err(|error| {
             format!(
-                "Forge client artifact {} failed installer output verification: {error}",
-                artifact.coordinate
+                "Forge processor {} artifact {} failed installer output verification (expected source {}, expected {:?}, actual {}): {error}",
+                artifact.processor,
+                artifact.coordinate,
+                artifact.sha1_source,
+                artifact.sha1,
+                sha1
             )
         })?;
         if let Some(parent) = destination.parent() {
@@ -2096,6 +2410,75 @@ fn validate_installer_cache_output(jar_path: &Path, actual_sha1: &str) -> Result
     Ok(())
 }
 
+fn validate_forge_installer_cache_output(
+    jar_path: &Path,
+    actual_sha1: &str,
+    artifact: &ForgeClientArtifact,
+) -> Result<(), String> {
+    let Some(file_name) = jar_path.file_name().and_then(|name| name.to_str()) else {
+        return Err("Forge installer generated an invalid artifact filename.".to_string());
+    };
+    let cache_path = jar_path.with_file_name(format!("{file_name}.cache"));
+    if !cache_path.is_file() {
+        return Ok(());
+    }
+    let contents = std::fs::read_to_string(&cache_path)
+        .map_err(|error| format!("Unable to read Forge processor checksum sidecar: {error}"))?;
+    let raw_output = contents
+        .lines()
+        .find_map(|line| line.strip_prefix("Output:"))
+        .map(str::trim);
+    let Some(raw_output) = raw_output else {
+        return Ok(());
+    };
+    let normalized_output = match parse_forge_sha1(raw_output) {
+        Ok(hash) => hash,
+        Err(error) => {
+            let expected = artifact.sha1.as_deref();
+            let output = raw_output.trim();
+            let is_forge_leading_zero_omission = expected.is_some_and(|expected| {
+                expected.len() == 40
+                    && expected.starts_with('0')
+                    && expected[1..].eq_ignore_ascii_case(output)
+                    && actual_sha1.eq_ignore_ascii_case(expected)
+                    && output.len() == 39
+                    && output.bytes().all(|byte| byte.is_ascii_hexdigit())
+            });
+            if is_forge_leading_zero_omission {
+                expected.unwrap().to_ascii_lowercase()
+            } else {
+                return Err(format!(
+                    "Processor sidecar {} declares malformed Output checksum {raw_output:?} ({error}).",
+                    cache_path.display()
+                ));
+            }
+        }
+    };
+    if !normalized_output.eq_ignore_ascii_case(actual_sha1) {
+        return Err(format!(
+            "Processor sidecar {} Output checksum mismatch: sidecar {}, actual {}.",
+            cache_path.display(),
+            normalized_output,
+            actual_sha1
+        ));
+    }
+    if artifact
+        .sha1
+        .as_deref()
+        .is_some_and(|expected| !normalized_output.eq_ignore_ascii_case(expected))
+    {
+        return Err(format!(
+            "Processor sidecar {} disagrees with {} checksum {}: sidecar {}, actual {}.",
+            cache_path.display(),
+            artifact.sha1_source,
+            artifact.sha1.as_deref().unwrap_or_default(),
+            normalized_output,
+            actual_sha1
+        ));
+    }
+    Ok(())
+}
+
 fn maven_path(coordinate: &str) -> Result<String, String> {
     let (coordinate, extension) = coordinate
         .split_once('@')
@@ -2215,14 +2598,15 @@ async fn head_size(url: &str, policy: crate::downloads::DownloadUrlPolicy) -> Re
 mod tests {
     use super::{
         append_unique_download_specs, asm_max_class_file_major, ensure_installer_launcher_profile,
-        forge_installer_url, forge_runtime_library_records, library_artifact_url,
-        library_download_specs, maven_path, merge_neoforge_installer_libraries,
-        read_forge_installer_metadata, read_neoforge_installer_metadata,
-        safe_relative_library_path, seed_installer_libraries, seed_shared_libraries,
-        select_compatible_java, stage_forge_client_artifacts, stage_neoforge_runtime_libraries,
-        trusted_maven_url, validate_installer_cache_output, validate_loader_class_compatibility,
-        validate_profile, verify_forge_client_artifacts, verify_forge_runtime_libraries,
-        ForgeClientArtifact, ForgeRuntimeLibrary, LoaderProvider, VanillaProvider,
+        forge_installer_urls, forge_runtime_library_records, generated_file_sha1,
+        library_artifact_url, library_download_specs, maven_path,
+        merge_neoforge_installer_libraries, parse_forge_sha1, read_forge_installer_metadata,
+        read_neoforge_installer_metadata, safe_relative_library_path, seed_installer_libraries,
+        seed_shared_libraries, select_compatible_java, stage_forge_client_artifacts,
+        stage_neoforge_runtime_libraries, trusted_maven_url, validate_forge_installer_cache_output,
+        validate_installer_cache_output, validate_loader_class_compatibility, validate_profile,
+        verify_forge_client_artifacts, verify_forge_runtime_libraries, ForgeClientArtifact,
+        ForgeRuntimeLibrary, LoaderProvider, VanillaProvider,
     };
     use crate::downloads::DownloadSpec;
     use crate::instances::{Instance, MinecraftLoader};
@@ -2233,6 +2617,14 @@ mod tests {
     use std::path::Path;
 
     fn write_installer_profile(path: &Path, profile: &Value) {
+        write_installer_profile_with_version(path, profile, None);
+    }
+
+    fn write_installer_profile_with_version(
+        path: &Path,
+        profile: &Value,
+        version_profile: Option<&Value>,
+    ) {
         let file = std::fs::File::create(path).unwrap();
         let mut archive = zip::ZipWriter::new(file);
         archive
@@ -2244,6 +2636,14 @@ mod tests {
         archive
             .write_all(&serde_json::to_vec(profile).unwrap())
             .unwrap();
+        if let Some(version_profile) = version_profile {
+            archive
+                .start_file("version.json", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            archive
+                .write_all(&serde_json::to_vec(version_profile).unwrap())
+                .unwrap();
+        }
         archive.finish().unwrap();
     }
 
@@ -2261,6 +2661,27 @@ mod tests {
             .write_all(&[0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 61])
             .unwrap();
         archive.finish().unwrap();
+    }
+
+    fn make_test_jar_with_leading_zero_sha1(path: &Path) -> String {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for attempt in 0u32..1024 {
+            let file = std::fs::File::create(path).unwrap();
+            let mut archive = zip::ZipWriter::new(file);
+            let options = zip::write::SimpleFileOptions::default();
+            archive.start_file("example/Client.class", options).unwrap();
+            archive
+                .write_all(&[0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 61])
+                .unwrap();
+            archive.start_file("fixture.bin", options).unwrap();
+            archive.write_all(&attempt.to_le_bytes()).unwrap();
+            archive.finish().unwrap();
+            let hash = generated_file_sha1(path).unwrap().0;
+            if hash.starts_with('0') {
+                return hash;
+            }
+        }
+        panic!("failed to make a test JAR with a leading-zero SHA-1");
     }
 
     fn forge_installer_profile(mappings_sha1: &str) -> Value {
@@ -2539,6 +2960,285 @@ mod tests {
     }
 
     #[test]
+    fn forge_v2_empty_processor_profile_uses_its_separate_legacy_version_json() {
+        let root =
+            std::env::temp_dir().join(format!("fable-forge-v2-legacy-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let installer_path = root.join("forge-installer.jar");
+        let profile = json!({
+            "minecraft": "1.12.2",
+            "version": "1.12.2-forge-14.23.5.2864",
+            "libraries": [
+                {"name": "net.minecraftforge:forge:1.12.2-14.23.5.2864"},
+                {"name": "net.minecraft:launchwrapper:1.12"}
+            ],
+            "data": {},
+            "processors": []
+        });
+        let version_profile = json!({
+            "id": "1.12.2-forge-14.23.5.2864",
+            "inheritsFrom": "1.12.2",
+            "mainClass": "net.minecraft.launchwrapper.Launch",
+            "minecraftArguments": "--version ${version_name} --tweakClass net.minecraftforge.fml.common.launcher.FMLTweaker",
+            "libraries": [
+                {"name": "net.minecraftforge:forge:1.12.2-14.23.5.2864"},
+                {"name": "net.minecraft:launchwrapper:1.12"}
+            ]
+        });
+        write_installer_profile_with_version(&installer_path, &profile, Some(&version_profile));
+
+        let metadata =
+            read_forge_installer_metadata(&installer_path, "1.12.2", "1.12.2-14.23.5.2864")
+                .unwrap();
+        assert!(metadata.processor_libraries.is_empty());
+        assert!(metadata.client_artifacts.is_empty());
+        let launch_profile = metadata.launch_profile.unwrap();
+        assert_eq!(launch_profile["inheritsFrom"], "1.12.2");
+        assert_eq!(
+            launch_profile["mainClass"],
+            "net.minecraft.launchwrapper.Launch"
+        );
+        assert!(launch_profile["minecraftArguments"]
+            .as_str()
+            .unwrap()
+            .contains("FMLTweaker"));
+        assert!(metadata
+            .runtime_libraries
+            .iter()
+            .any(|library| library.coordinate == "net.minecraftforge:forge:1.12.2-14.23.5.2864"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn forge_v1_profile_uses_embedded_version_info_and_requires_universal_library() {
+        let root =
+            std::env::temp_dir().join(format!("fable-forge-v1-legacy-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let installer_path = root.join("forge-installer.jar");
+        let forge_library = json!({
+            "name": "net.minecraftforge:forge:1.7.10-10.13.4.1614-1.7.10",
+            "url": "https://maven.minecraftforge.net/"
+        });
+        let profile = json!({
+            "install": {
+                "target": "1.7.10-Forge10.13.4.1614-1.7.10",
+                "version": "Forge 10.13.4.1614-1.7.10",
+                "minecraft": "1.7.10"
+            },
+            "versionInfo": {
+                "id": "1.7.10-Forge10.13.4.1614-1.7.10",
+                "jar": "1.7.10",
+                "mainClass": "net.minecraft.launchwrapper.Launch",
+                "minecraftArguments": "--tweakClass cpw.mods.fml.common.launcher.FMLTweaker",
+                "libraries": [forge_library.clone()]
+            }
+        });
+        write_installer_profile(&installer_path, &profile);
+
+        let metadata =
+            read_forge_installer_metadata(&installer_path, "1.7.10", "1.7.10-10.13.4.1614")
+                .unwrap();
+        let launch_profile = metadata.launch_profile.unwrap();
+        assert_eq!(launch_profile["id"], "1.7.10-forge-10.13.4.1614");
+        assert_eq!(launch_profile["inheritsFrom"], "1.7.10");
+        assert_eq!(
+            launch_profile["mainClass"],
+            "net.minecraft.launchwrapper.Launch"
+        );
+        assert!(launch_profile["minecraftArguments"]
+            .as_str()
+            .unwrap()
+            .contains("FMLTweaker"));
+        assert!(metadata.client_artifacts.is_empty());
+        assert_eq!(
+            metadata.runtime_libraries[0].coordinate,
+            forge_library["name"]
+        );
+
+        let missing_library_path = root.join("missing-universal.jar");
+        let mut missing_library = profile;
+        missing_library["versionInfo"]["libraries"] = json!([]);
+        write_installer_profile(&missing_library_path, &missing_library);
+        let error =
+            read_forge_installer_metadata(&missing_library_path, "1.7.10", "1.7.10-10.13.4.1614")
+                .unwrap_err();
+        assert!(error.contains("matching Forge universal library"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn forge_processor_output_references_and_quoted_sha_literals_are_resolved() {
+        let root = std::env::temp_dir().join(format!(
+            "fable-forge-output-metadata-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let installer_path = root.join("forge-installer.jar");
+        let mut profile = forge_installer_profile("0000000000000000000000000000000000000000");
+        profile["data"]["MC_SLIM"]["client"] = json!("{SLIM_COORDINATE}");
+        profile["data"]["SLIM_COORDINATE"]["client"] =
+            json!("[net.minecraft:client:1.20.1-20230612.114412:slim]");
+        profile["processors"][1]["outputs"]["[org.example:literal-output:1.0]"] =
+            json!("'0123456789abcdef0123456789abcdef01234567'");
+        write_installer_profile(&installer_path, &profile);
+
+        let metadata =
+            read_forge_installer_metadata(&installer_path, "1.20.1", "1.20.1-47.4.28").unwrap();
+        let slim = metadata
+            .client_artifacts
+            .iter()
+            .find(|artifact| {
+                artifact.coordinate == "net.minecraft:client:1.20.1-20230612.114412:slim"
+            })
+            .unwrap();
+        assert_eq!(
+            slim.sha1.as_deref(),
+            Some("0000000000000000000000000000000000000000")
+        );
+        assert!(slim.sha1_source.contains("data.MC_SLIM_SHA.client"));
+        let literal = metadata
+            .client_artifacts
+            .iter()
+            .find(|artifact| artifact.coordinate == "org.example:literal-output:1.0")
+            .unwrap();
+        assert_eq!(
+            literal.sha1.as_deref(),
+            Some("0123456789abcdef0123456789abcdef01234567")
+        );
+        assert!(parse_forge_sha1("'0123456789abcdef0123456789abcdef01234567'").is_ok());
+        assert!(parse_forge_sha1("0123456789abcdef0123456789abcdef0123456").is_err());
+        assert!(parse_forge_sha1("0123456789abcdef0123456789abcdef0123456g").is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn forge_1192_installer_fixture_resolves_the_official_slim_client_output() {
+        let root =
+            std::env::temp_dir().join(format!("fable-forge-1192-profile-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let installer_path = root.join("forge-1.19.2-43.2.0-installer.jar");
+        let profile = json!({
+            "minecraft": "1.19.2",
+            "version": "1.19.2-forge-43.2.0",
+            "libraries": [{"name": "net.minecraftforge:jarsplitter:1.1.4"}],
+            "data": {
+                "MC_SLIM": {"client": "[net.minecraft:client:1.19.2-20220805.130853:slim]"},
+                "MC_SLIM_SHA": {"client": "'0dd501541eb617a551187ad7d6130623989584dd'"}
+            },
+            "processors": [{
+                "sides": ["client"],
+                "jar": "net.minecraftforge:jarsplitter:1.1.4",
+                "args": ["--slim", "{MC_SLIM}"],
+                "outputs": {"{MC_SLIM}": "{MC_SLIM_SHA}"}
+            }]
+        });
+        write_installer_profile(&installer_path, &profile);
+
+        let metadata =
+            read_forge_installer_metadata(&installer_path, "1.19.2", "1.19.2-43.2.0").unwrap();
+        assert_eq!(metadata.client_artifacts.len(), 1);
+        let artifact = &metadata.client_artifacts[0];
+        assert_eq!(
+            artifact.coordinate,
+            "net.minecraft:client:1.19.2-20220805.130853:slim"
+        );
+        assert_eq!(
+            artifact.path,
+            "net/minecraft/client/1.19.2-20220805.130853/client-1.19.2-20220805.130853-slim.jar"
+        );
+        assert_eq!(
+            artifact.sha1.as_deref(),
+            Some("0dd501541eb617a551187ad7d6130623989584dd")
+        );
+        assert_eq!(artifact.processor, "net.minecraftforge:jarsplitter:1.1.4");
+        assert!(artifact.sha1_source.contains("data.MC_SLIM_SHA.client"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn forge_1192_slim_sidecar_leading_zero_is_accepted_only_when_profile_and_file_match() {
+        let root =
+            std::env::temp_dir().join(format!("fable-forge-1192-sidecar-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let source = root.join("client-slim.jar");
+        let expected = "0dd501541eb617a551187ad7d6130623989584dd";
+        let sidecar = source.with_file_name("client-slim.jar.cache");
+        std::fs::write(&source, b"fixture placeholder").unwrap();
+        std::fs::write(
+            &sidecar,
+            format!("Input: fixture\nOutput: {}\n", &expected[1..]),
+        )
+        .unwrap();
+        let artifact = ForgeClientArtifact {
+            coordinate: "net.minecraft:client:1.19.2-20220805.130853:slim".to_string(),
+            path:
+                "net/minecraft/client/1.19.2-20220805.130853/client-1.19.2-20220805.130853-slim.jar"
+                    .to_string(),
+            sha1: Some(expected.to_string()),
+            sha1_source: "data.MC_SLIM_SHA.client".to_string(),
+            processor: "net.minecraftforge:jarsplitter:1.1.4".to_string(),
+        };
+        assert!(validate_forge_installer_cache_output(&source, expected, &artifact).is_ok());
+
+        std::fs::write(&sidecar, format!("Output: {}\n", "f".repeat(40))).unwrap();
+        let error =
+            validate_forge_installer_cache_output(&source, expected, &artifact).unwrap_err();
+        assert!(error.contains("Output checksum mismatch"));
+
+        std::fs::write(&sidecar, "Output: abc\n").unwrap();
+        let error =
+            validate_forge_installer_cache_output(&source, expected, &artifact).unwrap_err();
+        assert!(error.contains("malformed Output checksum"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn stages_1192_slim_output_when_forge_sidecar_omits_only_the_profile_leading_zero() {
+        let root =
+            std::env::temp_dir().join(format!("fable-forge-1192-stage-{}", uuid::Uuid::new_v4()));
+        let game_directory = root.join("instance");
+        let libraries_root = root.join("runtime");
+        let relative =
+            "net/minecraft/client/1.19.2-20220805.130853/client-1.19.2-20220805.130853-slim.jar";
+        let source = game_directory.join("libraries").join(relative);
+        let expected = make_test_jar_with_leading_zero_sha1(&source);
+        let sidecar = source.with_file_name(format!(
+            "{}.cache",
+            source.file_name().unwrap().to_string_lossy()
+        ));
+        std::fs::write(&sidecar, format!("Output: {}\n", &expected[1..])).unwrap();
+        let artifact = ForgeClientArtifact {
+            coordinate: "net.minecraft:client:1.19.2-20220805.130853:slim".to_string(),
+            path: relative.to_string(),
+            sha1: Some(expected.clone()),
+            sha1_source: "data.MC_SLIM_SHA.client".to_string(),
+            processor: "net.minecraftforge:jarsplitter:1.1.4".to_string(),
+        };
+
+        let runtime = tauri::async_runtime::block_on(stage_forge_client_artifacts(
+            &[artifact.clone()],
+            &game_directory,
+            &libraries_root,
+        ))
+        .unwrap();
+        assert_eq!(runtime.len(), 1);
+        assert_eq!(runtime[0]["sha1"], expected);
+
+        std::fs::remove_file(libraries_root.join("libraries").join(relative)).unwrap();
+        std::fs::write(&sidecar, format!("Output: {}\n", "f".repeat(40))).unwrap();
+        let error = tauri::async_runtime::block_on(stage_forge_client_artifacts(
+            &[artifact],
+            &game_directory,
+            &libraries_root,
+        ))
+        .unwrap_err();
+        assert!(error.contains("Output checksum mismatch"));
+        assert!(error.contains("net.minecraftforge:jarsplitter:1.1.4"));
+        assert!(error.contains("data.MC_SLIM_SHA.client"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn stages_and_verifies_fmlcore_from_official_installer_runtime_metadata() {
         let root =
             std::env::temp_dir().join(format!("fable-forge-fmlcore-{}", uuid::Uuid::new_v4()));
@@ -2714,10 +3414,12 @@ mod tests {
             coordinate: "net.minecraft:client:1.20.1-20230612.114412:srg".to_string(),
             path: relative.to_string(),
             sha1: Some(format!("{:x}", Sha1::digest(&bytes))),
+            sha1_source: "test fixture".to_string(),
+            processor: "org.example:processor:1".to_string(),
         };
 
         let runtime = tauri::async_runtime::block_on(stage_forge_client_artifacts(
-            &[artifact],
+            &[artifact.clone()],
             &game_directory,
             &libraries_root,
         ))
@@ -2725,16 +3427,26 @@ mod tests {
         assert_eq!(runtime.len(), 1);
         assert!(!game_directory.join("libraries").join(relative).exists());
         assert_eq!(
-            std::fs::read(destination).unwrap(),
+            std::fs::read(&destination).unwrap(),
             bytes,
             "a verified cached Forge artifact should be reused without a download"
         );
+        std::fs::write(&destination, b"stale processor artifact").unwrap();
+        let error = tauri::async_runtime::block_on(stage_forge_client_artifacts(
+            &[artifact],
+            &game_directory,
+            &libraries_root,
+        ))
+        .unwrap_err();
+        assert!(error.contains("did not produce or resolve declared client artifact"));
         std::fs::remove_file(libraries_root.join("libraries").join(relative)).unwrap();
         let error = tauri::async_runtime::block_on(stage_forge_client_artifacts(
             &[ForgeClientArtifact {
                 coordinate: "net.minecraft:client:1.20.1-20230612.114412:srg".to_string(),
                 path: relative.to_string(),
                 sha1: None,
+                sha1_source: "no checksum declared".to_string(),
+                processor: "org.example:processor:1".to_string(),
             }],
             &game_directory,
             &libraries_root,
@@ -2754,6 +3466,8 @@ mod tests {
             path: "net/minecraftforge/forge/1.20.1-47.4.28/forge-1.20.1-47.4.28-client.jar"
                 .to_string(),
             sha1: None,
+            sha1_source: "no checksum declared".to_string(),
+            processor: "org.example:processor:1".to_string(),
         };
         let error = verify_forge_client_artifacts(&[artifact], &root).unwrap_err();
         assert!(error.contains("Forge installation is incomplete"));
@@ -2821,12 +3535,27 @@ mod tests {
 
     #[test]
     fn forge_validation_uses_the_exact_minecraft_and_build_artifact_coordinate() {
+        for (minecraft, version, expected_build) in [
+            ("1.12.2", "1.12.2-14.23.5.2864", "14.23.5.2864"),
+            ("1.19.2", "1.19.2-43.2.0", "43.2.0"),
+            ("1.20.1", "1.20.1-47.4.10", "47.4.10"),
+            ("1.21.1", "1.21.1-52.1.20", "52.1.20"),
+        ] {
+            assert_eq!(
+                forge_installer_urls(minecraft, version).unwrap()[0],
+                format!(
+                    "https://maven.minecraftforge.net/net/minecraftforge/forge/{minecraft}-{expected_build}/forge-{minecraft}-{expected_build}-installer.jar"
+                )
+            );
+        }
+        assert!(forge_installer_urls("1.20.1", "1.20.2-47.4.10").is_err());
+        assert!(forge_installer_urls("1.20.1", "1.20.1-../47.4.10").is_err());
+        assert!(forge_installer_urls("1.20.1", "1.20.1-not-a-version").is_err());
+        assert!(forge_installer_urls("1.20.1", "1.20.1-47..10").is_err());
         assert_eq!(
-            forge_installer_url("1.20.1", "1.20.1-47.4.10").unwrap(),
-            "https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.4.10/forge-1.20.1-47.4.10-installer.jar"
+            forge_installer_urls("1.7.10", "1.7.10-10.13.4.1614").unwrap()[1],
+            "https://maven.minecraftforge.net/net/minecraftforge/forge/1.7.10-10.13.4.1614-1.7.10/forge-1.7.10-10.13.4.1614-1.7.10-installer.jar"
         );
-        assert!(forge_installer_url("1.20.1", "1.20.2-47.4.10").is_err());
-        assert!(forge_installer_url("1.20.1", "1.20.1-../47.4.10").is_err());
     }
 
     #[test]

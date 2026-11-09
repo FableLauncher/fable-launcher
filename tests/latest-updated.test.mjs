@@ -93,14 +93,23 @@ test("Modrinth supports the updated sort index and carries date_modified into th
   }
 });
 
-test("Discover uses a responsive four-column-capable grid and preserves list-mode layout", () => {
+test("Discover adapts List and Grid density to the Browse content width", () => {
   const stylesheet = readFileSync(new URL("../src/App.css", import.meta.url), "utf8");
-  assert.match(stylesheet, /\.app-shell\[data-page="browse"\] \.browse-grid:not\(\.list\)\s*\{\s*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(stylesheet, /\.app-shell\[data-page="browse"\] \.browse-latest-grid:not\(\.list\)\s*\{\s*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(stylesheet, /@media \(min-width: 901px\) and \(max-width: 1120px\)[\s\S]*?\.app-shell\[data-page="browse"\] \.browse-grid:not\(\.list\)[\s\S]*?repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(stylesheet, /@media \(max-width: 900px\)[\s\S]*?\.app-shell\[data-page="browse"\] \.browse-grid:not\(\.list\)[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(stylesheet, /@media \(max-width: 620px\)[\s\S]*?\.app-shell\[data-page="browse"\] \.browse-grid:not\(\.list\)[\s\S]*?minmax\(0,\s*1fr\)/);
-  assert.match(stylesheet, /\.browse-grid\.list\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  assert.match(stylesheet, /\.browse-grid\.list \.browse-card\s*\{\s*display:\s*grid;\s*grid-template-columns:\s*minmax\(0,\s*42%\)/);
+  assert.match(theme, /\.app-shell\[data-page="browse"\] \.browse-page\s*\{[^}]*container-name:\s*browse-content;[^}]*container-type:\s*inline-size/s);
+  assert.match(theme, /browse-grid\.list\s*\{\s*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(theme, /@container browse-content \(min-width: 1420px\)[\s\S]*?browse-grid\.list[\s\S]*?repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(theme, /browse-grid\.grid\s*\{\s*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(theme, /@container browse-content \(min-width: 1400px\)[\s\S]*?browse-grid\.grid[\s\S]*?repeat\(5,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(theme, /@container browse-content \(min-width: 1700px\)[\s\S]*?browse-grid\.grid[\s\S]*?repeat\(6,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(theme, /\.app-shell\[data-page="browse"\] \.browse-grid\.grid \.browse-card\s*\{\s*display:\s*flex;\s*flex-direction:\s*column/);
+  assert.match(theme, /\.app-shell\[data-page="browse"\] \.browse-grid\.grid \.browse-card-art\s*\{[^}]*aspect-ratio:\s*16\s*\/\s*9/s);
+  assert.match(theme, /\.app-shell\[data-page="browse"\] \.browse-grid\.grid \.browse-card-tags\s*\{\s*display:\s*none/);
+  assert.match(theme, /@container browse-content \(max-width: 900px\)[\s\S]*?browse-grid\.list,[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)[\s\S]*?browse-grid\.grid,[\s\S]*?repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(theme, /@container browse-content \(max-width: 700px\)[\s\S]*?browse-grid\.list,[\s\S]*?minmax\(0,\s*1fr\)[\s\S]*?browse-grid\.grid,[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.doesNotMatch(stylesheet, /\.app-shell\[data-page="browse"\] \.browse-grid:not\(\.list\)/);
+  assert.match(theme, /\.browse-card-body p\s*\{[^}]*-webkit-line-clamp:\s*2/s);
 });
 
 test("normal results headings match every supported selected sort", () => {
@@ -122,7 +131,7 @@ test("the results toolbar follows filters and precedes Latest Updated and normal
   const toolbarPosition = browseSource.indexOf('className="browse-results-toolbar"');
   const latestPosition = browseSource.indexOf('className="browse-latest-updated"');
   const headingPosition = browseSource.indexOf('className="browse-results-heading"', latestPosition);
-  const normalGridPosition = browseSource.indexOf('className={`browse-grid ${view === "list"', headingPosition);
+  const normalGridPosition = browseSource.indexOf('className={`browse-grid ${view}`', headingPosition);
 
   assert.ok(filtersPosition >= 0);
   assert.ok(toolbarPosition > filtersPosition);
@@ -136,14 +145,34 @@ test("the results toolbar follows filters and precedes Latest Updated and normal
   assert.match(browseSource, /renderProjectCards\(searchState\.projects\)/);
 });
 
-test("Discover defaults to list view and uses that state for both result sections", () => {
+test("Discover defaults to persisted list view and uses the selected class in both result sections", () => {
   const browseSource = readFileSync(new URL("../src/pages/Browse.tsx", import.meta.url), "utf8");
 
-  assert.match(browseSource, /useState<"grid" \| "list">\("list"\)/);
-  assert.match(browseSource, /browse-latest-grid \$\{view === "list" \? "list" : ""\}/);
-  assert.match(browseSource, /browse-grid \$\{view === "list" \? "list" : ""\}/);
-  assert.match(browseSource, /onClick=\{\(\) => setView\("grid"\)\}/);
-  assert.match(browseSource, /onClick=\{\(\) => setView\("list"\)\}/);
+  assert.match(browseSource, /useState<"grid" \| "list">\(readBrowseLayoutPreference\)/);
+  assert.match(browseSource, /browse-latest-grid \$\{view\}/);
+  assert.match(browseSource, /browse-grid \$\{view\}/);
+  assert.match(browseSource, /onClick=\{\(\) => selectBrowseLayout\("grid"\)\}/);
+  assert.match(browseSource, /onClick=\{\(\) => selectBrowseLayout\("list"\)\}/);
+  assert.match(browseSource, /aria-pressed=\{view === "list"\}/);
+  assert.match(browseSource, /localStorage\.setItem\(BROWSE_LAYOUT_STORAGE_KEY, nextView\)/);
+  assert.match(browseSource, /=== "grid" \? "grid" : "list"/);
+});
+
+test("Browse cards show loader badges only and retain accessible compact queue labels", () => {
+  const browseSource = readFileSync(new URL("../src/pages/Browse.tsx", import.meta.url), "utf8");
+
+  assert.match(browseSource, /const metadataTags = project\.loaders\.slice\(0, 3\)/);
+  assert.doesNotMatch(browseSource, /project\.categories/);
+  assert.match(browseSource, /project\.author/);
+  assert.match(browseSource, /formatCompactCount\(project\.downloads\)/);
+  assert.match(browseSource, /case "Resolving dependencies": return "Resolving…"/);
+  assert.match(browseSource, /case "Downloading": return "Downloading…"/);
+  assert.match(browseSource, /aria-label=\{installButtonAccessibleLabel\}/);
+  assert.match(browseSource, /if \(project\.iconUrl && event\.currentTarget\.src !== project\.iconUrl\)/);
+  assert.match(browseSource, /view === "list" \? <small className="browse-card-author"/);
+  assert.match(browseSource, /view === "list"[\s\S]*?browse-card-tags/);
+  assert.match(browseSource, /browse-card-grid-author/);
+  assert.match(browseSource, /<UserRound size=\{14\}/);
 });
 
 test("results toolbar stays available when the selected project type has no searchable results", () => {
@@ -154,15 +183,19 @@ test("results toolbar stays available when the selected project type has no sear
   );
 
   assert.match(toolbarBlock, /projectTypeAvailable \? searchState\.totalHits\.toLocaleString\(\) : "0"/);
-  assert.match(toolbarBlock, /aria-label="Browse result layout"/);
+  assert.doesNotMatch(toolbarBlock, /Browse result layout/);
   assert.doesNotMatch(toolbarBlock, /\{projectTypeAvailable \? \(/);
+  const browseToolbarPosition = browseSource.indexOf('className="browse-toolbar"');
+  const layoutTogglePosition = browseSource.indexOf('className="browse-view-toggle"');
+  const filterPosition = browseSource.indexOf('className="browse-filters"');
+  assert.ok(layoutTogglePosition > browseToolbarPosition && layoutTogglePosition < filterPosition);
 });
 
 test("Latest Updated, heading, and normal results remain in the requested order", () => {
   const browseSource = readFileSync(new URL("../src/pages/Browse.tsx", import.meta.url), "utf8");
   const latestPosition = browseSource.indexOf('className="browse-latest-updated"');
   const headingPosition = browseSource.indexOf('className="browse-results-heading"', latestPosition);
-  const normalGridPosition = browseSource.indexOf('className={`browse-grid ${view === "list"', headingPosition);
+  const normalGridPosition = browseSource.indexOf('className={`browse-grid ${view}`', headingPosition);
 
   assert.ok(latestPosition >= 0);
   assert.ok(headingPosition > latestPosition);

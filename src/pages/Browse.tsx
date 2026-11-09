@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Download, ExternalLink, Grid3X3, List, Search } from "lucide-react";
+import { Check, Download, ExternalLink, Grid3X3, List, Search, UserRound } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -13,7 +13,7 @@ import { sortLatestUpdatedProjects } from "../features/content/latestUpdated";
 import { ProjectDetails } from "../components/content/ProjectDetails";
 import { InstanceIconImage } from "../components/instances/InstanceIconImage";
 import { Modal } from "../components/ui/Modal";
-import type { InstallationQueueJob } from "../features/content/installationQueue";
+import type { InstallationQueueJob, InstallationQueueStatus } from "../features/content/installationQueue";
 import type { ContentCategory, ContentProject, ContentProviderId, ContentVersion } from "../features/content/types";
 import type { Instance, InstanceFileEntry, MinecraftVersion } from "../types/instance";
 
@@ -42,6 +42,16 @@ function contentInstallKey(instanceId: string, providerId: ContentProviderId, pr
   return `${instanceId}:${providerId}:${projectId}`;
 }
 
+const BROWSE_LAYOUT_STORAGE_KEY = "fable-browse-layout";
+
+function readBrowseLayoutPreference(): "list" | "grid" {
+  try {
+    return window.localStorage.getItem(BROWSE_LAYOUT_STORAGE_KEY) === "grid" ? "grid" : "list";
+  } catch {
+    return "list";
+  }
+}
+
 function ModrinthMark() {
   return (
     <svg className="modrinth-mark" viewBox="0 0 24 24" aria-hidden="true">
@@ -51,6 +61,18 @@ function ModrinthMark() {
       <path d="M12 3v4M21 12h-4" />
     </svg>
   );
+}
+
+function compactInstallationStatus(status: InstallationQueueStatus) {
+  switch (status) {
+    case "Resolving dependencies": return "Resolving…";
+    case "Downloading": return "Downloading…";
+    case "Installing": return "Installing…";
+    case "Completed": return "Installed";
+    case "Failed":
+    case "Cancelled": return "Retry";
+    default: return status;
+  }
 }
 
 export function Browse({ instances, instanceContext, initialCategory, onCategoryChange, onExitInstanceContext, onInstallFailed, onCreateModpackInstance, onInstallModpack, onInstallContent, installationJobs, initialProject, onInitialProjectClose }: BrowseProps) {
@@ -85,10 +107,19 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
   const [instanceWorlds, setInstanceWorlds] = useState<InstanceFileEntry[]>([]);
   const [selectedWorldName, setSelectedWorldName] = useState("");
   const [worldsLoading, setWorldsLoading] = useState(false);
-  const [view, setView] = useState<"grid" | "list">("list");
+  const [view, setView] = useState<"grid" | "list">(readBrowseLayoutPreference);
   const searchController = useRef<ContentProjectSearchController | null>(null);
   const provider = contentProviders[providerId];
   const projectType = browseCategoryToProjectType[category];
+
+  const selectBrowseLayout = (nextView: "list" | "grid") => {
+    setView(nextView);
+    try {
+      window.localStorage.setItem(BROWSE_LAYOUT_STORAGE_KEY, nextView);
+    } catch {
+      // Keep the in-memory selection usable when storage is unavailable.
+    }
+  };
 
   useEffect(() => {
     setGameVersion(instanceContext?.minecraftVersion ?? "");
@@ -381,12 +412,35 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
       ? isInstalledModpack
       : Boolean(scopedInstalled || scopedState?.status === "installed" || scopedState?.status === "complete");
     const artwork = project.gallery?.find((image) => image.featured)?.url ?? project.gallery?.[0]?.url ?? project.iconUrl;
+    const metadataTags = project.loaders.slice(0, 3);
     const updateAvailable = installedIn.some((instance) => instance.installedContent.some((content) =>
       content.provider === project.provider && content.projectId === project.id && content.contentType === project.type && content.updateAvailable));
+    const queueIsWorking = Boolean(queuedJob && ["Resolving dependencies", "Downloading", "Installing"].includes(queuedJob.status));
+    const installButtonBusy = project.type === "modpack"
+      ? queueIsWorking || isInstallingModpack
+      : Boolean(instanceContext && (scopedState?.status === "installing" || queueIsWorking));
+    const installButtonLabel = project.type === "modpack"
+      ? isInstalledModpack ? "Installed" : queuedJob ? compactInstallationStatus(queuedJob.status) : isInstallingModpack ? "Installing…" : "Install"
+      : queuedJob ? compactInstallationStatus(queuedJob.status)
+        : scopedState?.status === "queued" ? "Queued"
+          : scopedState?.status === "installing" ? "Installing…"
+            : scopedInstalled || scopedState?.status === "installed" || scopedState?.status === "complete" ? "Installed"
+              : scopedState?.status === "failed" || scopedState?.status === "cancelled" ? "Retry"
+                : "Install";
+    const installButtonAccessibleLabel = queuedJob
+      ? `${project.title}: ${queuedJob.status}`
+      : installButtonLabel === "Retry"
+        ? `Retry installation of ${project.title}`
+        : installButtonLabel === "Install"
+          ? `Install ${project.title}`
+          : `${installButtonLabel} ${project.title}`;
     return (
-      <Card key={`${project.provider}:${project.id}`} className="browse-card" onClick={() => openProject(project)}>
+      <Card key={`${project.provider}:${project.id}`} className={`browse-card browse-card-${view}`} onClick={() => openProject(project)}>
         <div className="browse-card-art">
-          {artwork ? <img className="browse-thumb" src={artwork} alt="" loading="lazy" decoding="async" /> : <div className="browse-thumb" aria-hidden="true" />}
+          {artwork ? <img className="browse-thumb" src={artwork} alt={`${project.title} thumbnail`} loading="lazy" decoding="async" onError={(event) => {
+            if (project.iconUrl && event.currentTarget.src !== project.iconUrl) event.currentTarget.src = project.iconUrl;
+            else event.currentTarget.style.visibility = "hidden";
+          }} /> : <div className="browse-thumb" aria-hidden="true" />}
           {project.iconUrl ? <img className="browse-project-icon" src={project.iconUrl} alt="" loading="lazy" decoding="async" /> : null}
           <a className="browse-card-external" href={project.pageUrl} target="_blank" rel="noreferrer" aria-label={`Open ${project.title} on ${project.provider}`} title={`Open ${project.title}`} onClick={(event) => event.stopPropagation()}><ExternalLink size={16} /></a>
         </div>
@@ -395,17 +449,21 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
             <h4 title={project.title}>{project.title}</h4>
             <span className="browse-download-count" title="Total downloads"><Download size={14} />{project.downloads === null ? "—" : formatCompactCount(project.downloads)}</span>
           </div>
-          <small className="browse-card-author">by {project.author}</small>
+          {view === "list" ? <small className="browse-card-author" title={project.author}>by {project.author}</small> : null}
           <p>{project.description}</p>
           {updateAvailable ? <small className="browse-installed-state">Update available in an instance</small> : installedIn.length ? <small className="browse-installed-state">Installed in {installedIn.length} {installedIn.length === 1 ? "instance" : "instances"}</small> : null}
           <div className="browse-card-actions">
-            <div className="browse-card-tags">{project.categories.slice(0, 2).map((tag) => <span key={tag}>{tag}</span>)}</div>
+            {view === "list"
+              ? <div className="browse-card-tags">{metadataTags.map((tag) => <span key={tag} title={tag}>{tag}</span>)}</div>
+              : <small className="browse-card-grid-author" title={project.author}><UserRound size={14} aria-hidden="true" />{project.author}</small>}
             <Button
               type="button"
               variant="primary"
               className={`browse-install-button${isInstalledInContext ? " is-installed" : ""}`}
               icon={<Download size={15} />}
-              isLoading={scopedState?.status === "installing"}
+              isLoading={installButtonBusy}
+              aria-label={installButtonAccessibleLabel}
+              title={queuedJob ? `${project.title}: ${queuedJob.status}` : installButtonLabel}
               disabled={project.type === "modpack"
                 ? isInstalledModpack || isInstallingModpack || Boolean(queuedJob)
                 : Boolean(instanceContext && (scopedInstalled || scopedState?.status === "installed" || scopedState?.status === "complete" || scopedState?.status === "installing" || queuedJob))}
@@ -415,18 +473,7 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
                 if (project.type === "modpack") void installModpack(project);
                 else void openContentInstall(project);
               }}
-            >
-              {project.type === "modpack"
-                ? isInstalledModpack ? "Installed" : queuedJob ? queuedJob.status : isInstallingModpack ? "Installing…" : "Install"
-                : queuedJob ? queuedJob.status
-                  : scopedState?.status === "queued" ? "Queued"
-                    : scopedState?.status === "installing" ? "Installing…"
-                  : scopedInstalled || scopedState?.status === "installed" ? "Installed"
-                    : scopedState?.status === "complete" ? "Installed"
-                      : scopedState?.status === "failed" ? "Retry"
-                        : scopedState?.status === "cancelled" ? "Retry"
-                          : "Install"}
-            </Button>
+            >{installButtonLabel}</Button>
           </div>
           {instanceContext && scopedState?.message ? <small className="browse-install-error" role="alert">{scopedState.message}</small> : null}
         </div>
@@ -485,10 +532,16 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
             </button>
           ))}
         </div>
-        <label className="search-bar browse-search">
-          <Search size={15} />
-          <input type="search" aria-label="Search Modrinth projects" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Search Modrinth projects..." />
-        </label>
+        <div className="browse-search-controls">
+          <label className="search-bar browse-search">
+            <Search size={15} />
+            <input type="search" aria-label="Search Modrinth projects" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Search Modrinth projects..." />
+          </label>
+          <div className="browse-view-toggle" role="group" aria-label="Browse result layout">
+            <button type="button" aria-label="List view" title="List view" aria-pressed={view === "list"} className={view === "list" ? "active" : ""} onClick={() => selectBrowseLayout("list")}><List size={16} /></button>
+            <button type="button" aria-label="Grid view" title="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "active" : ""} onClick={() => selectBrowseLayout("grid")}><Grid3X3 size={16} /></button>
+          </div>
+        </div>
       </div>
 
       <div className="browse-filters">
@@ -510,10 +563,6 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
 
       <div className="browse-results-toolbar">
         <span role="status">{projectTypeAvailable ? searchState.totalHits.toLocaleString() : "0"} results</span>
-        <div className="browse-view-toggle" role="group" aria-label="Browse result layout">
-          <button type="button" aria-label="Grid view" title="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "active" : ""} onClick={() => setView("grid")}><Grid3X3 size={16} /></button>
-          <button type="button" aria-label="List view" title="List view" aria-pressed={view === "list"} className={view === "list" ? "active" : ""} onClick={() => setView("list")}><List size={17} /></button>
-        </div>
       </div>
 
       {!searchValue.trim() ? <section className="browse-latest-updated" aria-labelledby="browse-latest-updated-title">
@@ -540,7 +589,7 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
         ) : searchValue.trim().length > 0 && searchValue.trim().length < MIN_CONTENT_SEARCH_LENGTH ? (
           <div className="browse-latest-message">Enter at least {MIN_CONTENT_SEARCH_LENGTH} characters to search updated projects.</div>
         ) : latestUpdatedProjects.length ? (
-          <div className={`browse-grid browse-latest-grid ${view === "list" ? "list" : ""}`.trim()}>
+          <div className={`browse-grid browse-latest-grid ${view}`}>
             {renderProjectCards(latestUpdatedProjects)}
           </div>
         ) : (
@@ -555,7 +604,7 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
       {!searchState.isSearching && !searchState.error && searchState.needsLongerQuery ? <div className="empty-state"><h4>Keep searching</h4><p>Enter at least {MIN_CONTENT_SEARCH_LENGTH} characters to search Modrinth.</p></div> : null}
       {!searchState.isSearching && projectTypeAvailable && !searchState.error && !searchState.needsLongerQuery && searchState.projects.length === 0 ? <div className="empty-state"><h4>No projects found.</h4><p>{gameVersion || loader !== "Any" ? "No compatible projects match these filters." : "Try a different search or adjust your filters."}</p></div> : null}
       {!searchState.isSearching && projectTypeAvailable && !searchState.error && searchState.projects.length > 0 ? (
-        <div className={`browse-grid ${view === "list" ? "list" : ""}`.trim()}>
+        <div className={`browse-grid ${view}`}>
           {renderProjectCards(searchState.projects)}
         </div>
       ) : null}
