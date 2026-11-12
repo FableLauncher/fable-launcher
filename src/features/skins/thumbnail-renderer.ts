@@ -1,8 +1,12 @@
 import type { SkinViewer as SkinViewerType } from "skinview3d";
 import type { SkinModel } from "./model";
 
-const THUMBNAIL_WIDTH = 96;
-const THUMBNAIL_HEIGHT = 128;
+export const SKIN_CARD_RENDER_SIZE = 256;
+const SKIN_CARD_RENDER_VERSION = "three-quarter-walk-square-v4";
+const SKIN_CARD_FIELD_OF_VIEW = 38;
+const SKIN_CARD_ZOOM = 0.93;
+const SKIN_CARD_YAW = 0.95;
+const SKIN_CARD_WALK_PROGRESS = 0.05;
 const MAX_CACHED_THUMBNAILS = 80;
 
 const thumbnails = new Map<string, string>();
@@ -37,17 +41,15 @@ async function getViewer(): Promise<SkinViewerType> {
       const canvas = document.createElement("canvas");
       const instance = new SkinViewer({
         canvas,
-        width: THUMBNAIL_WIDTH,
-        height: THUMBNAIL_HEIGHT,
+        width: SKIN_CARD_RENDER_SIZE,
+        height: SKIN_CARD_RENDER_SIZE,
         pixelRatio: 1,
         preserveDrawingBuffer: true,
         renderPaused: true,
         enableControls: false,
-        background: 0x191919,
-        fov: 38,
-        zoom: 0.92,
+        fov: SKIN_CARD_FIELD_OF_VIEW,
+        zoom: SKIN_CARD_ZOOM,
       });
-      instance.playerObject.rotation.y = 0.22;
       instance.controls.target.set(0, 3, 0);
       instance.controls.update();
       viewer = instance;
@@ -71,10 +73,19 @@ function loadImage(source: string): Promise<HTMLImageElement> {
 
 async function renderThumbnail(source: string, model: SkinModel): Promise<string> {
   const image = await loadImage(source);
+  const { WalkingAnimation } = await import("skinview3d");
   const instance = await getViewer();
   instance.loadSkin(image, {
     model: model === "auto-detect" ? "auto-detect" : model === "slim" ? "slim" : "default",
   });
+  const walkingAnimation = new WalkingAnimation();
+  walkingAnimation.headBobbing = false;
+  instance.animation = walkingAnimation;
+  walkingAnimation.progress = SKIN_CARD_WALK_PROGRESS;
+  walkingAnimation.update(instance.playerObject, 0);
+  walkingAnimation.paused = true;
+  instance.playerObject.rotation.y = SKIN_CARD_YAW;
+  instance.controls.target.set(0, 3, 0);
   instance.controls.update();
   instance.render();
   return instance.canvas.toDataURL("image/png");
@@ -109,7 +120,7 @@ export function getSkinThumbnail(
   source: string,
   model: SkinModel,
 ): Promise<string> {
-  const key = `${cacheScope}:${model}:${sourceFingerprint(source)}`;
+  const key = `${SKIN_CARD_RENDER_VERSION}:${cacheScope}:${model}:${sourceFingerprint(source)}`;
   const cached = thumbnails.get(key);
   if (cached) {
     thumbnails.delete(key);

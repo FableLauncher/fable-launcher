@@ -8,8 +8,8 @@ import {
   readCachedMicrosoftAvatarSource,
   readCachedOfflineSkinSource,
 } from "../../features/accounts/avatar";
-import { getSelectedSkinThumbnail, type SkinLibrary } from "../../features/skins/model";
-import { getDefaultSkin } from "../../features/skins/default-skins";
+import { getAppliedOfflineSkinAvatar, type SkinLibrary } from "../../features/skins/model";
+import { DEFAULT_SKINS } from "../../features/skins/default-skins";
 
 const pendingOfflineLookups = new Map<string, Promise<string | null>>();
 const pendingMicrosoftLookups = new Map<string, Promise<string | null>>();
@@ -106,16 +106,9 @@ export function useAccountAvatarSource(account: Account | null, refreshKey = 0):
       try {
         const library = await invoke<SkinLibrary>("list_skins", { accountId });
         if (!active) return;
-        if (library.selectedSkinId) {
-          const thumbnail = getSelectedSkinThumbnail(library);
-          if (thumbnail && active) {
-            setAvatar({ source: thumbnail, isHeadThumbnail: true });
-          }
-          return;
-        }
-        const defaultSkin = getDefaultSkin(library.selectedDefaultSkinId);
-        if (defaultSkin) {
-          setAvatar({ source: defaultSkin.textureUrl, isHeadThumbnail: false });
+        const appliedSkinAvatar = getAppliedOfflineSkinAvatar(library, DEFAULT_SKINS);
+        if (appliedSkinAvatar) {
+          setAvatar(appliedSkinAvatar);
           return;
         }
         if (cached.cached) return;

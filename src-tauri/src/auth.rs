@@ -494,6 +494,7 @@ fn service_response_failure(
     endpoint: &str,
     status: StatusCode,
     payload: &serde_json::Value,
+    retry_after_ms: Option<u64>,
 ) -> AuthFailure {
     let error_code = ["error", "code", "XErr"]
         .iter()
@@ -512,6 +513,19 @@ fn service_response_failure(
         endpoint_host_path(endpoint),
         status.as_u16()
     );
+    if status == StatusCode::TOO_MANY_REQUESTS
+        && reqwest::Url::parse(endpoint)
+            .ok()
+            .and_then(|url| url.host_str().map(str::to_string))
+            .as_deref()
+            == Some("api.minecraftservices.com")
+    {
+        return AuthFailure::RateLimited {
+            endpoint: endpoint_host_path(endpoint),
+            retry_after_ms,
+            operation: stage.to_string(),
+        };
+    }
     AuthFailure::Diagnostic(format!(
         "{stage} failed (HTTP {}): {error_code}. {description}",
         status.as_u16()
@@ -592,6 +606,11 @@ enum CallbackError {
 enum AuthFailure {
     Reauthentication,
     Network,
+    RateLimited {
+        endpoint: String,
+        retry_after_ms: Option<u64>,
+        operation: String,
+    },
     UserMessage(&'static str),
     Diagnostic(String),
 }
@@ -601,6 +620,9 @@ impl AuthFailure {
         match self {
             Self::Reauthentication => "Microsoft sign-in expired. Please sign in again.".to_string(),
             Self::Network => "Unable to contact Microsoft authentication services. Check your connection and try again.".to_string(),
+            Self::RateLimited { endpoint, retry_after_ms, operation } => {
+                crate::minecraft_rate_limit::format_rate_limit_error(endpoint, *retry_after_ms, operation)
+            }
             Self::UserMessage(message) => (*message).to_string(),
             Self::Diagnostic(message) => message.clone(),
         }
@@ -984,12 +1006,21 @@ async fn post_json<T: for<'de> Deserialize<'de>, B: Serialize>(
         status.as_u16()
     );
     if !status.is_success() {
+        let retry_after_ms = crate::minecraft_rate_limit::parse_retry_after(
+            response.headers(),
+            std::time::SystemTime::now(),
+        );
         let payload = response
             .json::<serde_json::Value>()
             .await
             .unwrap_or_default();
         return Err(service_response_failure(
-            stage, "POST", endpoint, status, &payload,
+            stage,
+            "POST",
+            endpoint,
+            status,
+            &payload,
+            retry_after_ms,
         ));
     }
     let parsed = response.json::<T>().await.map_err(|_| {
@@ -1066,6 +1097,10 @@ async fn authenticate_minecraft(
     let entitlement_status = entitlements_response.status();
     eprintln!("[auth] stage=Minecraft Java entitlement check method=GET endpoint=https://api.minecraftservices.com/entitlements/mcstore status={}", entitlement_status.as_u16());
     if !entitlement_status.is_success() {
+        let retry_after_ms = crate::minecraft_rate_limit::parse_retry_after(
+            entitlements_response.headers(),
+            std::time::SystemTime::now(),
+        );
         let payload = entitlements_response
             .json::<serde_json::Value>()
             .await
@@ -1076,6 +1111,7 @@ async fn authenticate_minecraft(
             "https://api.minecraftservices.com/entitlements/mcstore",
             entitlement_status,
             &payload,
+            retry_after_ms,
         ));
     }
     let entitlements = entitlements_response
@@ -1104,6 +1140,10 @@ async fn authenticate_minecraft(
     let profile_status = profile_response.status();
     eprintln!("[auth] stage=Minecraft Java profile lookup method=GET endpoint=https://api.minecraftservices.com/minecraft/profile status={}", profile_status.as_u16());
     if !profile_status.is_success() {
+        let retry_after_ms = crate::minecraft_rate_limit::parse_retry_after(
+            profile_response.headers(),
+            std::time::SystemTime::now(),
+        );
         let payload = profile_response
             .json::<serde_json::Value>()
             .await
@@ -1114,6 +1154,7 @@ async fn authenticate_minecraft(
             "https://api.minecraftservices.com/minecraft/profile",
             profile_status,
             &payload,
+            retry_after_ms,
         ));
     }
     let profile = profile_response
@@ -1521,6 +1562,7 @@ async fn refresh_credentials(
                 .await
                 .map_err(|failure| match failure {
                     AuthFailure::Network => AuthFailure::Network,
+                    failure @ AuthFailure::RateLimited { .. } => failure,
                     _ => AuthFailure::Reauthentication,
                 })?;
         credentials.minecraft_access_token = minecraft_access_token;
@@ -1827,12 +1869,13 @@ mod tests {
     use super::{
         authorization_code_token_fields, bind_callback_listeners, callback_http_response,
         callback_page_html, classify_oauth_error, commit_microsoft_account, create_pkce_pair,
-        has_java_entitlement, launch_profile_for_account, parse_callback, split_credential,
-        token_expiration, validate_minecraft_profile, validate_state, wait_for_callback, Account,
-        AccountState, CallbackError, CallbackPage, MicrosoftAccountSummary, MinecraftEntitlements,
-        MinecraftProfileResponse, OAuthErrorResponse, XboxTokenResponse, AUTHORIZE_ENDPOINT,
-        CALLBACK_RECEIVED_LOG, CLIENT_ID, CREDENTIAL_CHUNK_UTF16_UNITS, MAX_CREDENTIAL_CHUNKS,
-        OAUTH_SCOPES, TOKEN_ENDPOINT,
+        has_java_entitlement, launch_profile_for_account, parse_callback, service_response_failure,
+        split_credential, token_expiration, validate_minecraft_profile, validate_state,
+        wait_for_callback, Account, AccountState, AuthFailure, CallbackError, CallbackPage,
+        MicrosoftAccountSummary, MinecraftEntitlements, MinecraftProfileResponse,
+        OAuthErrorResponse, XboxTokenResponse, AUTHORIZE_ENDPOINT, CALLBACK_RECEIVED_LOG,
+        CLIENT_ID, CREDENTIAL_CHUNK_UTF16_UNITS, MAX_CREDENTIAL_CHUNKS, OAUTH_SCOPES,
+        TOKEN_ENDPOINT,
     };
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
     use serde_json::json;
@@ -1867,6 +1910,26 @@ mod tests {
         assert!(!OAUTH_SCOPES.contains("openid"));
         assert!(!OAUTH_SCOPES.contains("profile"));
         assert!(!OAUTH_SCOPES.contains("User.Read"));
+    }
+
+    #[test]
+    fn minecraft_services_profile_429_preserves_endpoint_and_retry_after() {
+        let endpoint = "https://api.minecraftservices.com/minecraft/profile";
+        let failure = service_response_failure(
+            "Minecraft Java profile lookup",
+            "GET",
+            endpoint,
+            reqwest::StatusCode::TOO_MANY_REQUESTS,
+            &json!({}),
+            Some(12_000),
+        );
+
+        assert!(matches!(failure, AuthFailure::RateLimited { .. }));
+        assert!(!failure.requires_reauthentication());
+        let message = failure.safe_message();
+        assert!(message.contains(endpoint));
+        assert!(message.contains("FABLE_RATE_LIMIT:"));
+        assert!(message.contains("12000"));
     }
 
     #[test]

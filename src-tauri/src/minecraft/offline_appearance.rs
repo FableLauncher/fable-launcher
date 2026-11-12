@@ -201,15 +201,6 @@ fn create_service_state(
         }
         texture_entries.insert("SKIN".to_string(), entry);
     }
-    if let Some(cape) = appearance.cape_png {
-        let hash = texture_hash(&cape);
-        textures.insert(hash.clone(), cape);
-        texture_entries.insert(
-            "CAPE".to_string(),
-            json!({"url": format!("{root_url}textures/{hash}")}),
-        );
-    }
-
     let texture_property = json!({
         "timestamp": now_millis(),
         "profileId": profile_id,
@@ -472,7 +463,6 @@ mod tests {
             LocalAppearanceTextures {
                 skin_png: Some(b"skin".to_vec()),
                 skin_model: Some(SkinModel::Classic),
-                cape_png: None,
             },
             "http://127.0.0.1:1234/",
         )
@@ -485,27 +475,23 @@ mod tests {
     }
 
     #[test]
-    fn texture_service_builds_signed_classic_slim_and_cape_properties() {
+    fn texture_service_builds_signed_classic_and_slim_skin_properties() {
         let classic = create_service_state(
             &profile(),
             LocalAppearanceTextures {
                 skin_png: Some(b"classic-texture".to_vec()),
                 skin_model: Some(SkinModel::Classic),
-                cape_png: None,
             },
             "http://127.0.0.1:1234/",
         )
         .unwrap();
         assert_eq!(classic.profile_id, profile().uuid.replace('-', ""));
         assert!(classic.texture_property["textures"]["SKIN"]["metadata"].is_null());
-        assert!(classic.texture_property["textures"]["CAPE"].is_null());
-
         let slim = create_service_state(
             &profile(),
             LocalAppearanceTextures {
                 skin_png: Some(b"slim-texture".to_vec()),
                 skin_model: Some(SkinModel::Slim),
-                cape_png: Some(b"cape-texture".to_vec()),
             },
             "http://127.0.0.1:1234/",
         )
@@ -521,13 +507,6 @@ mod tests {
                 texture_hash(b"slim-texture")
             )
         );
-        assert_eq!(
-            slim.texture_property["textures"]["CAPE"]["url"],
-            format!(
-                "http://127.0.0.1:1234/textures/{}",
-                texture_hash(b"cape-texture")
-            )
-        );
         assert_eq!(skin_model_metadata(Some(SkinModel::Slim)), Some("slim"));
         assert_eq!(skin_model_metadata(Some(SkinModel::Classic)), None);
     }
@@ -539,7 +518,6 @@ mod tests {
             LocalAppearanceTextures {
                 skin_png: Some(b"texture-bytes".to_vec()),
                 skin_model: Some(SkinModel::Slim),
-                cape_png: None,
             },
             "http://127.0.0.1:1234/",
         )
@@ -565,7 +543,6 @@ mod tests {
             LocalAppearanceTextures {
                 skin_png: Some(b"skin".to_vec()),
                 skin_model: None,
-                cape_png: None,
             },
             "http://127.0.0.1:1234/",
         )
@@ -606,7 +583,6 @@ mod tests {
                     LocalAppearanceTextures {
                         skin_png: Some(skin),
                         skin_model: Some(SkinModel::Slim),
-                        cape_png: None,
                     },
                 )
             }
@@ -727,7 +703,6 @@ mod tests {
                     LocalAppearanceTextures {
                         skin_png: Some(b"first-skin".to_vec()),
                         skin_model: Some(SkinModel::Classic),
-                        cape_png: None,
                     },
                 )
             }
@@ -743,7 +718,6 @@ mod tests {
                     LocalAppearanceTextures {
                         skin_png: Some(b"second-skin".to_vec()),
                         skin_model: Some(SkinModel::Slim),
-                        cape_png: Some(b"second-cape".to_vec()),
                     },
                 )
             }

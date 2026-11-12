@@ -8,12 +8,92 @@ import {
   readCachedMicrosoftAvatarSource,
   readCachedOfflineSkinSource,
 } from "../src/features/accounts/avatar.ts";
+import { getAppliedOfflineSkinAvatar, getSelectedSkinThumbnail } from "../src/features/skins/model.ts";
 
 const offlineAccount = (id, username) => ({
   id,
   username,
   uuid: `uuid-${id}`,
   accountType: "offline",
+});
+
+const defaultSkins = [
+  { id: "default-a", name: "Default A", model: "classic", textureUrl: "default-a-texture" },
+  { id: "default-b", name: "Default B", model: "classic", textureUrl: "default-b-texture" },
+];
+
+function offlineLibrary({ selectedSkinId, selectedDefaultSkinId, activeOfflineSkinId, activeOfflineDefaultSkinId }) {
+  return {
+    skins: [
+      { id: "skin-a", name: "Skin A", model: "classic", importedAt: 1, thumbnailDataUrl: "skin-a-head" },
+      { id: "skin-b", name: "Skin B", model: "slim", importedAt: 2, thumbnailDataUrl: "skin-b-head" },
+    ],
+    selectedSkinId,
+    selectedDefaultSkinId,
+    activeOfflineSkinId,
+    activeOfflineDefaultSkinId,
+  };
+}
+
+function appliedOfflineAvatar(state) {
+  return getAppliedOfflineSkinAvatar(offlineLibrary(state), defaultSkins);
+}
+
+test("previewing saved or default skins keeps the profile avatar on the applied skin", () => {
+  const savedPreviewLibrary = offlineLibrary({
+    selectedSkinId: "skin-b",
+    selectedDefaultSkinId: null,
+    activeOfflineSkinId: "skin-a",
+    activeOfflineDefaultSkinId: null,
+  });
+  assert.equal(getSelectedSkinThumbnail(savedPreviewLibrary), "skin-b-head");
+  assert.deepEqual(getAppliedOfflineSkinAvatar(savedPreviewLibrary, defaultSkins), {
+    source: "skin-a-head",
+    isHeadThumbnail: true,
+  });
+  assert.deepEqual(appliedOfflineAvatar({
+    selectedSkinId: null,
+    selectedDefaultSkinId: "default-b",
+    activeOfflineSkinId: "skin-a",
+    activeOfflineDefaultSkinId: null,
+  }), { source: "skin-a-head", isHeadThumbnail: true });
+});
+
+test("successful application changes the profile avatar to the newly active skin", () => {
+  assert.deepEqual(appliedOfflineAvatar({
+    selectedSkinId: "skin-b",
+    selectedDefaultSkinId: null,
+    activeOfflineSkinId: "skin-b",
+    activeOfflineDefaultSkinId: null,
+  }), { source: "skin-b-head", isHeadThumbnail: true });
+});
+
+test("failed application preserves the previous applied skin avatar", () => {
+  assert.deepEqual(appliedOfflineAvatar({
+    selectedSkinId: "skin-b",
+    selectedDefaultSkinId: null,
+    activeOfflineSkinId: "skin-a",
+    activeOfflineDefaultSkinId: null,
+  }), { source: "skin-a-head", isHeadThumbnail: true });
+});
+
+test("account switching and persisted state restore each offline profile avatar", () => {
+  const firstAccountState = {
+    selectedSkinId: "skin-b",
+    selectedDefaultSkinId: null,
+    activeOfflineSkinId: "skin-a",
+    activeOfflineDefaultSkinId: null,
+  };
+  const secondAccountState = {
+    selectedSkinId: null,
+    selectedDefaultSkinId: "default-a",
+    activeOfflineSkinId: null,
+    activeOfflineDefaultSkinId: "default-a",
+  };
+
+  assert.deepEqual(appliedOfflineAvatar(firstAccountState), { source: "skin-a-head", isHeadThumbnail: true });
+  assert.deepEqual(appliedOfflineAvatar(secondAccountState), { source: "default-a-texture", isHeadThumbnail: false });
+  assert.deepEqual(appliedOfflineAvatar(firstAccountState), { source: "skin-a-head", isHeadThumbnail: true });
 });
 
 test("offline accounts use a cached resolved skin source when available", () => {

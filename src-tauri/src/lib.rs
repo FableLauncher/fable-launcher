@@ -11,6 +11,7 @@ mod java;
 mod loaders;
 pub mod manual_installation;
 mod minecraft;
+mod minecraft_rate_limit;
 mod notifications;
 mod offline;
 mod playtime;
@@ -313,25 +314,26 @@ pub fn run() {
             system::get_application_info,
             skins::list_skins,
             skins::pick_skin_file,
+            skins::prepare_skin_import_path,
             skins::lookup_minecraft_skin,
+            skins::prepare_mosaicary_skin_import,
             skins::discard_skin_import,
             skins::import_skin,
             skins::get_skin_texture,
             skins::select_skin,
             skins::select_default_skin,
+            skins::set_skin_model,
+            skins::apply_offline_skin,
             skins::rename_skin,
             skins::remove_skin,
             skins::get_minecraft_profile_skin,
             skins::get_minecraft_profile_avatar,
             skins::apply_minecraft_skin,
+            skins::apply_minecraft_default_skin,
             skins::list_capes,
             skins::get_default_elytra_texture,
-            skins::pick_cape_file,
-            skins::discard_cape_import,
-            skins::import_cape,
             skins::select_cape,
-            skins::rename_cape,
-            skins::remove_cape,
+            skins::apply_cape,
             skins::sync_minecraft_capes
         ])
         .build(tauri::generate_context!())

@@ -35,13 +35,14 @@ export function SkinLibraryCard({
   menuExpanded = false,
 }: SkinLibraryCardProps) {
   return (
-    <article className={`skin-card${selected ? " selected" : ""}`}>
+    <article className={`skin-card${selected && !active ? " selected" : ""}${onMenuToggle ? " has-menu" : ""}`} data-active={active || undefined}>
       <button
         type="button"
         className="skin-card-select"
         onClick={onSelect}
         aria-pressed={selected}
-        aria-label={selectLabel}
+        aria-label={`${selectLabel}${active ? ". Active on account." : ""}${selected ? ". Selected." : ""}`}
+        title={`${name}${active ? " · Active on account" : ""}${selected ? " · Selected" : ""}`}
       >
         <span className="skin-card-image">
           <SkinThumbnail
@@ -54,9 +55,8 @@ export function SkinLibraryCard({
           />
         </span>
         <span className="skin-card-name">{name}</span>
-        {active ? <span className="skin-card-selected"><Check size={13} /> Active on account</span> : null}
-        {selected ? <span className="skin-card-selected"><Check size={13} /> Selected</span> : null}
       </button>
+      {active ? <span className="skin-card-applied" aria-hidden="true"><Check size={15} /></span> : null}
       {onMenuToggle ? (
         <button
           type="button"

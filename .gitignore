@@ -35,3 +35,5 @@ installer/Output
 *.njsproj
 *.sln
 *.sw?
+.github/*
+.github/

@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { Check, MoreVertical, RefreshCw, Shirt, Trash2, Upload, X } from "lucide-react";
+import { Check, RefreshCw, Shirt, X } from "lucide-react";
 import type { Account } from "../../types/instance";
-import {
-  NO_CAPE_ID,
-  type CapeEntry,
-  type CapeFilePreview,
-  type CapeLibrary,
-} from "../../features/skins/model";
+import { NO_CAPE_ID, type CapeEntry, type CapeLibrary } from "../../features/skins/model";
+import { initialSkinApplicationState, reduceSkinApplicationState } from "../../features/skins/application-state";
+import { parseMinecraftRateLimitError, type MicrosoftApplicationCooldownSnapshot, type ObserveMicrosoftRateLimit, type RunMicrosoftApplication } from "../../features/skins/application-cooldown";
 import { Button } from "../ui/Button";
-import { Modal } from "../ui/Modal";
 
 interface CapeLibrarySectionProps {
   activeAccount: Account | null;
+  applicationCooldown: MicrosoftApplicationCooldownSnapshot;
+  onMicrosoftRateLimit: ObserveMicrosoftRateLimit;
+  runMicrosoftApplication: RunMicrosoftApplication;
   onCapePreviewChange: (cape: CapeEntry | null) => void;
+  onSignIn: () => void;
 }
 
 const EMPTY_LIBRARY: CapeLibrary = {
@@ -23,430 +23,268 @@ const EMPTY_LIBRARY: CapeLibrary = {
   warning: null,
 };
 
-export function CapeLibrarySection({
-  activeAccount,
-  onCapePreviewChange,
-}: CapeLibrarySectionProps) {
+export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicrosoftRateLimit, runMicrosoftApplication, onCapePreviewChange, onSignIn }: CapeLibrarySectionProps) {
   const accountId = activeAccount?.id ?? null;
   const accountType = activeAccount?.accountType ?? null;
-  const activeAccountId = useRef(accountId);
-  activeAccountId.current = accountId;
   const profileName = activeAccount?.accountType === "microsoft"
     ? activeAccount.minecraftProfile?.name ?? activeAccount.displayName
-    : activeAccount?.username ?? "this profile";
-  const [library, setLibrary] = useState<CapeLibrary>(EMPTY_LIBRARY);
+    : "your Microsoft account";
+  const canLoadCapes = activeAccount?.accountType === "microsoft"
+    && Boolean(activeAccount.minecraftProfile)
+    && !activeAccount.requiresReauthentication;
+  const activeAccountId = useRef(accountId);
+  activeAccountId.current = accountId;
+  const [libraryState, setLibraryState] = useState<{ accountId: string; library: CapeLibrary } | null>(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [importPending, setImportPending] = useState<(CapeFilePreview & { accountId: string }) | null>(null);
-  const [importName, setImportName] = useState("");
-  const [importError, setImportError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [menuCapeId, setMenuCapeId] = useState<string | null>(null);
-  const [renameCape, setRenameCape] = useState<CapeEntry | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [removeCape, setRemoveCape] = useState<CapeEntry | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [applicationState, dispatchApplication] = useReducer(reduceSkinApplicationState, initialSkinApplicationState);
+  const applyInFlightRef = useRef(false);
+  const library = libraryState?.accountId === accountId ? libraryState.library : EMPTY_LIBRARY;
+  const ownedCapes = library.capes.filter((cape) => cape.source === "official");
+  const selectedCapeKey = libraryState?.accountId === accountId ? `${accountId}:${library.selectedCapeId}` : null;
+  const applicationStateMatches = applicationState.selectionKey === selectedCapeKey;
+  const applicationPhase = applicationStateMatches ? applicationState.phase : "idle";
+  const selectedCapeIsActive = library.selectedCapeId === NO_CAPE_ID
+    ? library.activeOfficialCapeId === null
+    : library.activeOfficialCapeId === library.selectedCapeId;
 
-  const applyLibrary = (next: CapeLibrary) => {
-    setLibrary(next);
-    onCapePreviewChange(
-      next.capes.find((cape) => cape.id === next.selectedCapeId) ?? null,
-    );
+  useEffect(() => {
+    dispatchApplication({ type: "select", selectionKey: selectedCapeKey });
+  }, [selectedCapeKey]);
+
+  const applyLibrary = (forAccountId: string, next: CapeLibrary) => {
+    if (activeAccountId.current !== forAccountId) return;
+    const officialCapes = next.capes.filter((cape) => cape.source === "official");
+    setLibraryState({ accountId: forAccountId, library: { ...next, capes: officialCapes } });
+    onCapePreviewChange(officialCapes.find((cape) => cape.id === next.selectedCapeId) ?? null);
   };
 
   useEffect(() => {
-    setSyncing(accountType === "microsoft");
-    if (!accountId || !isTauri()) {
-      setLibrary(EMPTY_LIBRARY);
+    if (!accountId || !canLoadCapes || !isTauri()) {
+      setLibraryState(null);
       setLoading(false);
       setSyncing(false);
-      setLibraryError(accountId ? "Cape libraries are available in the Fable Launcher desktop app." : "Select a profile to manage capes.");
+      setLibraryError(accountType === "microsoft" && canLoadCapes ? "Capes are available in the Fable Launcher desktop app." : null);
       setSyncError(null);
+      setActionError(null);
       onCapePreviewChange(null);
       return;
     }
 
     let current = true;
-    setLibrary(EMPTY_LIBRARY);
+    setLibraryState(null);
     setLoading(true);
+    setSyncing(true);
     setLibraryError(null);
     setSyncError(null);
-    setMenuCapeId(null);
     setActionError(null);
-    setRenameCape(null);
-    setRemoveCape(null);
+    onCapePreviewChange(null);
+
     const load = async () => {
       try {
         const stored = await invoke<CapeLibrary>("list_capes", { accountId });
-        if (current) applyLibrary(stored);
+        if (current) applyLibrary(accountId, stored);
       } catch (error) {
         if (current) setLibraryError(error instanceof Error ? error.message : String(error));
       } finally {
         if (current) setLoading(false);
       }
 
-      if (accountType !== "microsoft") return;
       try {
         const synchronized = await invoke<CapeLibrary>("sync_minecraft_capes", { accountId, force: false });
         if (current) {
-          applyLibrary(synchronized);
+          applyLibrary(accountId, synchronized);
           setLibraryError(null);
           setSyncError(null);
         }
       } catch (error) {
-        if (current) setSyncError(error instanceof Error ? error.message : String(error));
+        const rateLimit = parseMinecraftRateLimitError(error);
+        if (rateLimit) onMicrosoftRateLimit(accountId, rateLimit.retryAfterMs);
+        if (current) setSyncError(rateLimit?.message ?? (error instanceof Error ? error.message : String(error)));
       } finally {
         if (current) setSyncing(false);
       }
     };
     void load();
-    return () => {
-      current = false;
-    };
-  }, [accountId, accountType, onCapePreviewChange]);
-
-  useEffect(() => {
-    if (!importPending || importPending.accountId === accountId) return;
-    const { importToken } = importPending;
-    setImportPending(null);
-    setImportError(null);
-    void invoke("discard_cape_import", { importToken }).catch((error: unknown) => {
-      setImportError(error instanceof Error ? error.message : String(error));
-    });
-  }, [accountId, importPending]);
+    return () => { current = false; };
+  }, [accountId, accountType, canLoadCapes, onCapePreviewChange, onMicrosoftRateLimit]);
 
   const refreshOfficialCapes = async () => {
-    if (!accountId || accountType !== "microsoft" || syncing) return;
+    if (!accountId || !canLoadCapes || syncing) return;
     setSyncing(true);
     setSyncError(null);
     try {
       const synchronized = await invoke<CapeLibrary>("sync_minecraft_capes", { accountId, force: true });
-      if (activeAccountId.current === accountId) applyLibrary(synchronized);
+      if (activeAccountId.current === accountId) {
+        applyLibrary(accountId, synchronized);
+        setLibraryError(null);
+      }
     } catch (error) {
-      if (activeAccountId.current === accountId) setSyncError(error instanceof Error ? error.message : String(error));
+      const rateLimit = parseMinecraftRateLimitError(error);
+      if (rateLimit) onMicrosoftRateLimit(accountId, rateLimit.retryAfterMs);
+      if (activeAccountId.current === accountId) {
+        setSyncError(rateLimit?.message ?? (error instanceof Error ? error.message : String(error)));
+      }
     } finally {
       if (activeAccountId.current === accountId) setSyncing(false);
     }
   };
 
   const chooseCape = async (capeId: string) => {
-    if (!accountId || !isTauri()) return;
+    if (!accountId || !canLoadCapes || !isTauri() || syncing || applicationPhase === "applying") return;
     setActionError(null);
-    setMenuCapeId(null);
     try {
       const next = await invoke<CapeLibrary>("select_cape", { accountId, capeId });
-      if (activeAccountId.current === accountId) applyLibrary(next);
+      applyLibrary(accountId, next);
     } catch (error) {
-      if (activeAccountId.current === accountId) {
-        setActionError(error instanceof Error ? error.message : String(error));
-      }
+      if (activeAccountId.current === accountId) setActionError(error instanceof Error ? error.message : String(error));
     }
   };
 
-  const beginImport = async () => {
-    if (!accountId) {
-      setImportError("Select a profile before importing a cape.");
-      return;
-    }
-    if (!isTauri()) {
-      setImportError("Importing capes requires the Fable Launcher desktop app.");
-      return;
-    }
-    setImportError(null);
-    try {
-      const preview = await invoke<CapeFilePreview | null>("pick_cape_file");
-      if (!preview) return;
-      if (activeAccountId.current !== accountId) {
-        await invoke("discard_cape_import", { importToken: preview.importToken });
-        return;
-      }
-      setImportPending({ ...preview, accountId });
-      setImportName(preview.suggestedName);
-    } catch (error) {
-      if (activeAccountId.current === accountId) {
-        setImportError(error instanceof Error ? error.message : String(error));
-      }
-    }
-  };
-
-  const cancelImport = async () => {
-    if (!importPending || busy) return;
-    try {
-      await invoke("discard_cape_import", { importToken: importPending.importToken });
-      setImportPending(null);
-      setImportError(null);
-    } catch (error) {
-      setImportError(error instanceof Error ? error.message : String(error));
-    }
-  };
-
-  const confirmImport = async () => {
-    if (!accountId || !importPending || importPending.accountId !== accountId || busy) return;
-    setBusy(true);
-    setImportError(null);
-    try {
-      const next = await invoke<CapeLibrary>("import_cape", {
-        accountId,
-        importToken: importPending.importToken,
-        name: importName,
-      });
-      if (activeAccountId.current === accountId) applyLibrary(next);
-      setImportPending(null);
-    } catch (error) {
-      if (activeAccountId.current === accountId) {
-        setImportError(error instanceof Error ? error.message : String(error));
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const saveRename = async () => {
-    if (!accountId || !renameCape || busy) return;
-    setBusy(true);
+  const applyCape = async () => {
+    if (!accountId || !canLoadCapes || !isTauri() || syncing || loading || selectedCapeIsActive || applyInFlightRef.current) return;
+    const targetAccountId = accountId;
+    const selectionKey = selectedCapeKey;
+    if (!selectionKey) return;
+    applyInFlightRef.current = true;
+    dispatchApplication({ type: "start", selectionKey });
     setActionError(null);
     try {
-      const next = await invoke<CapeLibrary>("rename_cape", {
-        accountId,
-        capeId: renameCape.id,
-        name: renameValue,
-      });
-      if (activeAccountId.current === accountId) applyLibrary(next);
-      setRenameCape(null);
+      const applied = await runMicrosoftApplication(targetAccountId, () => invoke<CapeLibrary>("apply_cape", {
+        accountId: targetAccountId,
+        capeId: library.selectedCapeId,
+      }));
+      if (activeAccountId.current !== targetAccountId) return;
+      applyLibrary(targetAccountId, applied);
+      dispatchApplication({ type: "success", selectionKey, skinId: library.selectedCapeId });
     } catch (error) {
-      if (activeAccountId.current === accountId) {
-        setActionError(error instanceof Error ? error.message : String(error));
+      if (activeAccountId.current === targetAccountId) {
+        dispatchApplication({
+          type: "failure",
+          selectionKey,
+          error: error instanceof Error ? error.message : "Unable to apply this cape.",
+        });
       }
     } finally {
-      setBusy(false);
+      applyInFlightRef.current = false;
     }
   };
 
-  const confirmRemove = async () => {
-    if (!accountId || !removeCape || busy) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      const next = await invoke<CapeLibrary>("remove_cape", {
-        accountId,
-        capeId: removeCape.id,
-      });
-      if (activeAccountId.current === accountId) applyLibrary(next);
-      setRemoveCape(null);
-    } catch (error) {
-      if (activeAccountId.current === accountId) {
-        setActionError(error instanceof Error ? error.message : String(error));
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
+  if (!canLoadCapes) {
+    return (
+      <section className="cape-library-panel" aria-label="Minecraft account capes">
+        <header className="cape-library-header"><div><h3>Capes</h3></div></header>
+        <div className="skin-empty-state cape-empty-state">
+          <Shirt size={25} aria-hidden="true" />
+          <p>Sign in to view your capes</p>
+          <span>Your Minecraft capes are linked to your Microsoft account. Sign in to view capes owned by your account.</span>
+          <Button type="button" onClick={onSignIn}>Sign in with Microsoft</Button>
+        </div>
+      </section>
+    );
+  }
 
   return (
-    <>
-      <section className="cape-library-panel" aria-label="Cape library">
-        <header className="cape-library-header">
-          <div>
-            <h3>Capes</h3>
-            <p>
-              {accountType === "microsoft"
-                ? `Owned official capes and local previews for ${profileName}.`
-                : "Imported capes are saved locally for this profile."}
-            </p>
-          </div>
-          <div className="cape-library-actions">
-            <span className="cape-count" aria-live="polite">{library.capes.length} {library.capes.length === 1 ? "cape" : "capes"}</span>
-            {accountType === "microsoft" ? (
-              <Button type="button" variant="secondary" onClick={() => void refreshOfficialCapes()} disabled={syncing}>
-                <RefreshCw size={15} className={syncing ? "cape-refreshing" : ""} />
-                {syncing ? "Refreshing..." : "Refresh"}
-              </Button>
-            ) : null}
-          </div>
-        </header>
+    <section className="cape-library-panel" aria-label="Minecraft account capes">
+      <header className="cape-library-header">
+        <div>
+          <h3>Capes</h3>
+          <p>Owned Minecraft capes for {profileName}.</p>
+        </div>
+        <div className="cape-library-actions">
+          <span className="cape-count" aria-live="polite">{ownedCapes.length} {ownedCapes.length === 1 ? "cape" : "capes"}</span>
+          {ownedCapes.length ? (
+            <Button
+              type="button"
+              variant={selectedCapeIsActive || applicationPhase === "applied" ? "secondary" : "primary"}
+              onClick={() => void applyCape()}
+              disabled={loading || syncing || applicationPhase === "applying" || applicationPhase === "applied" || selectedCapeIsActive || !selectedCapeKey || applicationCooldown.blocked}
+            >
+              {applicationCooldown.message ?? (applicationCooldown.blocked ? "Applying..." : applicationPhase === "applying" ? "Applying..." : selectedCapeIsActive || applicationPhase === "applied" ? "Applied" : applicationPhase === "failed" ? "Retry Apply" : "Apply Cape")}
+            </Button>
+          ) : null}
+          <Button type="button" variant="secondary" onClick={() => void refreshOfficialCapes()} disabled={syncing || loading}>
+            <RefreshCw size={15} className={syncing ? "cape-refreshing" : ""} />
+            {syncing ? "Refreshing..." : "Refresh"}
+          </Button>
+        </div>
+      </header>
 
-        {loading ? (
-          <div className="skin-library-loading" role="status" aria-live="polite">
-            <span className="skin-loading-block" />
-            <span>Loading this profile's capes...</span>
-          </div>
-        ) : null}
-        {syncing ? (
-          <div className="cape-sync-status" role="status" aria-live="polite">
-            <span className="skin-loading-block" />
-            <span>Checking Minecraft profile for owned capes...</span>
-          </div>
-        ) : null}
-        {libraryError ? <p className="skin-inline-message error" role="alert">{libraryError}</p> : null}
-        {library.warning ? <p className="skin-inline-message" role="status">{library.warning}</p> : null}
-        {syncError ? (
-          <div className="skin-inline-message error" role="alert">
-            <span>{syncError} Previously synchronized capes are kept.</span>
-            <Button type="button" onClick={() => void refreshOfficialCapes()} disabled={syncing}>Retry</Button>
-          </div>
-        ) : null}
-        {actionError ? <p className="skin-inline-message error" role="alert">{actionError}</p> : null}
-        {importError && !importPending ? <p className="skin-inline-message error" role="alert">{importError}</p> : null}
+      {applicationCooldown.message && !ownedCapes.length ? (
+        <p className="skin-inline-message" role="status" aria-live="polite">{applicationCooldown.message}</p>
+      ) : null}
 
+      {loading ? (
+        <div className="skin-library-loading" role="status" aria-live="polite">
+          <span className="skin-loading-block" />
+          <span>Loading your Minecraft capes...</span>
+        </div>
+      ) : null}
+      {syncing ? <div className="cape-sync-status" role="status" aria-live="polite">Checking the authenticated Minecraft profile...</div> : null}
+      {libraryError ? <p className="skin-inline-message error" role="alert">{libraryError}</p> : null}
+      {library.warning ? <p className="skin-inline-message" role="status">{library.warning}</p> : null}
+      {syncError ? (
+        <div className="skin-inline-message error" role="alert">
+          <span>{syncError} Previously synchronized capes for this account are kept.</span>
+          <Button type="button" variant="secondary" onClick={() => void refreshOfficialCapes()} disabled={syncing}>Retry</Button>
+          {/sign in again|requires sign-in|expired|authentication/i.test(syncError) ? <Button type="button" onClick={onSignIn}>Sign in with Microsoft</Button> : null}
+        </div>
+      ) : null}
+      {actionError ? <p className="skin-inline-message error" role="alert">{actionError}</p> : null}
+      {applicationState.error && applicationStateMatches ? <p className="skin-inline-message error" role="alert">{applicationState.error}</p> : null}
+
+      {!loading && ownedCapes.length ? (
         <div className="cape-card-grid">
           <button
             type="button"
             className={`cape-card cape-system-card${library.selectedCapeId === NO_CAPE_ID ? " selected" : ""}`}
             onClick={() => void chooseCape(NO_CAPE_ID)}
-            disabled={accountType === "microsoft" && syncing}
             aria-pressed={library.selectedCapeId === NO_CAPE_ID}
-            aria-label="Select No Cape"
+            aria-label="Preview without a Minecraft cape"
+            disabled={syncing || applicationPhase === "applying"}
           >
             <span className="cape-card-art cape-no-cape-art"><X size={82} strokeWidth={2} aria-hidden="true" /></span>
             <span className="cape-card-footer">
               <span className="cape-card-name">No Cape</span>
-              {library.selectedCapeId === NO_CAPE_ID ? <span className="cape-card-selected"><Check size={13} /> Selected</span> : null}
+              {library.selectedCapeId === NO_CAPE_ID && library.activeOfficialCapeId === null ? <span className="cape-card-selected"><Check size={13} /> Applied</span> : library.selectedCapeId === NO_CAPE_ID ? <span className="cape-card-selected">Selected</span> : null}
             </span>
           </button>
-          <button type="button" className="cape-card cape-system-card cape-import-card" onClick={() => void beginImport()}>
-            <span className="cape-card-art"><Upload size={82} strokeWidth={2} aria-hidden="true" /></span>
-            <span className="cape-card-footer"><span className="cape-card-name">Import Cape</span></span>
-          </button>
-
-          {library.capes.map((cape) => (
+          {ownedCapes.map((cape) => (
             <article key={cape.id} className={`cape-card${library.selectedCapeId === cape.id ? " selected" : ""}`}>
               <button
                 type="button"
                 className="cape-card-select"
                 onClick={() => void chooseCape(cape.id)}
-                disabled={cape.source === "official" && syncing}
+                disabled={syncing || applicationPhase === "applying"}
                 aria-pressed={library.selectedCapeId === cape.id}
-                aria-label={`Preview ${cape.name}`}
+                aria-label={`Preview ${cape.name} on the player`}
               >
                 <span className="cape-card-art">
-                  <span className="cape-artwork-crop" aria-hidden="true">
-                    <img src={cape.textureDataUrl} alt="" draggable={false} />
-                  </span>
+                  <span className="cape-artwork-crop" aria-hidden="true"><img src={cape.textureDataUrl} alt="" draggable={false} /></span>
                 </span>
                 <span className="cape-card-footer">
                   <span className="cape-card-name">{cape.name}</span>
-                  {library.selectedCapeId === cape.id && !(cape.source === "official" && library.activeOfficialCapeId === cape.id) ? (
-                    <span className="cape-card-selected"><Check size={13} /> Selected</span>
-                  ) : null}
-                  {cape.source === "official" && library.activeOfficialCapeId === cape.id ? (
-                    <span className="cape-card-selected"><Check size={13} /> Active on account</span>
-                  ) : null}
-                  <span className={`cape-source-label ${cape.source}`}>{cape.source === "official" ? "Minecraft account" : "Imported"}</span>
+                  {library.selectedCapeId === cape.id && library.activeOfficialCapeId !== cape.id ? <span className="cape-card-selected"><Check size={13} /> Selected</span> : null}
+                  {library.activeOfficialCapeId === cape.id ? <span className="cape-card-selected"><Check size={13} /> Active on account</span> : null}
+                  <span className="cape-source-label official">Minecraft account</span>
                 </span>
               </button>
-              {cape.source === "custom" ? (
-                <div className="cape-card-menu-wrap">
-                  <button
-                    type="button"
-                    className="cape-card-menu-trigger"
-                    aria-label={`Actions for ${cape.name}`}
-                    aria-haspopup="menu"
-                    aria-expanded={menuCapeId === cape.id}
-                    onClick={() => setMenuCapeId(menuCapeId === cape.id ? null : cape.id)}
-                  >
-                    <MoreVertical size={16} />
-                  </button>
-                  {menuCapeId === cape.id ? (
-                    <div className="cape-card-menu" role="menu">
-                      <button type="button" role="menuitem" onClick={() => { setRenameCape(cape); setRenameValue(cape.name); setMenuCapeId(null); }}>Rename</button>
-                      <button type="button" role="menuitem" className="danger" onClick={() => { setRemoveCape(cape); setMenuCapeId(null); }}>Remove</button>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
             </article>
           ))}
         </div>
+      ) : null}
 
-        {!loading && accountType !== "microsoft" && library.capes.length === 0 ? (
-          <div className="skin-empty-state cape-empty-state">
-            <Shirt size={25} aria-hidden="true" />
-            <p>No imported capes for this profile.</p>
-            <span>Choose Import Cape to add a cape to an offline profile's local appearance library.</span>
-          </div>
-        ) : null}
-        {!loading && accountType === "microsoft" && !syncing && !syncError && library.capes.length === 0 ? (
-          <div className="skin-empty-state cape-empty-state">
-            <Shirt size={25} aria-hidden="true" />
-            <p>No capes are listed for this Minecraft profile.</p>
-            <span>Imported capes remain local launcher previews.</span>
-          </div>
-        ) : null}
-        <p className="skin-runtime-note">
-          <Shirt size={14} aria-hidden="true" />
-          {accountType === "microsoft"
-            ? "Owned official capes are synchronized from your authenticated Minecraft profile; selecting one changes the cape on that account. Imported capes are local previews only and cannot be applied as official capes. Offline profiles use a launch-local provider without a skin mod; exact in-game cape rendering compatibility has not yet been smoke-tested."
-            : "Offline profiles use a launch-local provider without a skin mod. Exact in-game cape rendering compatibility has not yet been smoke-tested, and other players are not guaranteed to see local offline capes."}
-        </p>
-      </section>
-
-      <Modal
-        isOpen={importPending !== null}
-        title="Import cape"
-        titleIcon={<Upload size={17} />}
-        onClose={() => void cancelImport()}
-        className="skin-dialog"
-      >
-        {importPending ? (
-          <div className="skin-import-form">
-            <div className="cape-import-preview">
-              <img src={importPending.textureDataUrl} alt="Cape texture preview" />
-              <span>Validated Minecraft cape PNG</span>
-            </div>
-            <label>
-              Cape name
-              <input autoFocus value={importName} maxLength={40} onChange={(event) => setImportName(event.target.value)} />
-            </label>
-            {importError ? <p className="skin-inline-message error" role="alert">{importError}</p> : null}
-            <div className="modal-actions">
-              <Button type="button" variant="ghost" onClick={() => void cancelImport()} disabled={busy}>Cancel</Button>
-              <Button type="button" onClick={() => void confirmImport()} disabled={busy || !importName.trim()}>
-                {busy ? "Importing..." : "Import Cape"}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
-
-      <Modal
-        isOpen={renameCape !== null}
-        title="Rename cape"
-        onClose={() => { if (!busy) setRenameCape(null); }}
-        className="skin-dialog"
-      >
-        <div className="skin-import-form">
-          <label>
-            Cape name
-            <input autoFocus value={renameValue} maxLength={40} onChange={(event) => setRenameValue(event.target.value)} />
-          </label>
-          {actionError ? <p className="skin-inline-message error" role="alert">{actionError}</p> : null}
-          <div className="modal-actions">
-            <Button type="button" variant="ghost" onClick={() => setRenameCape(null)} disabled={busy}>Cancel</Button>
-            <Button type="button" onClick={() => void saveRename()} disabled={busy || !renameValue.trim()}>
-              {busy ? "Saving..." : "Save name"}
-            </Button>
-          </div>
+      {!loading && !syncing && !syncError && !libraryError && ownedCapes.length === 0 ? (
+        <div className="skin-empty-state cape-empty-state">
+          <Shirt size={25} aria-hidden="true" />
+          <p>No capes found</p>
+          <span>Your Minecraft account does not currently have any owned capes.</span>
         </div>
-      </Modal>
-
-      <Modal
-        isOpen={removeCape !== null}
-        title="Remove cape?"
-        titleIcon={<Trash2 size={17} />}
-        onClose={() => { if (!busy) setRemoveCape(null); }}
-        className="skin-dialog"
-      >
-        <p>This removes the imported cape from this profile's launcher library.</p>
-        {actionError ? <p className="skin-inline-message error" role="alert">{actionError}</p> : null}
-        <div className="modal-actions">
-          <Button type="button" variant="ghost" onClick={() => setRemoveCape(null)} disabled={busy}>Cancel</Button>
-          <Button type="button" variant="danger" onClick={() => void confirmRemove()} disabled={busy}>
-            {busy ? "Removing..." : "Remove cape"}
-          </Button>
-        </div>
-      </Modal>
-    </>
+      ) : null}
+      <p className="skin-runtime-note"><Shirt size={14} aria-hidden="true" />Only capes returned by the authenticated Minecraft profile are shown. Selection changes the preview; apply to change the active account cape.</p>
+    </section>
   );
 }

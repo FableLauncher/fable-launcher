@@ -97,14 +97,40 @@ struct StoredSkin {
     sha256: String,
     #[serde(default)]
     origin: SkinOrigin,
+    #[serde(default)]
+    attribution: Option<SkinAttribution>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SkinAttributionProvider {
+    Mosaicary,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SkinAttribution {
+    provider: SkinAttributionProvider,
+    name: Option<String>,
+    #[serde(default)]
+    author: Option<String>,
+    #[serde(default)]
+    publisher: Option<String>,
+    page: String,
+    license: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct SkinMetadata {
+    version: u8,
     skins: Vec<StoredSkin>,
     selected_skin_id: Option<String>,
     selected_default_skin_id: Option<String>,
+    active_offline_skin_id: Option<String>,
+    active_offline_default_skin_id: Option<String>,
+    active_minecraft_default_skin_id: Option<String>,
+    active_minecraft_default_skin_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -116,6 +142,7 @@ pub struct SkinCard {
     imported_at: u64,
     thumbnail_data_url: String,
     origin: SkinOrigin,
+    attribution: Option<SkinAttribution>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -124,6 +151,9 @@ pub struct SkinLibrary {
     skins: Vec<SkinCard>,
     selected_skin_id: Option<String>,
     selected_default_skin_id: Option<String>,
+    active_offline_skin_id: Option<String>,
+    active_offline_default_skin_id: Option<String>,
+    last_imported_skin_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -142,6 +172,7 @@ pub struct MinecraftSkinPreview {
     thumbnail_data_url: String,
     model: SkinModel,
     saved_skin_id: Option<String>,
+    default_skin_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -168,7 +199,6 @@ pub struct CapeEntry {
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 enum CapeSource {
-    Custom,
     Official,
 }
 
@@ -179,22 +209,6 @@ pub struct CapeLibrary {
     selected_cape_id: String,
     active_official_cape_id: Option<String>,
     warning: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CapeFilePreview {
-    import_token: String,
-    suggested_name: String,
-    texture_data_url: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-struct StoredCape {
-    id: String,
-    name: String,
-    sha256: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -208,7 +222,6 @@ struct StoredOfficialCape {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct CapeMetadata {
-    capes: Vec<StoredCape>,
     official_capes: Vec<StoredOfficialCape>,
     selected_cape_id: String,
     active_official_cape_id: Option<String>,
@@ -219,7 +232,6 @@ struct CapeMetadata {
 impl Default for CapeMetadata {
     fn default() -> Self {
         Self {
-            capes: Vec::new(),
             official_capes: Vec::new(),
             selected_cape_id: "system:no-cape".to_string(),
             active_official_cape_id: None,
@@ -243,14 +255,6 @@ struct MinecraftProfileCapeResponse {
     #[serde(default)]
     capes: Option<Vec<MinecraftProfileCape>>,
 }
-
-#[derive(Debug, Clone)]
-struct PendingCapeImport {
-    bytes: Vec<u8>,
-    created_at: std::time::Instant,
-}
-
-static PENDING_CAPE_IMPORTS: OnceLock<Mutex<HashMap<String, PendingCapeImport>>> = OnceLock::new();
 
 #[derive(Debug, Deserialize)]
 struct MinecraftProfileLookup {
@@ -403,6 +407,13 @@ async fn read_response_limited(
     limit: usize,
     service: &str,
 ) -> Result<Vec<u8>, String> {
+    if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
+        && response.url().host_str() == Some("api.minecraftservices.com")
+    {
+        return Err(crate::minecraft_rate_limit::response_rate_limit_error(
+            &response, service,
+        ));
+    }
     if !response.status().is_success() {
         return Err(status_error(response.status(), service));
     }
@@ -457,6 +468,43 @@ fn validate_skin_name(name: &str) -> Result<String, String> {
         ));
     }
     Ok(name.to_string())
+}
+
+fn validate_mosaicary_skin_id(skin_id: &str) -> Result<(), String> {
+    if skin_id.len() != 12
+        || !skin_id
+            .bytes()
+            .all(|character| character.is_ascii_alphanumeric())
+    {
+        return Err("The selected Mosaicary skin identifier is invalid.".to_string());
+    }
+    Ok(())
+}
+
+fn validate_skin_attribution(attribution: &SkinAttribution) -> Result<(), String> {
+    let page = Url::parse(&attribution.page)
+        .map_err(|_| "The skin's Mosaicary attribution is invalid.".to_string())?;
+    let model_id = page.path().strip_prefix("/models/").unwrap_or_default();
+    let has_invalid_credit = [&attribution.name, &attribution.author, &attribution.publisher]
+        .into_iter()
+        .flatten()
+        .any(|name| {
+            name.trim().is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control)
+        });
+    if has_invalid_credit
+        || page.scheme() != "https"
+        || page.host_str() != Some("mosaicary.com")
+        || page.query().is_some()
+        || page.fragment().is_some()
+        || validate_mosaicary_skin_id(model_id).is_err()
+        || attribution
+            .license
+            .as_ref()
+            .is_some_and(|license| license.chars().count() > 80 || license.chars().any(char::is_control))
+    {
+        return Err("The skin's Mosaicary attribution is invalid.".to_string());
+    }
+    Ok(())
 }
 
 fn rgba_pixels(
@@ -839,7 +887,6 @@ const DEFAULT_GAME_SKINS: [(&str, &[u8]); 9] = [
 pub(crate) struct LocalAppearanceTextures {
     pub skin_png: Option<Vec<u8>>,
     pub skin_model: Option<SkinModel>,
-    pub cape_png: Option<Vec<u8>>,
 }
 
 pub(crate) fn local_appearance_textures(
@@ -872,8 +919,16 @@ pub(crate) fn local_appearance_textures(
 
     let _library_guard = lock_skin_library()?;
     let skin_directory = profile_directory(app, account_id)?;
+    remove_legacy_offline_cape_storage(&skin_directory);
     let skin_metadata = read_metadata(&skin_directory)?;
-    let (skin_png, skin_model) = if let Some(skin_id) = skin_metadata.selected_skin_id.as_deref() {
+    resolve_local_appearance_textures(&skin_directory, &skin_metadata)
+}
+
+fn resolve_local_appearance_textures(
+    skin_directory: &Path,
+    skin_metadata: &SkinMetadata,
+) -> Result<Option<LocalAppearanceTextures>, String> {
+    let (skin_png, skin_model) = if let Some(skin_id) = skin_metadata.active_offline_skin_id.as_deref() {
         let skin = skin_metadata
             .skins
             .iter()
@@ -892,7 +947,7 @@ pub(crate) fn local_appearance_textures(
             explicit => explicit,
         };
         (Some(encode_skin_png(&decoded.rgba)?), Some(model))
-    } else if let Some(skin_id) = skin_metadata.selected_default_skin_id.as_deref() {
+    } else if let Some(skin_id) = skin_metadata.active_offline_default_skin_id.as_deref() {
         let bytes = DEFAULT_GAME_SKINS
             .iter()
             .find_map(|(id, bytes)| (*id == skin_id).then_some(*bytes))
@@ -906,27 +961,12 @@ pub(crate) fn local_appearance_textures(
         (None, None)
     };
 
-    let cape_directory = cape_directory(app, account_id)?;
-    let cape_metadata = read_cape_metadata(&cape_directory)?;
-    let cape_png = match selected_game_cape(&cape_metadata, profile)? {
-        GameCapeSelection::NoCape => None,
-        GameCapeSelection::Custom(digest) | GameCapeSelection::Official(digest) => {
-            let bytes = fs::read(cape_asset_path(&cape_directory, digest)?)
-                .map_err(|error| format!("Unable to read the selected in-game cape: {error}"))?;
-            if hex::encode(Sha256::digest(&bytes)) != digest {
-                return Err("The selected in-game cape failed its integrity check.".to_string());
-            }
-            Some(normalize_cape_png(&bytes)?)
-        }
-    };
-
-    if skin_png.is_none() && cape_png.is_none() {
+    if skin_png.is_none() {
         return Ok(None);
     }
     Ok(Some(LocalAppearanceTextures {
         skin_png,
         skin_model,
-        cape_png,
     }))
 }
 
@@ -968,55 +1008,12 @@ fn infer_skin_model(rgba: &[u8]) -> SkinModel {
     }
 }
 
-#[derive(Debug)]
-enum GameCapeSelection<'a> {
-    NoCape,
-    Custom(&'a str),
-    Official(&'a str),
-}
-
-fn selected_game_cape<'a>(
-    metadata: &'a CapeMetadata,
-    profile: &crate::auth::MinecraftLaunchProfile,
-) -> Result<GameCapeSelection<'a>, String> {
-    if metadata.selected_cape_id == "system:no-cape" {
-        return Ok(GameCapeSelection::NoCape);
+fn resolved_skin_model(model: SkinModel, rgba: &[u8]) -> SkinModel {
+    if model == SkinModel::AutoDetect {
+        infer_skin_model(rgba)
+    } else {
+        model
     }
-    if let Some(cape_id) = metadata.selected_cape_id.strip_prefix("custom:") {
-        return metadata
-            .capes
-            .iter()
-            .find(|cape| cape.id == cape_id)
-            .map(|cape| GameCapeSelection::Custom(cape.sha256.as_str()))
-            .ok_or_else(|| {
-                "The selected cape is no longer in this profile's library.".to_string()
-            });
-    }
-    if let Some(cape_id) = metadata.selected_cape_id.strip_prefix("official:") {
-        if profile.account_type != crate::auth::MinecraftLaunchAccountType::Microsoft {
-            return Err(
-                "Official Minecraft capes are not applied to offline game profiles.".to_string(),
-            );
-        }
-        let profile_id = profile.minecraft_profile_id.as_deref().ok_or_else(|| {
-            "Official capes require a verified Minecraft Java profile.".to_string()
-        })?;
-        if metadata.official_profile_id.as_deref() != Some(profile_id) {
-            return Err(
-                "The selected official cape is not verified for this Minecraft profile. Synchronize owned capes and try again."
-                    .to_string(),
-            );
-        }
-        return metadata
-            .official_capes
-            .iter()
-            .find(|cape| cape.id == cape_id)
-            .map(|cape| GameCapeSelection::Official(cape.sha256.as_str()))
-            .ok_or_else(|| {
-                "The selected official cape is no longer available for this profile.".to_string()
-            });
-    }
-    Err("Cape library metadata refers to an unsupported cape selection.".to_string())
 }
 
 fn profile_directory_name(account_id: &str) -> String {
@@ -1040,6 +1037,17 @@ fn cape_directory(app: &tauri::AppHandle, account_id: &str) -> Result<PathBuf, S
     fs::create_dir_all(directory.join("assets"))
         .map_err(|error| format!("Unable to create the cape library: {error}"))?;
     Ok(directory)
+}
+
+fn remove_legacy_offline_cape_storage(profile_directory: &Path) {
+    if let Err(error) = fs::remove_dir_all(profile_directory.join("capes")) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            eprintln!(
+                "[skins] operation=remove-legacy-offline-capes failed kind={:?}",
+                error.kind()
+            );
+        }
+    }
 }
 
 fn cape_metadata_path(directory: &Path) -> PathBuf {
@@ -1090,40 +1098,8 @@ fn validate_cape_png(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn normalize_cape_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    validate_cape_png(bytes)?;
-    let mut decoder = Decoder::new(Cursor::new(bytes));
-    decoder.set_limits(Limits {
-        bytes: MAX_CAPE_DECODE_BYTES,
-    });
-    decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
-    let mut reader = decoder
-        .read_info()
-        .map_err(|_| "The cape PNG is corrupted or cannot be decoded.".to_string())?;
-    let width = reader.info().width;
-    let height = reader.info().height;
-    let color_type = reader.output_color_type().0;
-    let mut decoded = vec![0; reader.output_buffer_size()];
-    let frame = reader
-        .next_frame(&mut decoded)
-        .map_err(|_| "The cape PNG is corrupted or cannot be decoded.".to_string())?;
-    let rgba = rgba_pixels(color_type, &decoded[..frame.buffer_size()], width, height)?;
-    let mut output = Vec::new();
-    let mut encoder = Encoder::new(&mut output, width, height);
-    encoder.set_color(ColorType::Rgba);
-    encoder.set_depth(BitDepth::Eight);
-    let mut writer = encoder
-        .write_header()
-        .map_err(|_| "Unable to normalize the selected cape texture.".to_string())?;
-    writer
-        .write_image_data(&rgba)
-        .map_err(|_| "Unable to normalize the selected cape texture.".to_string())?;
-    drop(writer);
-    Ok(output)
-}
-
 fn validate_cape_metadata(metadata: &CapeMetadata) -> Result<(), String> {
-    if metadata.capes.len() + metadata.official_capes.len() > MAX_CAPE_COUNT {
+    if metadata.official_capes.len() > MAX_CAPE_COUNT {
         return Err("Cape library metadata exceeds the supported item limit.".to_string());
     }
     if metadata
@@ -1136,22 +1112,6 @@ fn validate_cape_metadata(metadata: &CapeMetadata) -> Result<(), String> {
         return Err("Cape library metadata contains an invalid Minecraft profile ID.".to_string());
     }
     let mut ids = std::collections::HashSet::new();
-    let mut assets = std::collections::HashSet::new();
-    for cape in &metadata.capes {
-        Uuid::parse_str(&cape.id).map_err(|_| {
-            "Cape library metadata contains an invalid custom cape identifier.".to_string()
-        })?;
-        validate_skin_name(&cape.name)?;
-        if cape.sha256.len() != 64
-            || !cape.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
-            || !ids.insert(format!("custom:{}", cape.id))
-            || !assets.insert(cape.sha256.as_str())
-        {
-            return Err(
-                "Cape library metadata is invalid or contains duplicate capes.".to_string(),
-            );
-        }
-    }
     for cape in &metadata.official_capes {
         if cape.id.is_empty()
             || cape.id.len() > 80
@@ -1187,14 +1147,9 @@ fn validate_cape_metadata(metadata: &CapeMetadata) -> Result<(), String> {
         return Err("Cape library metadata contains an unknown active official cape.".to_string());
     }
     if metadata.selected_cape_id != "system:no-cape"
-        && !metadata
-            .capes
-            .iter()
-            .any(|cape| metadata.selected_cape_id == format!("custom:{}", cape.id))
-        && !metadata
-            .official_capes
-            .iter()
-            .any(|cape| metadata.selected_cape_id == format!("official:{}", cape.id))
+        && !metadata.official_capes.iter().any(|cape| {
+            metadata.selected_cape_id == format!("official:{}", cape.id)
+        })
     {
         return Err("Cape library metadata refers to a cape that no longer exists.".to_string());
     }
@@ -1215,8 +1170,11 @@ fn read_cape_metadata(directory: &Path) -> Result<CapeMetadata, String> {
     }
     let bytes =
         fs::read(path).map_err(|error| format!("Unable to read the cape library: {error}"))?;
-    let metadata: CapeMetadata = serde_json::from_slice(&bytes)
+    let mut metadata: CapeMetadata = serde_json::from_slice(&bytes)
         .map_err(|_| "The saved cape library is corrupted and could not be loaded.".to_string())?;
+    if metadata.selected_cape_id.starts_with("custom:") {
+        metadata.selected_cape_id = "system:no-cape".to_string();
+    }
     validate_cape_metadata(&metadata)?;
     Ok(metadata)
 }
@@ -1248,48 +1206,31 @@ fn read_cape_asset(directory: &Path, digest: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-fn stage_cape_import(bytes: Vec<u8>) -> Result<String, String> {
-    let token = Uuid::new_v4().to_string();
-    let imports = PENDING_CAPE_IMPORTS.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut imports = imports
-        .lock()
-        .map_err(|_| "Cape import state is unavailable. Try again.".to_string())?;
-    imports.retain(|_, pending| pending.created_at.elapsed() < PENDING_IMPORT_TTL);
-    if imports.len() >= MAX_PENDING_IMPORTS {
-        return Err(
-            "Finish or cancel an open cape import before choosing another cape.".to_string(),
-        );
+fn remove_unowned_cape_assets(directory: &Path, metadata: &CapeMetadata) -> Result<(), String> {
+    let asset_directory = directory.join("assets");
+    let entries = match fs::read_dir(&asset_directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("Unable to inspect cached cape images: {error}")),
+    };
+    let referenced = metadata
+        .official_capes
+        .iter()
+        .map(|cape| cape.sha256.as_str())
+        .collect::<std::collections::HashSet<_>>();
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("Unable to inspect cached cape images: {error}"))?;
+        let path = entry.path();
+        let is_png = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("png"));
+        let digest = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+        if is_png && !referenced.contains(digest) {
+            fs::remove_file(path)
+                .map_err(|error| format!("Unable to remove a legacy imported cape image: {error}"))?;
+        }
     }
-    imports.insert(
-        token.clone(),
-        PendingCapeImport {
-            bytes,
-            created_at: std::time::Instant::now(),
-        },
-    );
-    Ok(token)
-}
-
-fn consume_cape_import(token: &str) -> Result<Vec<u8>, String> {
-    let imports = PENDING_CAPE_IMPORTS.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut imports = imports
-        .lock()
-        .map_err(|_| "Cape import state is unavailable. Try again.".to_string())?;
-    let pending = imports
-        .remove(token)
-        .ok_or_else(|| "This cape import expired. Choose the cape file again.".to_string())?;
-    if pending.created_at.elapsed() >= PENDING_IMPORT_TTL {
-        return Err("This cape import expired. Choose the cape file again.".to_string());
-    }
-    Ok(pending.bytes)
-}
-
-fn discard_pending_cape_import(token: &str) -> Result<(), String> {
-    let imports = PENDING_CAPE_IMPORTS.get_or_init(|| Mutex::new(HashMap::new()));
-    imports
-        .lock()
-        .map_err(|_| "Cape import state is unavailable. Try again.".to_string())?
-        .remove(token);
     Ok(())
 }
 
@@ -1326,7 +1267,7 @@ fn thumbnail_path(directory: &Path, skin_id: &str) -> Result<PathBuf, String> {
 }
 
 fn validate_metadata(metadata: &SkinMetadata) -> Result<(), String> {
-    if metadata.skins.len() > MAX_SKIN_COUNT {
+    if metadata.version > 1 || metadata.skins.len() > MAX_SKIN_COUNT {
         return Err("Skin library metadata exceeds the supported item limit.".to_string());
     }
     let mut ids = std::collections::HashSet::new();
@@ -1344,6 +1285,9 @@ fn validate_metadata(metadata: &SkinMetadata) -> Result<(), String> {
             return Err(
                 "Skin library metadata is invalid or contains duplicate assets.".to_string(),
             );
+        }
+        if let Some(attribution) = &skin.attribution {
+            validate_skin_attribution(attribution)?;
         }
     }
     if metadata
@@ -1363,6 +1307,34 @@ fn validate_metadata(metadata: &SkinMetadata) -> Result<(), String> {
             "Skin library metadata contains an invalid default skin selection.".to_string(),
         );
     }
+    if metadata
+        .active_offline_skin_id
+        .as_ref()
+        .is_some_and(|id| !metadata.skins.iter().any(|skin| &skin.id == id))
+        || metadata
+            .active_offline_default_skin_id
+            .as_deref()
+            .is_some_and(|id| !DEFAULT_SKIN_IDS.contains(&id))
+        || (metadata.active_offline_skin_id.is_some()
+            && metadata.active_offline_default_skin_id.is_some())
+    {
+        return Err("Skin library metadata contains an invalid active Offline skin.".to_string());
+    }
+    if metadata
+        .active_minecraft_default_skin_id
+        .as_deref()
+        .is_some_and(|id| !is_default_skin_id(id))
+        || metadata.active_minecraft_default_skin_id.is_some()
+            != metadata.active_minecraft_default_skin_sha256.is_some()
+        || metadata
+            .active_minecraft_default_skin_sha256
+            .as_deref()
+            .is_some_and(|hash| {
+                hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+    {
+        return Err("Skin library metadata contains an invalid active Minecraft default skin.".to_string());
+    }
     Ok(())
 }
 
@@ -1371,7 +1343,65 @@ fn is_default_skin_id(skin_id: &str) -> bool {
 }
 
 fn should_assign_default_skin(is_offline: bool, metadata: &SkinMetadata) -> bool {
-    is_offline && metadata.selected_skin_id.is_none() && metadata.selected_default_skin_id.is_none()
+    is_offline
+        && metadata.selected_skin_id.is_none()
+        && metadata.selected_default_skin_id.is_none()
+        && metadata.active_offline_skin_id.is_none()
+        && metadata.active_offline_default_skin_id.is_none()
+}
+
+fn clear_removed_active_skin(metadata: &mut SkinMetadata, removed_skin_id: &str) {
+    if metadata.active_offline_skin_id.as_deref() == Some(removed_skin_id) {
+        metadata.active_offline_skin_id = None;
+    }
+}
+
+fn set_active_offline_skin(
+    metadata: &mut SkinMetadata,
+    skin_id: Option<&str>,
+    default_skin_id: Option<&str>,
+) -> Result<(), String> {
+    match (skin_id, default_skin_id) {
+        (Some(skin_id), None) if metadata.skins.iter().any(|skin| skin.id == skin_id) => {}
+        (None, Some(default_skin_id)) if is_default_skin_id(default_skin_id) => {}
+        _ => return Err("Choose one valid saved or bundled skin to apply locally.".to_string()),
+    }
+    metadata.version = 1;
+    metadata.active_offline_skin_id = skin_id.map(str::to_string);
+    metadata.active_offline_default_skin_id = default_skin_id.map(str::to_string);
+    Ok(())
+}
+
+fn set_selected_skin(
+    metadata: &mut SkinMetadata,
+    skin_id: Option<&str>,
+    default_skin_id: Option<&str>,
+) -> Result<(), String> {
+    match (skin_id, default_skin_id) {
+        (Some(skin_id), None) if metadata.skins.iter().any(|skin| skin.id == skin_id) => {}
+        (None, Some(default_skin_id)) if is_default_skin_id(default_skin_id) => {}
+        (None, None) => {}
+        _ => return Err("Choose one valid saved or bundled skin to preview.".to_string()),
+    }
+    metadata.selected_skin_id = skin_id.map(str::to_string);
+    metadata.selected_default_skin_id = default_skin_id.map(str::to_string);
+    Ok(())
+}
+
+fn set_offline_skin_as_applied(
+    metadata: &mut SkinMetadata,
+    skin_id: Option<&str>,
+    default_skin_id: Option<&str>,
+) -> Result<(), String> {
+    set_active_offline_skin(metadata, skin_id, default_skin_id)?;
+    set_selected_skin(metadata, skin_id, default_skin_id)
+}
+
+fn new_skin_metadata() -> SkinMetadata {
+    SkinMetadata {
+        version: 1,
+        ..SkinMetadata::default()
+    }
 }
 
 fn read_metadata(directory: &Path) -> Result<SkinMetadata, String> {
@@ -1382,20 +1412,25 @@ fn read_metadata(directory: &Path) -> Result<SkinMetadata, String> {
         }
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(SkinMetadata::default());
+            return Ok(new_skin_metadata());
         }
         Err(error) => return Err(format!("Unable to inspect the skin library: {error}")),
     }
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(SkinMetadata::default());
+            return Ok(new_skin_metadata());
         }
 
         Err(error) => return Err(format!("Unable to read the skin library: {error}")),
     };
-    let metadata: SkinMetadata = serde_json::from_slice(&bytes)
+    let mut metadata: SkinMetadata = serde_json::from_slice(&bytes)
         .map_err(|_| "The saved skin library is corrupted and could not be loaded.".to_string())?;
+    if metadata.version == 0 {
+        metadata.active_offline_skin_id = metadata.selected_skin_id.clone();
+        metadata.active_offline_default_skin_id = metadata.selected_default_skin_id.clone();
+        metadata.version = 1;
+    }
     validate_metadata(&metadata)?;
     Ok(metadata)
 }
@@ -1417,7 +1452,17 @@ fn find_matching_skin<'a>(
     rgba: &[u8],
     model: SkinModel,
 ) -> Result<Option<&'a StoredSkin>, String> {
-    for skin in metadata.skins.iter().filter(|skin| skin.model == model) {
+    let candidates = metadata
+        .skins
+        .iter()
+        .filter(|skin| skin.model == model)
+        .chain(
+            metadata
+                .skins
+                .iter()
+                .filter(|skin| skin.model == SkinModel::AutoDetect && model != SkinModel::AutoDetect),
+        );
+    for skin in candidates {
         let bytes = fs::read(asset_path(directory, skin)?)
             .map_err(|_| format!("Unable to verify saved skin '{}'.", skin.name))?;
         if hex::encode(Sha256::digest(&bytes)) != skin.sha256 {
@@ -1459,10 +1504,12 @@ fn write_skin_asset(
 }
 
 fn write_metadata(directory: &Path, metadata: &SkinMetadata) -> Result<(), String> {
-    validate_metadata(metadata)?;
+    let mut metadata = metadata.clone();
+    metadata.version = 1;
+    validate_metadata(&metadata)?;
     let path = metadata_path(directory);
     let temporary = directory.join(format!("skins-{}.tmp", Uuid::new_v4()));
-    let bytes = serde_json::to_vec_pretty(metadata)
+    let bytes = serde_json::to_vec_pretty(&metadata)
         .map_err(|_| "Unable to serialize the skin library.".to_string())?;
     if let Err(error) = fs::write(&temporary, bytes) {
         let _ = fs::remove_file(&temporary);
@@ -1500,10 +1547,11 @@ fn make_skin_card(directory: &Path, skin: &StoredSkin) -> Result<SkinCard, Strin
     Ok(SkinCard {
         id: skin.id.clone(),
         name: skin.name.clone(),
-        model: skin.model,
+        model: resolved_skin_model(skin.model, &decoded.rgba),
         imported_at: skin.imported_at,
         thumbnail_data_url: png_data_url(&bytes),
         origin: skin.origin,
+        attribution: skin.attribution.clone(),
     })
 }
 
@@ -1569,6 +1617,7 @@ fn save_profile_skin_to_directory(
         imported_at: now_millis(),
         sha256: digest,
         origin,
+        attribution: None,
     };
     write_skin_asset(
         &directory,
@@ -1643,6 +1692,16 @@ fn validate_skin_upload_status(status: reqwest::StatusCode) -> Result<(), String
     }
 }
 
+fn validate_skin_upload_response(response: &reqwest::Response) -> Result<(), String> {
+    if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(crate::minecraft_rate_limit::response_rate_limit_error(
+            response,
+            "skin upload",
+        ));
+    }
+    validate_skin_upload_status(response.status())
+}
+
 #[tauri::command]
 pub fn list_skins(app: tauri::AppHandle, account_id: String) -> Result<SkinLibrary, String> {
     validate_account(&app, &account_id)?;
@@ -1672,6 +1731,9 @@ pub fn list_skins(app: tauri::AppHandle, account_id: String) -> Result<SkinLibra
         skins,
         selected_skin_id: metadata.selected_skin_id,
         selected_default_skin_id: metadata.selected_default_skin_id,
+        active_offline_skin_id: metadata.active_offline_skin_id,
+        active_offline_default_skin_id: metadata.active_offline_default_skin_id,
+        last_imported_skin_id: None,
     })
 }
 
@@ -1725,6 +1787,29 @@ fn consume_pending_skin_import(import_token: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn set_saved_skin_model(
+    metadata: &mut SkinMetadata,
+    skin_id: &str,
+    model: SkinModel,
+) -> Result<(), String> {
+    if model == SkinModel::AutoDetect {
+        return Err("Choose Wide or Slim for a saved skin's model type.".to_string());
+    }
+    let index = metadata
+        .skins
+        .iter()
+        .position(|skin| skin.id == skin_id)
+        .ok_or_else(|| "The saved skin no longer exists in this profile.".to_string())?;
+    let digest = &metadata.skins[index].sha256;
+    if metadata.skins.iter().enumerate().any(|(other_index, skin)| {
+        other_index != index && skin.sha256 == *digest && skin.model == model
+    }) {
+        return Err("Another saved copy of this texture already uses that model type.".to_string());
+    }
+    metadata.skins[index].model = model;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn pick_skin_file(app: tauri::AppHandle) -> Result<Option<SkinFilePreview>, String> {
     let dialog_app = app.clone();
@@ -1766,6 +1851,31 @@ pub async fn pick_skin_file(app: tauri::AppHandle) -> Result<Option<SkinFilePrev
 }
 
 #[tauri::command]
+pub fn prepare_skin_import_path(path: String) -> Result<SkinFilePreview, String> {
+    let path = PathBuf::from(path);
+    let bytes = read_skin_file(&path)?;
+    let decoded = decode_skin_png(&bytes)?;
+    let token = stage_skin_import(bytes)?;
+    let suggested_name = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .map(|name| {
+            name.chars()
+                .filter(|character| !character.is_control())
+                .take(MAX_SKIN_NAME_CHARS)
+                .collect::<String>()
+        })
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| "Imported skin".to_string());
+    Ok(SkinFilePreview {
+        import_token: token,
+        suggested_name,
+        texture_data_url: skin_data_url(&decoded.rgba)?,
+        thumbnail_data_url: png_data_url(&decoded.thumbnail_png),
+    })
+}
+
+#[tauri::command]
 pub async fn lookup_minecraft_skin(username: String) -> Result<MinecraftSkinLookup, String> {
     let username = validate_minecraft_username(&username)?;
     let client = minecraft_client()?;
@@ -1776,6 +1886,12 @@ pub async fn lookup_minecraft_skin(username: String) -> Result<MinecraftSkinLook
         .map_err(|_| {
             "Could not reach Minecraft profile lookup. Check your connection and retry.".to_string()
         })?;
+    if profile_response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(crate::minecraft_rate_limit::response_rate_limit_error(
+            &profile_response,
+            "profile lookup",
+        ));
+    }
     if !profile_response.status().is_success() {
         return Err(status_error(
             profile_response.status(),
@@ -1838,6 +1954,47 @@ pub async fn lookup_minecraft_skin(username: String) -> Result<MinecraftSkinLook
 }
 
 #[tauri::command]
+pub async fn prepare_mosaicary_skin_import(skin_id: String) -> Result<SkinFilePreview, String> {
+    validate_mosaicary_skin_id(&skin_id)?;
+    let client = minecraft_client()?;
+    let response = client
+        .get(format!("https://mosaicary.com/api/skins/{skin_id}.png?for=view"))
+        .header(reqwest::header::ACCEPT, "image/png")
+        .send()
+        .await
+        .map_err(|_| "Unable to contact Mosaicary for this skin. Try again later.".to_string())?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err("This Mosaicary skin is no longer available.".to_string());
+    }
+    if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err("Mosaicary is limiting skin requests. Wait a moment and try again.".to_string());
+    }
+    if !response.status().is_success() {
+        return Err(format!(
+            "Mosaicary refused the skin image (HTTP {}).",
+            response.status().as_u16()
+        ));
+    }
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    if !content_type.to_ascii_lowercase().starts_with("image/png") {
+        return Err("Mosaicary did not return a PNG skin image.".to_string());
+    }
+    let bytes = read_response_limited(response, MAX_SKIN_BYTES, "Mosaicary skin image").await?;
+    let decoded = decode_skin_png(&bytes)?;
+    let import_token = stage_skin_import(bytes)?;
+    Ok(SkinFilePreview {
+        import_token,
+        suggested_name: "Mosaicary skin".to_string(),
+        texture_data_url: skin_data_url(&decoded.rgba)?,
+        thumbnail_data_url: png_data_url(&decoded.thumbnail_png),
+    })
+}
+
+#[tauri::command]
 pub fn discard_skin_import(import_token: String) -> Result<(), String> {
     consume_pending_skin_import(&import_token)
 }
@@ -1849,21 +2006,37 @@ pub fn import_skin(
     import_token: String,
     name: String,
     model: SkinModel,
+    attribution: Option<SkinAttribution>,
+    select_after_import: Option<bool>,
 ) -> Result<SkinLibrary, String> {
     validate_account(&app, &account_id)?;
     let name = validate_skin_name(&name)?;
+    let select_after_import = select_after_import.unwrap_or(true);
+    if let Some(source) = &attribution {
+        validate_skin_attribution(source)?;
+    }
     let library_guard = lock_skin_library()?;
     let bytes = pending_skin_bytes(&import_token)?;
     let decoded = decode_skin_png(&bytes)?;
     let directory = profile_directory(&app, &account_id)?;
     let mut metadata = read_metadata(&directory)?;
     if let Some(existing) = find_matching_skin(&directory, &metadata, &decoded.rgba, model)? {
-        metadata.selected_skin_id = Some(existing.id.clone());
-        metadata.selected_default_skin_id = None;
+        let existing_id = existing.id.clone();
+        if select_after_import {
+            metadata.selected_skin_id = Some(existing_id.clone());
+            metadata.selected_default_skin_id = None;
+        }
+        if let Some(source) = attribution {
+            if let Some(existing) = metadata.skins.iter_mut().find(|skin| skin.id == existing_id) {
+                existing.attribution = Some(source);
+            }
+        }
         write_metadata(&directory, &metadata)?;
         consume_pending_skin_import(&import_token)?;
         drop(library_guard);
-        return list_skins(app, account_id);
+        let mut library = list_skins(app, account_id)?;
+        library.last_imported_skin_id = Some(existing_id);
+        return Ok(library);
     }
     if metadata.skins.len() >= MAX_SKIN_COUNT {
         return Err(format!("A profile can store up to {MAX_SKIN_COUNT} skins."));
@@ -1879,6 +2052,7 @@ pub fn import_skin(
         imported_at: now_millis(),
         sha256: digest.clone(),
         origin: SkinOrigin::Imported,
+        attribution,
     };
     let asset = asset_path(&directory, &skin)?;
     let thumbnail = thumbnail_path(&directory, &skin.id)?;
@@ -1907,8 +2081,11 @@ pub fn import_skin(
             )),
         };
     }
-    metadata.selected_skin_id = Some(skin.id.clone());
-    metadata.selected_default_skin_id = None;
+    if select_after_import {
+        metadata.selected_skin_id = Some(skin.id.clone());
+        metadata.selected_default_skin_id = None;
+    }
+    let imported_skin_id = skin.id.clone();
     metadata.skins.insert(0, skin);
     if let Err(error) = write_metadata(&directory, &metadata) {
         let asset_cleanup = if asset_is_referenced {
@@ -1934,7 +2111,9 @@ pub fn import_skin(
     }
     consume_pending_skin_import(&import_token)?;
     drop(library_guard);
-    list_skins(app, account_id)
+    let mut library = list_skins(app, account_id)?;
+    library.last_imported_skin_id = Some(imported_skin_id);
+    Ok(library)
 }
 
 #[tauri::command]
@@ -1967,14 +2146,7 @@ pub fn select_skin(
     let library_guard = lock_skin_library()?;
     let directory = profile_directory(&app, &account_id)?;
     let mut metadata = read_metadata(&directory)?;
-    if skin_id
-        .as_ref()
-        .is_some_and(|id| !metadata.skins.iter().any(|skin| &skin.id == id))
-    {
-        return Err("Choose a skin from this profile's library.".to_string());
-    }
-    metadata.selected_skin_id = skin_id;
-    metadata.selected_default_skin_id = None;
+    set_selected_skin(&mut metadata, skin_id.as_deref(), None)?;
     write_metadata(&directory, &metadata)?;
     drop(library_guard);
     list_skins(app, account_id)
@@ -1987,14 +2159,78 @@ pub fn select_default_skin(
     skin_id: String,
 ) -> Result<SkinLibrary, String> {
     validate_account(&app, &account_id)?;
-    if !is_default_skin_id(&skin_id) {
-        return Err("Choose a bundled default skin.".to_string());
-    }
     let _library_guard = lock_skin_library()?;
     let directory = profile_directory(&app, &account_id)?;
     let mut metadata = read_metadata(&directory)?;
-    metadata.selected_skin_id = None;
-    metadata.selected_default_skin_id = Some(skin_id);
+    set_selected_skin(&mut metadata, None, Some(&skin_id))?;
+    write_metadata(&directory, &metadata)?;
+    drop(_library_guard);
+    list_skins(app, account_id)
+}
+
+#[tauri::command]
+pub fn set_skin_model(
+    app: tauri::AppHandle,
+    account_id: String,
+    skin_id: String,
+    model: SkinModel,
+) -> Result<SkinLibrary, String> {
+    validate_account(&app, &account_id)?;
+    let _library_guard = lock_skin_library()?;
+    let directory = profile_directory(&app, &account_id)?;
+    let mut metadata = read_metadata(&directory)?;
+    set_saved_skin_model(&mut metadata, &skin_id, model)?;
+    write_metadata(&directory, &metadata)?;
+    drop(_library_guard);
+    list_skins(app, account_id)
+}
+
+#[tauri::command]
+pub fn apply_offline_skin(
+    app: tauri::AppHandle,
+    account_id: String,
+    skin_id: Option<String>,
+    default_skin_id: Option<String>,
+) -> Result<SkinLibrary, String> {
+    validate_account(&app, &account_id)?;
+    let account_state = crate::auth::read_account_state(&app)?;
+    let is_offline = account_state
+        .accounts
+        .iter()
+        .find(|account| account.id() == account_id)
+        .and_then(crate::auth::Account::offline_profile)
+        .is_some();
+    if !is_offline {
+        return Err("Local skin application is available only for Offline accounts.".to_string());
+    }
+
+    let _library_guard = lock_skin_library()?;
+    let directory = profile_directory(&app, &account_id)?;
+    let mut metadata = read_metadata(&directory)?;
+    match (skin_id.as_deref(), default_skin_id.as_deref()) {
+        (Some(skin_id), None) => {
+            let skin = metadata
+                .skins
+                .iter()
+                .find(|skin| skin.id == skin_id)
+                .ok_or_else(|| "Choose a saved skin from this Offline profile.".to_string())?;
+            let bytes = fs::read(asset_path(&directory, skin)?)
+                .map_err(|_| "Unable to read the selected Offline skin.".to_string())?;
+            if hex::encode(Sha256::digest(&bytes)) != skin.sha256 {
+                return Err("The selected Offline skin failed its integrity check.".to_string());
+            }
+            decode_skin_png(&bytes)?;
+        }
+        (None, Some(default_skin_id)) => {
+            let bytes = DEFAULT_GAME_SKINS
+                .iter()
+                .find_map(|(id, bytes)| (*id == default_skin_id).then_some(*bytes))
+                .ok_or_else(|| "Choose a bundled default skin.".to_string())?;
+            decode_skin_png(bytes)?;
+        }
+        _ => return Err("Choose one skin to apply locally.".to_string()),
+    }
+    set_offline_skin_as_applied(&mut metadata, skin_id.as_deref(), default_skin_id.as_deref())?;
     write_metadata(&directory, &metadata)?;
     drop(_library_guard);
     list_skins(app, account_id)
@@ -2046,6 +2282,7 @@ pub fn remove_skin(
     if metadata.selected_skin_id.as_deref() == Some(&removed.id) {
         metadata.selected_skin_id = None;
     }
+    clear_removed_active_skin(&mut metadata, &removed.id);
     write_metadata(&directory, &metadata)?;
     let mut paths = vec![thumbnail_path(&directory, &removed.id)?];
     if !asset_is_still_referenced {
@@ -2083,23 +2320,19 @@ fn make_cape_entry(
 #[tauri::command]
 pub fn list_capes(app: tauri::AppHandle, account_id: String) -> Result<CapeLibrary, String> {
     validate_account(&app, &account_id)?;
+    let expected_profile_id = expected_minecraft_profile_id(&app, &account_id)?;
     let _library_guard = lock_skin_library()?;
     let directory = cape_directory(&app, &account_id)?;
     let mut metadata = read_cape_metadata(&directory)?;
-    let mut capes = Vec::with_capacity(metadata.capes.len() + metadata.official_capes.len());
-    let mut warnings = Vec::new();
-    for cape in &metadata.capes {
-        match make_cape_entry(
-            &directory,
-            format!("custom:{}", cape.id),
-            cape.name.clone(),
-            CapeSource::Custom,
-            &cape.sha256,
-        ) {
-            Ok(entry) => capes.push(entry),
-            Err(error) => warnings.push(error),
-        }
+    if metadata
+        .official_profile_id
+        .as_deref()
+        != Some(expected_profile_id.as_str())
+    {
+        metadata = CapeMetadata::default();
     }
+    let mut capes = Vec::with_capacity(metadata.official_capes.len());
+    let mut warnings = Vec::new();
     for cape in &metadata.official_capes {
         match make_cape_entry(
             &directory,
@@ -2118,12 +2351,13 @@ pub fn list_capes(app: tauri::AppHandle, account_id: String) -> Result<CapeLibra
             .any(|cape| cape.id == metadata.selected_cape_id)
     {
         metadata.selected_cape_id = "system:no-cape".to_string();
-        write_cape_metadata(&directory, &metadata)?;
         warnings.push(
-            "The selected cape image was unavailable. Preview selection was reset to No Cape."
+            "The selected cape image was unavailable. The active cape state was reset to No Cape."
                 .to_string(),
         );
     }
+    remove_unowned_cape_assets(&directory, &metadata)?;
+    write_cape_metadata(&directory, &metadata)?;
     Ok(CapeLibrary {
         capes,
         selected_cape_id: metadata.selected_cape_id,
@@ -2132,111 +2366,6 @@ pub fn list_capes(app: tauri::AppHandle, account_id: String) -> Result<CapeLibra
             .map(|id| format!("official:{id}")),
         warning: (!warnings.is_empty()).then(|| warnings.join(" ")),
     })
-}
-
-#[tauri::command]
-pub async fn pick_cape_file(app: tauri::AppHandle) -> Result<Option<CapeFilePreview>, String> {
-    let dialog_app = app.clone();
-    let selected = tauri::async_runtime::spawn_blocking(move || {
-        dialog_app
-            .dialog()
-            .file()
-            .add_filter("Minecraft cape PNG", &["png"])
-            .blocking_pick_file()
-    })
-    .await
-    .map_err(|error| format!("Cape file picker failed: {error}"))?;
-    let Some(selected) = selected else {
-        return Ok(None);
-    };
-    let path = selected
-        .into_path()
-        .map_err(|_| "The selected cape file path is unavailable.".to_string())?;
-    let metadata = fs::metadata(&path)
-        .map_err(|error| format!("Unable to inspect the selected cape file: {error}"))?;
-    if metadata.len() > MAX_SKIN_BYTES as u64 {
-        return Err("Cape PNG files must be no larger than 2 MB.".to_string());
-    }
-    let bytes = fs::read(&path)
-        .map_err(|error| format!("Unable to read the selected cape file: {error}"))?;
-    validate_cape_png(&bytes)?;
-    let import_token = stage_cape_import(bytes.clone())?;
-    let suggested_name = path
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .unwrap_or("Imported cape")
-        .chars()
-        .take(MAX_SKIN_NAME_CHARS)
-        .collect::<String>();
-    Ok(Some(CapeFilePreview {
-        import_token,
-        suggested_name,
-        texture_data_url: png_data_url(&bytes),
-    }))
-}
-
-#[tauri::command]
-pub fn discard_cape_import(import_token: String) -> Result<(), String> {
-    discard_pending_cape_import(&import_token)
-}
-
-#[tauri::command]
-pub fn import_cape(
-    app: tauri::AppHandle,
-    account_id: String,
-    import_token: String,
-    name: String,
-) -> Result<CapeLibrary, String> {
-    validate_account(&app, &account_id)?;
-    let name = validate_skin_name(&name)?;
-    let library_guard = lock_skin_library()?;
-    let bytes = PENDING_CAPE_IMPORTS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .map_err(|_| "Cape import state is unavailable. Try again.".to_string())?
-        .get(&import_token)
-        .filter(|pending| pending.created_at.elapsed() < PENDING_IMPORT_TTL)
-        .map(|pending| pending.bytes.clone())
-        .ok_or_else(|| "This cape import expired. Choose the cape file again.".to_string())?;
-    validate_cape_png(&bytes)?;
-    let digest = hex::encode(Sha256::digest(&bytes));
-    let directory = cape_directory(&app, &account_id)?;
-    let mut metadata = read_cape_metadata(&directory)?;
-    if let Some(existing) = metadata.capes.iter().find(|cape| cape.sha256 == digest) {
-        metadata.selected_cape_id = format!("custom:{}", existing.id);
-        write_cape_metadata(&directory, &metadata)?;
-        consume_cape_import(&import_token)?;
-        drop(library_guard);
-        return list_capes(app, account_id);
-    }
-    if metadata.capes.len() + metadata.official_capes.len() >= MAX_CAPE_COUNT {
-        return Err(format!("A profile can store up to {MAX_CAPE_COUNT} capes."));
-    }
-
-    let asset = cape_asset_path(&directory, &digest)?;
-    let asset_created = !asset.exists();
-    if asset_created {
-        fs::write(&asset, &bytes)
-            .map_err(|error| format!("Unable to store the imported cape: {error}"))?;
-    }
-    let cape = StoredCape {
-        id: Uuid::new_v4().to_string(),
-        name,
-        sha256: digest,
-    };
-    metadata.selected_cape_id = format!("custom:{}", cape.id);
-    metadata.capes.insert(0, cape);
-    if let Err(error) = write_cape_metadata(&directory, &metadata) {
-        if asset_created {
-            let _ = fs::remove_file(asset);
-        }
-        return Err(error);
-    }
-    consume_cape_import(&import_token)?;
-    drop(library_guard);
-    list_capes(app, account_id)
 }
 
 async fn set_official_cape(
@@ -2288,6 +2417,12 @@ async fn set_official_cape(
         .execute(request)
         .await
         .map_err(|_| "Unable to update the Minecraft profile cape.".to_string())?;
+    if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(crate::minecraft_rate_limit::response_rate_limit_error(
+            &response,
+            "cape change",
+        ));
+    }
     if !response.status().is_success() {
         return Err(minecraft_cosmetic_status_error(
             response.status(),
@@ -2337,113 +2472,12 @@ pub async fn select_cape(
     cape_id: String,
 ) -> Result<CapeLibrary, String> {
     validate_account(&app, &account_id)?;
-    let account = crate::auth::read_account_state(&app)?
-        .accounts
-        .into_iter()
-        .find(|account| account.id() == account_id)
-        .ok_or_else(|| "Select a valid launcher profile before managing capes.".to_string())?;
-    let is_microsoft = matches!(account, crate::auth::Account::Microsoft { .. });
-    let directory = cape_directory(&app, &account_id)?;
-    let mut metadata = read_cape_metadata(&directory)?;
-    if cape_id != "system:no-cape"
-        && !metadata
-            .capes
-            .iter()
-            .any(|cape| cape_id == format!("custom:{}", cape.id))
-        && !metadata
-            .official_capes
-            .iter()
-            .any(|cape| cape_id == format!("official:{}", cape.id))
-    {
-        return Err("Choose a cape from this profile's library.".to_string());
-    }
-    if let Some(official_id) = cape_id.strip_prefix("official:") {
-        if !is_microsoft {
-            return Err("Official Minecraft capes require a Microsoft profile.".to_string());
-        }
-        set_official_cape(&app, &account_id, Some(official_id)).await?;
-        return list_capes(app, account_id);
-    }
-    if cape_id == "system:no-cape" && is_microsoft {
-        set_official_cape(&app, &account_id, None).await?;
-        return list_capes(app, account_id);
-    }
-
-    let _library_guard = lock_skin_library()?;
-    metadata = read_cape_metadata(&directory)?;
-    metadata.selected_cape_id = cape_id;
-    write_cape_metadata(&directory, &metadata)?;
-    drop(_library_guard);
-    list_capes(app, account_id)
-}
-
-#[tauri::command]
-pub fn rename_cape(
-    app: tauri::AppHandle,
-    account_id: String,
-    cape_id: String,
-    name: String,
-) -> Result<CapeLibrary, String> {
-    validate_account(&app, &account_id)?;
-    let name = validate_skin_name(&name)?;
+    let expected_profile_id = expected_minecraft_profile_id(&app, &account_id)?;
     let _library_guard = lock_skin_library()?;
     let directory = cape_directory(&app, &account_id)?;
     let mut metadata = read_cape_metadata(&directory)?;
-    let id = cape_id
-        .strip_prefix("custom:")
-        .ok_or_else(|| "Only imported capes can be renamed.".to_string())?;
-    let cape = metadata
-        .capes
-        .iter_mut()
-        .find(|cape| cape.id == id)
-        .ok_or_else(|| "The imported cape is no longer in this profile's library.".to_string())?;
-    cape.name = name;
+    set_selected_official_cape(&mut metadata, &cape_id, &expected_profile_id)?;
     write_cape_metadata(&directory, &metadata)?;
-    drop(_library_guard);
-    list_capes(app, account_id)
-}
-
-#[tauri::command]
-pub fn remove_cape(
-    app: tauri::AppHandle,
-    account_id: String,
-    cape_id: String,
-) -> Result<CapeLibrary, String> {
-    validate_account(&app, &account_id)?;
-    let _library_guard = lock_skin_library()?;
-    let directory = cape_directory(&app, &account_id)?;
-    let mut metadata = read_cape_metadata(&directory)?;
-    let id = cape_id
-        .strip_prefix("custom:")
-        .ok_or_else(|| "Only imported capes can be removed.".to_string())?;
-    let index = metadata
-        .capes
-        .iter()
-        .position(|cape| cape.id == id)
-        .ok_or_else(|| "The imported cape is no longer in this profile's library.".to_string())?;
-    let removed = metadata.capes.remove(index);
-    if metadata.selected_cape_id == cape_id {
-        metadata.selected_cape_id = "system:no-cape".to_string();
-    }
-    write_cape_metadata(&directory, &metadata)?;
-    if !metadata
-        .capes
-        .iter()
-        .any(|cape| cape.sha256 == removed.sha256)
-        && !metadata
-            .official_capes
-            .iter()
-            .any(|cape| cape.sha256 == removed.sha256)
-    {
-        let asset = cape_asset_path(&directory, &removed.sha256)?;
-        if let Err(error) = fs::remove_file(asset) {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                return Err(format!(
-                    "The cape was removed, but its managed image could not be cleaned up: {error}"
-                ));
-            }
-        }
-    }
     drop(_library_guard);
     list_capes(app, account_id)
 }
@@ -2506,25 +2540,64 @@ fn apply_official_cape_sync<T>(
     result: Result<(Vec<StoredOfficialCape>, Option<String>, u64), T>,
 ) -> Result<(), T> {
     let (official_capes, active_official_cape_id, synced_at) = result?;
+    let keep_selection = metadata.official_synced_at.is_some()
+        && (metadata.selected_cape_id == "system:no-cape"
+            || official_capes.iter().any(|cape| {
+                metadata.selected_cape_id == format!("official:{}", cape.id)
+            }));
     let previous_selection = metadata.selected_cape_id.clone();
     metadata.official_capes = official_capes;
-    metadata.active_official_cape_id = active_official_cape_id;
+    metadata.active_official_cape_id = active_official_cape_id.clone();
     metadata.official_synced_at = Some(synced_at);
-    metadata.selected_cape_id = if previous_selection == "system:no-cape"
-        || metadata
-            .capes
-            .iter()
-            .any(|cape| previous_selection == format!("custom:{}", cape.id))
-        || metadata
-            .official_capes
-            .iter()
-            .any(|cape| previous_selection == format!("official:{}", cape.id))
-    {
+    metadata.selected_cape_id = if keep_selection {
         previous_selection
     } else {
-        "system:no-cape".to_string()
+        active_official_cape_id
+            .map(|id| format!("official:{id}"))
+            .unwrap_or_else(|| "system:no-cape".to_string())
     };
     Ok(())
+}
+
+fn set_selected_official_cape(
+    metadata: &mut CapeMetadata,
+    cape_id: &str,
+    expected_profile_id: &str,
+) -> Result<(), String> {
+    if metadata.official_profile_id.as_deref() != Some(expected_profile_id) {
+        return Err("Refresh capes for this Minecraft profile before selecting one.".to_string());
+    }
+    if cape_id != "system:no-cape"
+        && !metadata
+            .official_capes
+            .iter()
+            .any(|cape| cape_id == format!("official:{}", cape.id))
+    {
+        return Err("Choose a cape from this profile's library.".to_string());
+    }
+    metadata.selected_cape_id = cape_id.to_string();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn apply_cape(
+    app: tauri::AppHandle,
+    account_id: String,
+    cape_id: String,
+) -> Result<CapeLibrary, String> {
+    validate_account(&app, &account_id)?;
+    expected_minecraft_profile_id(&app, &account_id)?;
+    let requested_cape_id = if cape_id == "system:no-cape" {
+        None
+    } else {
+        Some(
+            cape_id
+                .strip_prefix("official:")
+                .ok_or_else(|| "Choose an owned cape from this Minecraft profile.".to_string())?,
+        )
+    };
+    set_official_cape(&app, &account_id, requested_cape_id).await?;
+    list_capes(app, account_id)
 }
 
 fn expected_minecraft_profile_id(
@@ -2824,12 +2897,78 @@ async fn active_minecraft_skin_preview(
         thumbnail_data_url: png_data_url(&decoded.thumbnail_png),
         model,
         saved_skin_id: None,
+        default_skin_id: matching_default_skin_id(&decoded.rgba, model),
     };
     Ok(Some((preview, decoded.rgba)))
 }
 
 fn valid_minecraft_skin_url(value: &str) -> bool {
     official_minecraft_texture_url(value).is_some()
+}
+
+fn matching_default_skin_id(rgba: &[u8], model: SkinModel) -> Option<String> {
+    DEFAULT_GAME_SKINS.iter().find_map(|(id, bytes)| {
+        let decoded = decode_skin_png(bytes).ok()?;
+        (decoded.rgba == rgba && infer_skin_model(&decoded.rgba) == model)
+            .then(|| (*id).to_string())
+    })
+}
+
+fn active_minecraft_default_skin_id(metadata: &SkinMetadata, rgba: &[u8]) -> Option<String> {
+    let skin_id = metadata.active_minecraft_default_skin_id.as_ref()?;
+    let expected_hash = metadata.active_minecraft_default_skin_sha256.as_deref()?;
+    (hex::encode(Sha256::digest(rgba)) == expected_hash).then(|| skin_id.clone())
+}
+
+fn set_active_minecraft_default_skin(
+    metadata: &mut SkinMetadata,
+    skin_id: Option<&str>,
+    rgba: Option<&[u8]>,
+) -> Result<(), String> {
+    match (skin_id, rgba) {
+        (Some(skin_id), Some(rgba)) if is_default_skin_id(skin_id) => {
+            metadata.active_minecraft_default_skin_id = Some(skin_id.to_string());
+            metadata.active_minecraft_default_skin_sha256 =
+                Some(hex::encode(Sha256::digest(rgba)));
+        }
+        (None, None) => {
+            metadata.active_minecraft_default_skin_id = None;
+            metadata.active_minecraft_default_skin_sha256 = None;
+        }
+        _ => return Err("Choose a valid bundled Minecraft skin reference.".to_string()),
+    }
+    Ok(())
+}
+
+fn update_active_minecraft_default_skin(
+    app: &tauri::AppHandle,
+    account_id: &str,
+    skin_id: Option<&str>,
+    rgba: Option<&[u8]>,
+) -> Result<(), String> {
+    let _library_guard = lock_skin_library()?;
+    let directory = profile_directory(app, account_id)?;
+    let mut metadata = read_metadata(&directory)?;
+    let previous_skin_id = metadata.active_minecraft_default_skin_id.clone();
+    let previous_hash = metadata.active_minecraft_default_skin_sha256.clone();
+    set_active_minecraft_default_skin(&mut metadata, skin_id, rgba)?;
+    if metadata.active_minecraft_default_skin_id == previous_skin_id
+        && metadata.active_minecraft_default_skin_sha256 == previous_hash
+    {
+        return Ok(());
+    }
+    write_metadata(&directory, &metadata)
+}
+
+fn should_persist_minecraft_skin(preview: &MinecraftSkinPreview) -> bool {
+    preview.default_skin_id.is_none()
+}
+
+fn previous_skin_for_persistence(
+    preview: MinecraftSkinPreview,
+    rgba: Vec<u8>,
+) -> Option<(Vec<u8>, SkinModel)> {
+    should_persist_minecraft_skin(&preview).then_some((rgba, preview.model))
 }
 
 #[tauri::command]
@@ -2845,14 +2984,27 @@ pub async fn get_minecraft_profile_skin(
     else {
         return Ok(None);
     };
-    preview.saved_skin_id = Some(persist_profile_skin(
+    let directory = profile_directory(&app, &account_id)?;
+    let metadata = read_metadata(&directory)?;
+    let default_skin_id = active_minecraft_default_skin_id(&metadata, &rgba)
+        .or_else(|| preview.default_skin_id.clone());
+    update_active_minecraft_default_skin(
         &app,
         &account_id,
-        &rgba,
-        preview.model,
-        "Current Skin",
-        SkinOrigin::MinecraftAccount,
-    )?);
+        default_skin_id.as_deref(),
+        default_skin_id.as_ref().map(|_| rgba.as_slice()),
+    )?;
+    preview.default_skin_id = default_skin_id;
+    if should_persist_minecraft_skin(&preview) {
+        preview.saved_skin_id = Some(persist_profile_skin(
+            &app,
+            &account_id,
+            &rgba,
+            preview.model,
+            "Current Skin",
+            SkinOrigin::MinecraftAccount,
+        )?);
+    }
     Ok(Some(preview))
 }
 
@@ -2876,11 +3028,9 @@ pub async fn apply_minecraft_skin(
     app: tauri::AppHandle,
     account_id: String,
     skin_id: String,
-    model: SkinModel,
 ) -> Result<MinecraftSkinPreview, String> {
     validate_account(&app, &account_id)?;
     let expected_profile_id = expected_minecraft_profile_id(&app, &account_id)?;
-    minecraft_skin_variant(model)?;
     let directory = profile_directory(&app, &account_id)?;
     let metadata = read_metadata(&directory)?;
     let skin = metadata
@@ -2894,13 +3044,17 @@ pub async fn apply_minecraft_skin(
         return Err("The selected custom skin failed its integrity check.".to_string());
     }
     let decoded = decode_skin_png(&source)?;
+    let model = resolved_skin_model(skin.model, &decoded.rgba);
+    minecraft_skin_variant(model)?;
     let upload_png = encode_skin_png(&decoded.rgba)?;
 
     let token = crate::auth::minecraft_access_token(&app, &account_id).await?;
     let client = minecraft_client()?;
     let previous_skin = active_minecraft_skin_preview(&client, &token, &expected_profile_id)
         .await
-        .map(|previous| previous.map(|(preview, rgba)| (rgba, preview.model)));
+        .map(|previous| {
+            previous.and_then(|(preview, rgba)| previous_skin_for_persistence(preview, rgba))
+        });
     let mut preview = save_previous_skin_then_apply(
         previous_skin,
         |rgba, previous_model| {
@@ -2920,7 +3074,7 @@ pub async fn apply_minecraft_skin(
                 .execute(request)
                 .await
                 .map_err(|_| "Unable to contact Minecraft to apply this skin.".to_string())?;
-            validate_skin_upload_status(response.status())?;
+            validate_skin_upload_response(&response)?;
             let refreshed =
                 active_minecraft_skin_preview(&client, &token, &expected_profile_id).await?;
             confirmed_uploaded_skin(&decoded.rgba, model, refreshed)
@@ -2928,6 +3082,64 @@ pub async fn apply_minecraft_skin(
     )
     .await?;
     preview.saved_skin_id = Some(skin_id);
+    Ok(preview)
+}
+
+#[tauri::command]
+pub async fn apply_minecraft_default_skin(
+    app: tauri::AppHandle,
+    account_id: String,
+    default_skin_id: String,
+) -> Result<MinecraftSkinPreview, String> {
+    validate_account(&app, &account_id)?;
+    let expected_profile_id = expected_minecraft_profile_id(&app, &account_id)?;
+    let source = DEFAULT_GAME_SKINS
+        .iter()
+        .find_map(|(id, bytes)| (*id == default_skin_id).then_some(*bytes))
+        .ok_or_else(|| "Choose a bundled default skin.".to_string())?;
+    let decoded = decode_skin_png(source)?;
+    let model = infer_skin_model(&decoded.rgba);
+    let upload_png = encode_skin_png(&decoded.rgba)?;
+
+    let token = crate::auth::minecraft_access_token(&app, &account_id).await?;
+    let client = minecraft_client()?;
+    let previous_skin = active_minecraft_skin_preview(&client, &token, &expected_profile_id)
+        .await
+        .map(|previous| {
+            previous.and_then(|(preview, rgba)| previous_skin_for_persistence(preview, rgba))
+        });
+    let mut preview = save_previous_skin_then_apply(
+        previous_skin,
+        |rgba, previous_model| {
+            persist_profile_skin(
+                &app,
+                &account_id,
+                rgba,
+                previous_model,
+                "Previous Skin",
+                SkinOrigin::PreviousAccount,
+            )
+            .map(|_| ())
+        },
+        || async {
+            let request = build_skin_upload_request(&client, &token, upload_png, model)?;
+            let response = client
+                .execute(request)
+                .await
+                .map_err(|_| "Unable to contact Minecraft to apply this skin.".to_string())?;
+            validate_skin_upload_response(&response)?;
+            let refreshed = active_minecraft_skin_preview(&client, &token, &expected_profile_id).await?;
+            confirmed_uploaded_skin(&decoded.rgba, model, refreshed)
+        },
+    )
+    .await?;
+    preview.default_skin_id = Some(default_skin_id.clone());
+    update_active_minecraft_default_skin(
+        &app,
+        &account_id,
+        Some(&default_skin_id),
+        Some(&decoded.rgba),
+    )?;
     Ok(preview)
 }
 
@@ -2944,16 +3156,20 @@ mod tests {
     use super::{
         active_official_cape_id, apply_official_cape_sync, asset_path, build_cape_change_request,
         build_skin_upload_request, canonical_minecraft_cape_id, confirmed_uploaded_skin,
-        convert_legacy_skin, decode_skin_png, find_default_elytra_texture, find_duplicate_skin,
-        infer_skin_model, is_default_skin_id, make_head_thumbnail, minecraft_skin_variant,
-        normalize_cape_png, official_minecraft_texture_url, parse_minecraft_profile_lookup,
-        parse_minecraft_texture, profile_directory_name, read_metadata,
-        save_previous_skin_then_apply, save_profile_skin_to_directory, selected_game_cape,
-        should_assign_default_skin, valid_cape_texture_url, valid_minecraft_skin_url,
+        convert_legacy_skin, decode_skin_png, find_default_elytra_texture, find_duplicate_skin, find_matching_skin,
+        infer_skin_model, is_default_skin_id, make_head_thumbnail, matching_default_skin_id, metadata_path, minecraft_skin_variant,
+        official_minecraft_texture_url, parse_minecraft_profile_lookup,
+        parse_minecraft_texture, profile_directory_name, cape_metadata_path, read_cape_metadata,
+        read_metadata,
+        remove_legacy_offline_cape_storage, remove_unowned_cape_assets,
+        active_minecraft_default_skin_id, previous_skin_for_persistence, save_previous_skin_then_apply, save_profile_skin_to_directory,
+        clear_removed_active_skin, resolved_skin_model, set_active_offline_skin, set_offline_skin_as_applied, set_saved_skin_model, set_selected_official_cape, set_selected_skin, should_assign_default_skin, valid_cape_texture_url, valid_minecraft_skin_url,
+        set_active_minecraft_default_skin, should_persist_minecraft_skin,
         validate_cape_metadata, validate_cape_png, validate_metadata, validate_minecraft_username,
-        validate_skin_name, validate_skin_upload_status, write_metadata, CapeMetadata,
-        GameCapeSelection, MinecraftProfileCapeResponse, MinecraftProfileResponse, SkinMetadata,
-        SkinModel, SkinOrigin, StoredCape, StoredOfficialCape, StoredSkin,
+        validate_mosaicary_skin_id, validate_skin_attribution, validate_skin_name,
+        validate_skin_upload_status, write_cape_metadata, write_metadata, CapeMetadata, MinecraftProfileCapeResponse,
+        MinecraftProfileResponse, MinecraftSkinPreview, SkinAttribution, SkinAttributionProvider, SkinMetadata, SkinModel, SkinOrigin,
+        StoredOfficialCape, StoredSkin, DEFAULT_GAME_SKINS,
     };
     use base64::{engine::general_purpose::STANDARD, Engine};
     use png::{BitDepth, ColorType, Encoder};
@@ -2999,7 +3215,6 @@ mod tests {
         for (width, height) in [(64, 32), (128, 64), (22, 17), (44, 34), (46, 22), (92, 44)] {
             validate_cape_png(&png(width, height)).unwrap();
         }
-        assert!(normalize_cape_png(&png(64, 32)).is_ok());
         for (width, height) in [(64, 64), (65, 32), (22, 22), (46, 32)] {
             assert!(validate_cape_png(&png(width, height)).is_err());
         }
@@ -3046,7 +3261,6 @@ mod tests {
     fn cape_metadata_defaults_to_the_system_no_cape_card_and_rejects_unknown_selection() {
         let defaults = CapeMetadata::default();
         assert_eq!(defaults.selected_cape_id, "system:no-cape");
-        assert!(defaults.capes.is_empty());
         assert!(defaults.official_capes.is_empty());
         assert!(validate_cape_metadata(&defaults).is_ok());
 
@@ -3055,6 +3269,23 @@ mod tests {
             ..defaults
         };
         assert!(validate_cape_metadata(&invalid).is_err());
+    }
+
+    #[test]
+    fn legacy_offline_cape_cleanup_preserves_skin_library_files() {
+        let directory = std::env::temp_dir().join(format!("fable-offline-cape-cleanup-{}", Uuid::new_v4()));
+        let cape_directory = directory.join("capes").join("assets");
+        let skin_directory = directory.join("assets");
+        fs::create_dir_all(&cape_directory).unwrap();
+        fs::create_dir_all(&skin_directory).unwrap();
+        fs::write(cape_directory.join("legacy.png"), b"legacy cape").unwrap();
+        fs::write(skin_directory.join("skin.png"), b"saved skin").unwrap();
+
+        remove_legacy_offline_cape_storage(&directory);
+
+        assert!(!directory.join("capes").exists());
+        assert_eq!(fs::read(skin_directory.join("skin.png")).unwrap(), b"saved skin");
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -3257,126 +3488,88 @@ mod tests {
     }
 
     #[test]
-    fn microsoft_launch_identity_applies_only_its_verified_official_cape() {
+    fn selecting_official_cape_changes_preview_without_changing_active_cape() {
         let profile_id = "0123456789abcdef0123456789abcdef";
-        let account = crate::auth::Account::Microsoft {
-            id: "microsoft-account-id".to_string(),
-            display_name: "Player".to_string(),
-            minecraft_profile: Some(crate::auth::MinecraftProfileSummary {
-                id: profile_id.to_string(),
-                name: "Player_1".to_string(),
-                avatar_url: None,
-            }),
-            requires_reauthentication: false,
-            microsoft_expires_at: 0,
-            minecraft_expires_at: 0,
-        };
-        let launch_profile = crate::auth::launch_profile_for_account(
-            &account,
-            Some("real-session-token".to_string()),
-        )
-        .unwrap();
-        let metadata = CapeMetadata {
-            official_capes: vec![StoredOfficialCape {
-                id: "00000000-0000-0000-0000-000000000003".to_string(),
-                name: "Migrator".to_string(),
-                sha256: "a".repeat(64),
-            }],
-            selected_cape_id: "official:00000000-0000-0000-0000-000000000003".to_string(),
+        let active_id = "00000000-0000-0000-0000-000000000001";
+        let preview_id = "00000000-0000-0000-0000-000000000002";
+        let mut metadata = CapeMetadata {
+            official_capes: vec![
+                StoredOfficialCape { id: active_id.to_string(), name: "Active".to_string(), sha256: "a".repeat(64) },
+                StoredOfficialCape { id: preview_id.to_string(), name: "Preview".to_string(), sha256: "b".repeat(64) },
+            ],
+            selected_cape_id: format!("official:{active_id}"),
+            active_official_cape_id: Some(active_id.to_string()),
             official_profile_id: Some(profile_id.to_string()),
             ..CapeMetadata::default()
         };
 
-        assert_eq!(
-            launch_profile.account_type,
-            crate::auth::MinecraftLaunchAccountType::Microsoft
-        );
-        assert_eq!(
-            launch_profile.minecraft_profile_id.as_deref(),
-            Some(profile_id)
-        );
-        assert_eq!(launch_profile.uuid, "01234567-89ab-cdef-0123-456789abcdef");
-        assert!(matches!(
-            selected_game_cape(&metadata, &launch_profile).unwrap(),
-            GameCapeSelection::Official(digest) if digest == "a".repeat(64)
-        ));
-        let mut stale_metadata = metadata;
-        stale_metadata.official_profile_id = Some("fedcba9876543210fedcba9876543210".to_string());
-        assert!(selected_game_cape(&stale_metadata, &launch_profile)
-            .unwrap_err()
-            .contains("not verified for this Minecraft profile"));
+        set_selected_official_cape(&mut metadata, &format!("official:{preview_id}"), profile_id).unwrap();
+        assert_eq!(metadata.selected_cape_id, format!("official:{preview_id}"));
+        assert_eq!(metadata.active_official_cape_id.as_deref(), Some(active_id));
     }
 
     #[test]
-    fn microsoft_profile_without_cape_uses_the_no_cape_texture() {
-        let account = crate::auth::Account::Microsoft {
-            id: "microsoft-account-id".to_string(),
-            display_name: "Player".to_string(),
-            minecraft_profile: Some(crate::auth::MinecraftProfileSummary {
-                id: "0123456789abcdef0123456789abcdef".to_string(),
-                name: "Player_1".to_string(),
-                avatar_url: None,
-            }),
-            requires_reauthentication: false,
-            microsoft_expires_at: 0,
-            minecraft_expires_at: 0,
+    fn cape_refresh_preserves_a_valid_preview_selection_and_updates_active_state() {
+        let active_id = "00000000-0000-0000-0000-000000000001";
+        let preview_id = "00000000-0000-0000-0000-000000000002";
+        let mut metadata = CapeMetadata {
+            official_capes: vec![StoredOfficialCape {
+                id: preview_id.to_string(),
+                name: "Preview".to_string(),
+                sha256: "b".repeat(64),
+            }],
+            selected_cape_id: format!("official:{preview_id}"),
+            active_official_cape_id: None,
+            official_profile_id: Some("0123456789abcdef0123456789abcdef".to_string()),
+            official_synced_at: Some(1),
         };
-        let profile = crate::auth::launch_profile_for_account(
-            &account,
-            Some("real-session-token".to_string()),
+
+        apply_official_cape_sync::<()>(
+            &mut metadata,
+            Ok((
+                vec![StoredOfficialCape {
+                    id: preview_id.to_string(),
+                    name: "Preview".to_string(),
+                    sha256: "b".repeat(64),
+                }],
+                Some(active_id.to_string()),
+                2,
+            )),
+        )
+        .unwrap();
+        assert_eq!(metadata.selected_cape_id, format!("official:{preview_id}"));
+        assert_eq!(metadata.active_official_cape_id.as_deref(), Some(active_id));
+    }
+
+    #[test]
+    fn legacy_custom_capes_are_removed_without_changing_official_cache_entries() {
+        let directory = std::env::temp_dir().join(format!("fable-cape-migration-{}", Uuid::new_v4()));
+        let digest = "b".repeat(64);
+        let asset_directory = directory.join("assets");
+        fs::create_dir_all(&asset_directory).unwrap();
+        let legacy_asset = asset_directory.join(format!("{digest}.png"));
+        fs::write(&legacy_asset, b"legacy cape bytes").unwrap();
+        fs::write(
+            cape_metadata_path(&directory),
+            serde_json::json!({
+                "capes": [{ "id": "00000000-0000-0000-0000-000000000001", "name": "Imported", "sha256": digest }],
+                "officialCapes": [],
+                "selectedCapeId": "custom:00000000-0000-0000-0000-000000000001"
+            })
+            .to_string(),
         )
         .unwrap();
 
-        assert!(matches!(
-            selected_game_cape(&CapeMetadata::default(), &profile).unwrap(),
-            GameCapeSelection::NoCape
-        ));
-    }
-
-    #[test]
-    fn offline_profile_without_cape_uses_the_no_cape_texture() {
-        let account =
-            crate::auth::Account::from(crate::offline::create_profile("OfflineUser").unwrap());
-        let profile = crate::auth::launch_profile_for_account(&account, None).unwrap();
-        assert!(matches!(
-            selected_game_cape(&CapeMetadata::default(), &profile).unwrap(),
-            GameCapeSelection::NoCape
-        ));
-    }
-
-    #[test]
-    fn offline_profile_can_apply_imported_cape_but_not_official_capes() {
-        let account =
-            crate::auth::Account::from(crate::offline::create_profile("OfflineUser").unwrap());
-        let profile = crate::auth::launch_profile_for_account(&account, None).unwrap();
-        let imported_id = Uuid::new_v4().to_string();
-        let imported = CapeMetadata {
-            capes: vec![StoredCape {
-                id: imported_id.clone(),
-                name: "Imported".to_string(),
-                sha256: "b".repeat(64),
-            }],
-            selected_cape_id: format!("custom:{imported_id}"),
-            ..CapeMetadata::default()
-        };
-        assert!(matches!(
-            selected_game_cape(&imported, &profile).unwrap(),
-            GameCapeSelection::Custom(digest) if digest == "b".repeat(64)
-        ));
-
-        let official = CapeMetadata {
-            official_capes: vec![StoredOfficialCape {
-                id: "00000000-0000-0000-0000-000000000004".to_string(),
-                name: "Official".to_string(),
-                sha256: "c".repeat(64),
-            }],
-            selected_cape_id: "official:00000000-0000-0000-0000-000000000004".to_string(),
-            official_profile_id: Some("0123456789abcdef0123456789abcdef".to_string()),
-            ..CapeMetadata::default()
-        };
-        assert!(selected_game_cape(&official, &profile)
-            .unwrap_err()
-            .contains("not applied to offline"));
+        let metadata = read_cape_metadata(&directory).unwrap();
+        assert_eq!(metadata.selected_cape_id, "system:no-cape");
+        assert!(metadata.official_capes.is_empty());
+        remove_unowned_cape_assets(&directory, &metadata).unwrap();
+        write_cape_metadata(&directory, &metadata).unwrap();
+        assert!(!legacy_asset.exists());
+        let saved = fs::read_to_string(cape_metadata_path(&directory)).unwrap();
+        assert!(!saved.contains("Imported"));
+        assert!(!saved.contains("custom:"));
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -3405,11 +3598,13 @@ mod tests {
             imported_at: 1,
             sha256: "a".repeat(64),
             origin: SkinOrigin::Imported,
+            attribution: None,
         };
         let valid = SkinMetadata {
             skins: vec![skin.clone()],
             selected_skin_id: Some(skin.id.clone()),
             selected_default_skin_id: None,
+            ..SkinMetadata::default()
         };
         assert!(validate_metadata(&valid).is_ok());
         let invalid = SkinMetadata {
@@ -3551,11 +3746,13 @@ mod tests {
             imported_at: 17,
             sha256: "b".repeat(64),
             origin: SkinOrigin::Imported,
+            attribution: None,
         };
         let metadata = SkinMetadata {
             skins: vec![skin.clone()],
             selected_skin_id: Some(skin.id.clone()),
             selected_default_skin_id: None,
+            ..SkinMetadata::default()
         };
         write_metadata(&directory, &metadata).unwrap();
         assert_eq!(read_metadata(&directory).unwrap().skins, vec![skin]);
@@ -3563,6 +3760,51 @@ mod tests {
         fs::write(directory.join("skins.json"), b"{broken").unwrap();
         assert!(read_metadata(&directory).is_err());
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn mosaicary_skin_attribution_is_validated_and_persisted() {
+        validate_mosaicary_skin_id("9kPQ3TKUhrI8").unwrap();
+        assert!(validate_mosaicary_skin_id("../outside").is_err());
+        let attribution = SkinAttribution {
+            provider: SkinAttributionProvider::Mosaicary,
+            name: Some("Artist".to_string()),
+            author: Some("Artist".to_string()),
+            publisher: Some("Publisher".to_string()),
+            page: "https://mosaicary.com/models/9kPQ3TKUhrI8".to_string(),
+            license: Some("cc-by".to_string()),
+        };
+        validate_skin_attribution(&attribution).unwrap();
+        let invalid = SkinAttribution {
+            page: "https://example.com/models/9kPQ3TKUhrI8".to_string(),
+            ..attribution.clone()
+        };
+        assert!(validate_skin_attribution(&invalid).is_err());
+
+        let skin = StoredSkin {
+            id: Uuid::new_v4().to_string(),
+            name: "Saved Mosaicary skin".to_string(),
+            model: SkinModel::Classic,
+            imported_at: 1,
+            sha256: "d".repeat(64),
+            origin: SkinOrigin::Imported,
+            attribution: Some(attribution.clone()),
+        };
+        let metadata = SkinMetadata {
+            skins: vec![skin],
+            ..SkinMetadata::default()
+        };
+        assert!(validate_metadata(&metadata).is_ok());
+        let serialized = serde_json::to_string(&metadata).unwrap();
+        let restored: SkinMetadata = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(restored.skins[0].attribution, Some(attribution));
+
+        let legacy: SkinAttribution = serde_json::from_str(
+            r#"{"provider":"mosaicary","name":"Artist","page":"https://mosaicary.com/models/9kPQ3TKUhrI8","license":"cc-by"}"#,
+        )
+        .unwrap();
+        assert_eq!(legacy.author, None);
+        assert_eq!(legacy.publisher, None);
     }
 
     #[test]
@@ -3574,11 +3816,13 @@ mod tests {
             imported_at: 1,
             sha256: "c".repeat(64),
             origin: SkinOrigin::Imported,
+            attribution: None,
         };
         let metadata = SkinMetadata {
             skins: vec![skin.clone()],
             selected_skin_id: None,
             selected_default_skin_id: None,
+            ..SkinMetadata::default()
         };
         assert_eq!(
             find_duplicate_skin(&metadata, &skin.sha256, skin.model),
@@ -3586,6 +3830,69 @@ mod tests {
         );
         assert!(find_duplicate_skin(&metadata, &"d".repeat(64), skin.model).is_none());
         assert!(find_duplicate_skin(&metadata, &skin.sha256, SkinModel::Slim).is_none());
+    }
+
+    #[test]
+    fn active_profile_texture_matches_auto_detect_saved_skin_by_pixels() {
+        let directory = std::env::temp_dir().join(format!("fable-auto-skin-match-{}", Uuid::new_v4()));
+        let decoded = decode_skin_png(&solid_skin(0, 0, 255)).unwrap();
+        let saved_id = save_profile_skin_to_directory(
+            &directory,
+            &decoded.rgba,
+            SkinModel::AutoDetect,
+            "Auto skin",
+            SkinOrigin::Imported,
+        )
+        .unwrap();
+        let metadata = read_metadata(&directory).unwrap();
+        let matched = find_matching_skin(&directory, &metadata, &decoded.rgba, SkinModel::Classic)
+            .unwrap()
+            .map(|skin| skin.id.as_str());
+        assert_eq!(matched, Some(saved_id.as_str()));
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn saved_model_edit_preserves_skin_asset_identity_and_attribution() {
+        let directory = std::env::temp_dir().join(format!("fable-skin-model-edit-{}", Uuid::new_v4()));
+        let decoded = decode_skin_png(&solid_skin(0, 0, 255)).unwrap();
+        let skin_id = save_profile_skin_to_directory(
+            &directory,
+            &decoded.rgba,
+            SkinModel::AutoDetect,
+            "Saved skin",
+            SkinOrigin::Imported,
+        )
+        .unwrap();
+        let mut metadata = read_metadata(&directory).unwrap();
+        let skin = metadata.skins.iter_mut().find(|skin| skin.id == skin_id).unwrap();
+        skin.attribution = Some(SkinAttribution {
+            provider: SkinAttributionProvider::Mosaicary,
+            name: Some("Artist".to_string()),
+            author: Some("Artist".to_string()),
+            publisher: None,
+            page: "https://mosaicary.com/models/9kPQ3TKUhrI8".to_string(),
+            license: Some("cc-by".to_string()),
+        });
+        metadata.selected_skin_id = Some(skin_id.clone());
+        metadata.active_offline_skin_id = Some(skin_id.clone());
+        write_metadata(&directory, &metadata).unwrap();
+        let asset_path = asset_path(&directory, metadata.skins.iter().find(|skin| skin.id == skin_id).unwrap()).unwrap();
+        let original_png = fs::read(&asset_path).unwrap();
+
+        set_saved_skin_model(&mut metadata, &skin_id, SkinModel::Slim).unwrap();
+        assert!(set_saved_skin_model(&mut metadata, &skin_id, SkinModel::AutoDetect).is_err());
+        write_metadata(&directory, &metadata).unwrap();
+
+        let saved = read_metadata(&directory).unwrap();
+        let skin = saved.skins.iter().find(|skin| skin.id == skin_id).unwrap();
+        assert_eq!(skin.model, SkinModel::Slim);
+        assert_eq!(skin.attribution.as_ref().and_then(|credit| credit.author.as_deref()), Some("Artist"));
+        assert_eq!(saved.selected_skin_id.as_deref(), Some(skin_id.as_str()));
+        assert_eq!(saved.active_offline_skin_id.as_deref(), Some(skin_id.as_str()));
+        assert_eq!(fs::read(asset_path).unwrap(), original_png);
+        assert_eq!(resolved_skin_model(SkinModel::Slim, &decoded.rgba), SkinModel::Slim);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -3613,13 +3920,78 @@ mod tests {
             imported_at: 1,
             sha256: "e".repeat(64),
             origin: SkinOrigin::Imported,
+            attribution: None,
         };
         let conflicting = SkinMetadata {
             skins: vec![skin.clone()],
             selected_skin_id: Some(skin.id),
             selected_default_skin_id: Some("default-steve".to_string()),
+            ..SkinMetadata::default()
         };
         assert!(validate_metadata(&conflicting).is_err());
+    }
+
+    #[test]
+    fn bundled_default_skin_textures_are_detected_by_normalized_pixels() {
+        for (skin_id, bytes) in DEFAULT_GAME_SKINS {
+            let decoded = decode_skin_png(bytes).unwrap();
+            let model = infer_skin_model(&decoded.rgba);
+            assert_eq!(matching_default_skin_id(&decoded.rgba, model).as_deref(), Some(skin_id));
+        }
+    }
+
+    #[test]
+    fn bundled_defaults_are_not_persisted_as_current_or_previous_saved_skins() {
+        let bundled = MinecraftSkinPreview {
+            texture_data_url: String::new(),
+            thumbnail_data_url: String::new(),
+            model: SkinModel::Slim,
+            saved_skin_id: None,
+            default_skin_id: Some("default-alex".to_string()),
+        };
+        assert!(!should_persist_minecraft_skin(&bundled));
+        assert!(previous_skin_for_persistence(bundled, vec![1, 2, 3]).is_none());
+
+        let custom = MinecraftSkinPreview {
+            texture_data_url: String::new(),
+            thumbnail_data_url: String::new(),
+            model: SkinModel::Classic,
+            saved_skin_id: None,
+            default_skin_id: None,
+        };
+        assert!(should_persist_minecraft_skin(&custom));
+        assert_eq!(
+            previous_skin_for_persistence(custom, vec![1, 2, 3]),
+            Some((vec![1, 2, 3], SkinModel::Classic))
+        );
+    }
+
+    #[test]
+    fn active_minecraft_default_identity_is_bound_to_the_confirmed_texture() {
+        let (_, bytes) = DEFAULT_GAME_SKINS
+            .iter()
+            .find(|(skin_id, _)| *skin_id == "default-alex")
+            .unwrap();
+        let decoded = decode_skin_png(bytes).unwrap();
+        let mut metadata = SkinMetadata::default();
+        set_active_minecraft_default_skin(
+            &mut metadata,
+            Some("default-alex"),
+            Some(&decoded.rgba),
+        )
+        .unwrap();
+
+        assert_eq!(
+            active_minecraft_default_skin_id(&metadata, &decoded.rgba).as_deref(),
+            Some("default-alex")
+        );
+        let mut changed_texture = decoded.rgba.clone();
+        changed_texture[0] ^= 1;
+        assert_eq!(active_minecraft_default_skin_id(&metadata, &changed_texture), None);
+
+        set_active_minecraft_default_skin(&mut metadata, None, None).unwrap();
+        assert_eq!(metadata.active_minecraft_default_skin_id, None);
+        assert_eq!(metadata.active_minecraft_default_skin_sha256, None);
     }
 
     #[test]
@@ -3635,6 +4007,7 @@ mod tests {
             imported_at: 1,
             sha256: "f".repeat(64),
             origin: SkinOrigin::Imported,
+            attribution: None,
         };
         let custom = SkinMetadata {
             skins: vec![custom_skin.clone()],
@@ -3648,6 +4021,189 @@ mod tests {
             ..SkinMetadata::default()
         };
         assert!(!should_assign_default_skin(true, &bundled));
+
+        let applied = SkinMetadata {
+            active_offline_default_skin_id: Some("default-zuri".to_string()),
+            ..SkinMetadata::default()
+        };
+        assert!(!should_assign_default_skin(true, &applied));
+    }
+
+    #[test]
+    fn offline_launch_resolves_the_applied_skin_png_and_model_not_the_preview_selection() {
+        let directory = std::env::temp_dir().join(format!("fable-offline-active-skin-{}", Uuid::new_v4()));
+        let selected = decode_skin_png(&solid_skin(0, 0, 255)).unwrap();
+        let applied = decode_skin_png(&solid_skin(0, 255, 0)).unwrap();
+        let selected_id = save_profile_skin_to_directory(
+            &directory,
+            &selected.rgba,
+            SkinModel::Classic,
+            "Preview only",
+            SkinOrigin::Imported,
+        )
+        .unwrap();
+        let applied_id = save_profile_skin_to_directory(
+            &directory,
+            &applied.rgba,
+            SkinModel::Slim,
+            "Applied from Browse",
+            SkinOrigin::Imported,
+        )
+        .unwrap();
+        let mut metadata = read_metadata(&directory).unwrap();
+        metadata.selected_skin_id = Some(selected_id);
+        set_active_offline_skin(&mut metadata, Some(&applied_id), None).unwrap();
+        write_metadata(&directory, &metadata).unwrap();
+
+        let resolved = super::resolve_local_appearance_textures(&directory, &metadata)
+            .unwrap()
+            .unwrap();
+        let resolved_skin = decode_skin_png(resolved.skin_png.as_deref().unwrap()).unwrap();
+
+        assert_eq!(resolved_skin.rgba, applied.rgba);
+        assert_eq!(resolved.skin_model, Some(SkinModel::Slim));
+        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(applied_id.as_str()));
+        assert_ne!(metadata.active_offline_skin_id, metadata.selected_skin_id);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn offline_application_and_preview_selection_are_independent() {
+        let mut metadata = SkinMetadata {
+            selected_default_skin_id: Some("default-alex".to_string()),
+            ..SkinMetadata::default()
+        };
+        set_active_offline_skin(&mut metadata, None, Some("default-steve")).unwrap();
+        assert_eq!(metadata.selected_default_skin_id.as_deref(), Some("default-alex"));
+        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-steve"));
+
+        metadata.selected_default_skin_id = Some("default-zuri".to_string());
+        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-steve"));
+    }
+
+    #[test]
+    fn saved_and_default_selection_update_only_preview_references() {
+        let active_id = Uuid::new_v4().to_string();
+        let selected_id = Uuid::new_v4().to_string();
+        let mut metadata = SkinMetadata {
+            skins: vec![active_id.clone(), selected_id.clone()].into_iter().map(|id| StoredSkin {
+                id,
+                name: "Skin".to_string(),
+                model: SkinModel::Classic,
+                imported_at: 1,
+                sha256: "a".repeat(64),
+                origin: SkinOrigin::Imported,
+                attribution: None,
+            }).collect(),
+            active_offline_skin_id: Some(active_id.clone()),
+            selected_skin_id: None,
+            ..SkinMetadata::default()
+        };
+
+        set_selected_skin(&mut metadata, Some(&selected_id), None).unwrap();
+        assert_eq!(metadata.selected_skin_id.as_deref(), Some(selected_id.as_str()));
+        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(active_id.as_str()));
+
+        set_selected_skin(&mut metadata, None, Some("default-alex")).unwrap();
+        assert_eq!(metadata.selected_skin_id, None);
+        assert_eq!(metadata.selected_default_skin_id.as_deref(), Some("default-alex"));
+        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(active_id.as_str()));
+    }
+
+    #[test]
+    fn successful_offline_application_synchronizes_selection_after_validation() {
+        let previous_id = Uuid::new_v4().to_string();
+        let next_id = Uuid::new_v4().to_string();
+        let missing_id = Uuid::new_v4().to_string();
+        let make_skin = |id: String| StoredSkin {
+            id,
+            name: "Skin".to_string(),
+            model: SkinModel::Classic,
+            imported_at: 1,
+            sha256: "a".repeat(64),
+            origin: SkinOrigin::Imported,
+            attribution: None,
+        };
+        let mut metadata = SkinMetadata {
+            skins: vec![make_skin(previous_id.clone()), make_skin(next_id.clone())],
+            selected_skin_id: Some(previous_id.clone()),
+            active_offline_skin_id: Some(previous_id.clone()),
+            ..SkinMetadata::default()
+        };
+
+        set_offline_skin_as_applied(&mut metadata, Some(&next_id), None).unwrap();
+        assert_eq!(metadata.selected_skin_id.as_deref(), Some(next_id.as_str()));
+        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(next_id.as_str()));
+
+        assert!(set_offline_skin_as_applied(&mut metadata, Some(&missing_id), None).is_err());
+        assert_eq!(metadata.selected_skin_id.as_deref(), Some(next_id.as_str()));
+        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(next_id.as_str()));
+
+        set_offline_skin_as_applied(&mut metadata, None, Some("default-sunny")).unwrap();
+        assert_eq!(metadata.selected_skin_id, None);
+        assert_eq!(metadata.selected_default_skin_id.as_deref(), Some("default-sunny"));
+        assert_eq!(metadata.active_offline_skin_id, None);
+        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-sunny"));
+    }
+
+    #[test]
+    fn failed_offline_skin_replacement_preserves_the_previous_active_reference() {
+        let previous_id = Uuid::new_v4().to_string();
+        let missing_id = Uuid::new_v4().to_string();
+        let mut metadata = SkinMetadata {
+            skins: vec![StoredSkin {
+                id: previous_id.clone(),
+                name: "Previously applied".to_string(),
+                model: SkinModel::Classic,
+                imported_at: 1,
+                sha256: "a".repeat(64),
+                origin: SkinOrigin::Imported,
+                attribution: None,
+            }],
+            active_offline_skin_id: Some(previous_id.clone()),
+            ..SkinMetadata::default()
+        };
+
+        assert!(set_active_offline_skin(&mut metadata, Some(&missing_id), None).is_err());
+        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(previous_id.as_str()));
+    }
+
+    #[test]
+    fn removing_an_active_offline_saved_skin_clears_its_active_reference() {
+        let active_id = Uuid::new_v4().to_string();
+        let removed_id = Uuid::new_v4().to_string();
+        let mut metadata = SkinMetadata {
+            active_offline_skin_id: Some(active_id.clone()),
+            ..SkinMetadata::default()
+        };
+        clear_removed_active_skin(&mut metadata, &removed_id);
+        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(active_id.as_str()));
+        clear_removed_active_skin(&mut metadata, &active_id);
+        assert_eq!(metadata.active_offline_skin_id, None);
+    }
+
+    #[test]
+    fn legacy_offline_appearance_migrates_once_and_survives_preview_changes() {
+        let directory = std::env::temp_dir().join(format!("fable-skin-state-{}", Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(
+            metadata_path(&directory),
+            serde_json::json!({
+                "skins": [],
+                "selectedSkinId": null,
+                "selectedDefaultSkinId": "default-steve"
+            }).to_string(),
+        ).unwrap();
+
+        let mut metadata = read_metadata(&directory).unwrap();
+        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-steve"));
+        metadata.selected_default_skin_id = Some("default-alex".to_string());
+        write_metadata(&directory, &metadata).unwrap();
+
+        let restored = read_metadata(&directory).unwrap();
+        assert_eq!(restored.selected_default_skin_id.as_deref(), Some("default-alex"));
+        assert_eq!(restored.active_offline_default_skin_id.as_deref(), Some("default-steve"));
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -3821,6 +4377,7 @@ mod tests {
                     thumbnail_data_url: String::new(),
                     model: SkinModel::Slim,
                     saved_skin_id: None,
+                    default_skin_id: None,
                 },
                 vec![0, 1],
             )),

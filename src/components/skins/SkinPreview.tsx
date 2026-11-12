@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { RotateCw } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Pencil, RotateCw } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { SkinModel } from "../../features/skins/model";
 import type { FunctionAnimation, SkinViewer as SkinViewerType } from "skinview3d";
@@ -9,8 +10,12 @@ interface SkinPreviewProps {
   capeTextureDataUrl: string | null;
   model: SkinModel;
   label: string;
-  capeRotationSpeed: number;
+  reducedMotion: boolean;
+  modelEditName?: string | null;
+  onModelChange?: (model: "classic" | "slim") => Promise<boolean>;
   showCapeControls: boolean;
+  browsePreview?: boolean;
+  browseDetails?: ReactNode;
 }
 
 type CapePreviewState = "normal" | "elytra" | "flying";
@@ -85,11 +90,17 @@ export function SkinPreview({
   capeTextureDataUrl,
   model,
   label,
-  capeRotationSpeed,
+  reducedMotion,
+  modelEditName = null,
+  onModelChange,
   showCapeControls,
+  browsePreview = false,
+  browseDetails,
 }: SkinPreviewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const modelEditButtonRef = useRef<HTMLButtonElement>(null);
+  const modelEditPopoverRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<SkinViewerType | null>(null);
   const rendererModuleRef = useRef<typeof import("skinview3d") | null>(null);
   const loadSequenceRef = useRef(0);
@@ -99,7 +110,36 @@ export function SkinPreview({
   const [renderError, setRenderError] = useState<string | null>(null);
   const [defaultElytraTexture, setDefaultElytraTexture] = useState<string | null>(null);
   const [capePreviewState, setCapePreviewState] = useState<CapePreviewState>("normal");
+  const [modelEditPosition, setModelEditPosition] = useState<{ top: number; left: number } | null>(null);
+  const [modelUpdateBusy, setModelUpdateBusy] = useState(false);
   capePreviewStateRef.current = showCapeControls ? capePreviewState : "normal";
+
+  useEffect(() => {
+    if (!modelEditPosition) return;
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)
+        || modelEditButtonRef.current?.contains(target)
+        || modelEditPopoverRef.current?.contains(target)) return;
+      setModelEditPosition(null);
+    };
+    const closeTransient = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setModelEditPosition(null);
+      modelEditButtonRef.current?.focus();
+    };
+    const closeOnLayoutChange = () => setModelEditPosition(null);
+    document.addEventListener("pointerdown", closeOutside);
+    window.addEventListener("keydown", closeTransient);
+    window.addEventListener("resize", closeOnLayoutChange);
+    window.addEventListener("scroll", closeOnLayoutChange, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      window.removeEventListener("keydown", closeTransient);
+      window.removeEventListener("resize", closeOnLayoutChange);
+      window.removeEventListener("scroll", closeOnLayoutChange, true);
+    };
+  }, [modelEditPosition]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -107,8 +147,6 @@ export function SkinPreview({
     if (!container || !canvas) return;
     let cancelled = false;
     let resizeObserver: ResizeObserver | null = null;
-    const stopWheelScroll = (event: WheelEvent) => event.preventDefault();
-    container.addEventListener("wheel", stopWheelScroll, { passive: false });
     void import("skinview3d")
       .then((rendererModule) => {
         if (cancelled) return;
@@ -121,14 +159,22 @@ export function SkinPreview({
           pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
           background: 0x171717,
           enableControls: true,
-          zoom: 0.64,
+          zoom: browsePreview ? 0.86 : 0.64,
           fov: 42,
         });
         viewer.playerObject.rotation.y = 0.16;
+        viewer.controls.enabled = true;
+        viewer.controls.enableRotate = true;
+        viewer.controls.enableZoom = true;
         viewer.controls.enablePan = false;
         viewer.controls.target.set(0, 3, 0);
         viewer.controls.enableDamping = true;
         viewer.controls.dampingFactor = 0.08;
+        const initialCameraDistance = viewer.camera.position.distanceTo(viewer.controls.target);
+        viewer.controls.minDistance = Math.max(2, initialCameraDistance * 0.55);
+        viewer.controls.maxDistance = initialCameraDistance * 2.2;
+        viewer.controls.minPolarAngle = 0.01;
+        viewer.controls.maxPolarAngle = Math.PI - 0.01;
         viewer.controls.update();
         viewerRef.current = viewer;
         resizeObserver = new ResizeObserver(() => {
@@ -147,12 +193,11 @@ export function SkinPreview({
     return () => {
       cancelled = true;
       resizeObserver?.disconnect();
-      container.removeEventListener("wheel", stopWheelScroll);
       viewerRef.current?.dispose();
       viewerRef.current = null;
       rendererModuleRef.current = null;
     };
-  }, []);
+  }, [browsePreview]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -192,6 +237,74 @@ export function SkinPreview({
   }, [textureDataUrl, model, viewerReady]);
 
   useEffect(() => {
+    const viewer = viewerRef.current;
+    const interactionSurface = containerRef.current;
+    if (!viewer || !interactionSurface || !viewerReady) return;
+
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const activePointers = new Set<number>();
+    let interactionPaused = false;
+    let resumeTimeout: number | null = null;
+
+    const updateRotation = () => {
+      viewer.autoRotate = !reducedMotion && !motionPreference.matches && !interactionPaused;
+      viewer.autoRotateSpeed = 0.5;
+    };
+    const pauseRotation = () => {
+      interactionPaused = true;
+      if (resumeTimeout !== null) window.clearTimeout(resumeTimeout);
+      resumeTimeout = null;
+      updateRotation();
+    };
+    const resumeRotation = () => {
+      if (activePointers.size > 0) return;
+      if (resumeTimeout !== null) window.clearTimeout(resumeTimeout);
+      resumeTimeout = window.setTimeout(() => {
+        interactionPaused = false;
+        resumeTimeout = null;
+        updateRotation();
+      }, 350);
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      activePointers.add(event.pointerId);
+      pauseRotation();
+    };
+    const handlePointerEnd = (event: PointerEvent) => {
+      activePointers.delete(event.pointerId);
+      resumeRotation();
+    };
+    const handleWheel = () => {
+      pauseRotation();
+      resumeRotation();
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+      pauseRotation();
+      resumeRotation();
+    };
+
+    updateRotation();
+    motionPreference.addEventListener("change", updateRotation);
+    interactionSurface.addEventListener("pointerdown", handlePointerDown);
+    interactionSurface.addEventListener("pointerup", handlePointerEnd);
+    interactionSurface.addEventListener("pointercancel", handlePointerEnd);
+    interactionSurface.addEventListener("lostpointercapture", handlePointerEnd);
+    interactionSurface.addEventListener("wheel", handleWheel, { passive: true });
+    interactionSurface.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      if (resumeTimeout !== null) window.clearTimeout(resumeTimeout);
+      motionPreference.removeEventListener("change", updateRotation);
+      interactionSurface.removeEventListener("pointerdown", handlePointerDown);
+      interactionSurface.removeEventListener("pointerup", handlePointerEnd);
+      interactionSurface.removeEventListener("pointercancel", handlePointerEnd);
+      interactionSurface.removeEventListener("lostpointercapture", handlePointerEnd);
+      interactionSurface.removeEventListener("wheel", handleWheel);
+      interactionSurface.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [reducedMotion, viewerReady]);
+
+  useEffect(() => {
     if (!showCapeControls || !viewerReady || !isTauri()) {
       setDefaultElytraTexture(null);
       return;
@@ -215,8 +328,6 @@ export function SkinPreview({
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || !viewerReady) return;
-    viewer.autoRotate = true;
-    viewer.autoRotateSpeed = capeRotationSpeed;
     const rendererModule = rendererModuleRef.current;
     const state = showCapeControls ? capePreviewState : "normal";
     const currentAnimation = viewer.animation;
@@ -261,7 +372,7 @@ export function SkinPreview({
       viewer.animation = null;
       viewer.playerObject.rotation.y = rotationY;
     }
-  }, [capePreviewState, capeRotationSpeed, showCapeControls, viewerReady]);
+  }, [capePreviewState, showCapeControls, viewerReady]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -339,7 +450,38 @@ export function SkinPreview({
     setCapePreviewState(CAPE_PREVIEW_STATES[(currentIndex + 1) % CAPE_PREVIEW_STATES.length]);
   };
 
-  const rotateWithKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+  const toggleModelEditor = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (modelEditPosition) {
+      setModelEditPosition(null);
+      return;
+    }
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const popoverWidth = 164;
+    const popoverHeight = 86;
+    const left = Math.max(8, Math.min(bounds.right - popoverWidth, window.innerWidth - popoverWidth - 8));
+    const below = bounds.bottom + 5;
+    const top = below + popoverHeight <= window.innerHeight - 8
+      ? below
+      : Math.max(8, bounds.top - popoverHeight - 5);
+    setModelEditPosition({ top, left });
+  };
+
+  const changeModel = async (nextModel: "classic" | "slim") => {
+    if (!onModelChange || modelUpdateBusy) return;
+    if (model === nextModel) {
+      setModelEditPosition(null);
+      return;
+    }
+    setModelUpdateBusy(true);
+    try {
+      if (await onModelChange(nextModel)) setModelEditPosition(null);
+    } finally {
+      setModelUpdateBusy(false);
+    }
+  };
+
+  const rotateWithKeyboard = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const viewer = viewerRef.current;
     if (!viewer || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
     event.preventDefault();
@@ -350,7 +492,20 @@ export function SkinPreview({
   };
 
   return (
-    <section className="skin-preview-panel" aria-label="Player preview">
+    <section className={`skin-preview-panel${browsePreview ? " skin-preview-panel-browse" : ""}`} aria-label="Player preview">
+      {modelEditName && onModelChange ? (
+        <button
+          ref={modelEditButtonRef}
+          type="button"
+          className="skin-preview-model-edit-trigger"
+          aria-label={`Edit model type for ${modelEditName}`}
+          aria-expanded={Boolean(modelEditPosition)}
+          title="Edit model type"
+          onClick={toggleModelEditor}
+        >
+          <Pencil size={14} aria-hidden="true" />
+        </button>
+      ) : null}
       {showCapeControls ? (
         <div className="skin-preview-controls">
           <span className="skin-preview-state-caption">Preview state</span>
@@ -371,14 +526,33 @@ export function SkinPreview({
         className="skin-preview-canvas-wrap"
         tabIndex={0}
         onKeyDown={rotateWithKeyboard}
-        aria-label="Interactive Minecraft player preview. Drag to rotate, scroll to zoom, or use the arrow keys."
+        aria-label="Interactive Minecraft player preview. Drag horizontally and vertically to orbit, scroll to zoom, or use the arrow keys."
       >
         <canvas ref={canvasRef} className="skin-preview-canvas" aria-hidden="true" />
         {renderError ? <p className="skin-preview-error" role="status">{renderError}</p> : null}
       </div>
+      {modelEditPosition && modelEditName && onModelChange ? createPortal(
+        <div
+          ref={modelEditPopoverRef}
+          className="skin-model-edit-popover"
+          role="group"
+          aria-label={`Model type for ${modelEditName}`}
+          style={{ top: modelEditPosition.top, left: modelEditPosition.left }}
+        >
+          <span className="skin-model-edit-title">Model Type</span>
+          <button type="button" className={model === "classic" ? "active" : ""} aria-pressed={model === "classic"} disabled={modelUpdateBusy} onClick={() => void changeModel("classic")}>
+            Wide (Classic)
+          </button>
+          <button type="button" className={model === "slim" ? "active" : ""} aria-pressed={model === "slim"} disabled={modelUpdateBusy} onClick={() => void changeModel("slim")}>
+            Slim (Alex)
+          </button>
+        </div>,
+        document.body,
+      ) : null}
+      {browseDetails}
       <div className="skin-preview-footer">
         <span className="skin-preview-help-icon" aria-hidden="true">i</span>
-        <span>Drag to move · Scroll to zoom</span>
+        <span>Drag to rotate · Scroll to zoom</span>
         <span className="skin-preview-label">{label}</span>
       </div>
     </section>

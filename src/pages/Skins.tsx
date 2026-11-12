@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
+  ChevronDown,
   Grid2X2,
   Info,
   List,
+  Plus,
   Search,
   Shirt,
   Trash2,
@@ -14,8 +17,12 @@ import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { SkinLibraryCard } from "../components/skins/SkinLibraryCard";
 import { SkinPreview } from "../components/skins/SkinPreview";
+import { MosaicaryBrowser, type BrowseSkinSelection } from "../components/skins/MosaicaryBrowser";
 import { CapeLibrarySection } from "../components/skins/CapeLibrarySection";
-import { filterDefaultSkins, filterSkinEntries, getSkinModelLabel, SKIN_COLLECTIONS, SKIN_TABS, validateMinecraftUsername, type CapeEntry, type CapePreviewSettings, type MinecraftSkinLookup, type MinecraftSkinPreview, type SkinCollection, type SkinFilePreview, type SkinLibrary, type SkinModel, type SkinTab, type SkinView } from "../features/skins/model";
+import { filterDefaultSkins, filterSkinEntries, getSkinModelLabel, SKIN_TABS, type CapeEntry, type MinecraftSkinPreview, type SkinAttribution, type SkinEntry, type SkinFilePreview, type SkinLibrary, type SkinModel, type SkinTab, type SkinView } from "../features/skins/model";
+import { getSkinApplicationMode, initialSkinApplicationState, isOfflineSkinConfirmed, reduceSkinApplicationState } from "../features/skins/application-state";
+import { MicrosoftApplicationCooldownManager, parseMinecraftRateLimitError, type ObserveMicrosoftRateLimit, type RunMicrosoftApplication } from "../features/skins/application-cooldown";
+import { DEFAULT_SKINS_EXPANDED_KEY, readExpandedPreference, SAVED_SKINS_EXPANDED_KEY, writeExpandedPreference } from "../features/skins/section-preferences";
 import { DEFAULT_SKINS, getDefaultSkin } from "../features/skins/default-skins";
 import type { Account } from "../types/instance";
 
@@ -23,28 +30,33 @@ interface SkinsProps {
   activeAccount: Account | null;
   onShowToast: (message: string) => void;
   onSkinSelectionChange: () => void;
-  capePreviewSettings: CapePreviewSettings;
+  onSignIn: () => void;
+  reducedMotion: boolean;
 }
 
 type PendingImport = SkinFilePreview;
 
 const EMPTY_LIBRARY: SkinLibrary = { skins: [], selectedSkinId: null };
 
+function limitedSkinName(name: string) {
+  return Array.from(name.trim()).slice(0, 40).join("") || "Mosaicary skin";
+}
+
 export function Skins({
   activeAccount,
   onShowToast,
   onSkinSelectionChange,
-  capePreviewSettings: savedCapePreviewSettings,
+  onSignIn,
+  reducedMotion,
 }: SkinsProps) {
   const accountId = activeAccount?.id ?? null;
   const accountType = activeAccount?.accountType ?? null;
+  const activeAccountIdRef = useRef(accountId);
+  activeAccountIdRef.current = accountId;
   const [tab, setTab] = useState<SkinTab>("my-skins");
-  const [browseUsername, setBrowseUsername] = useState("");
-  const [browseResult, setBrowseResult] = useState<MinecraftSkinLookup | null>(null);
-  const [browseError, setBrowseError] = useState<string | null>(null);
-  const [browseLoading, setBrowseLoading] = useState(false);
-  const [browseSaving, setBrowseSaving] = useState(false);
-  const [collection, setCollection] = useState<SkinCollection>("saved");
+  const [savedExpanded, setSavedExpanded] = useState(readExpandedPreference(SAVED_SKINS_EXPANDED_KEY));
+  const [defaultsExpanded, setDefaultsExpanded] = useState(readExpandedPreference(DEFAULT_SKINS_EXPANDED_KEY));
+  const [skinDropActive, setSkinDropActive] = useState(false);
   const [view, setView] = useState<SkinView>("grid");
   const [query, setQuery] = useState("");
   const [library, setLibrary] = useState<SkinLibrary>(EMPTY_LIBRARY);
@@ -52,6 +64,7 @@ export function Skins({
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [profileSkin, setProfileSkin] = useState<{ accountId: string; skin: MinecraftSkinPreview | null } | null>(null);
+  const [profileSkinLoading, setProfileSkinLoading] = useState(false);
   const [profileSkinError, setProfileSkinError] = useState<string | null>(null);
   const [selectedCape, setSelectedCape] = useState<CapeEntry | null>(null);
   const [localTexture, setLocalTexture] = useState<{ accountId: string; skinId: string; texture: string } | null>(null);
@@ -69,15 +82,19 @@ export function Skins({
   const [removeSkinId, setRemoveSkinId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
-  const [applySkinTarget, setApplySkinTarget] = useState<{ accountId: string; skinId: string } | null>(null);
-  const [applySkinModel, setApplySkinModel] = useState<SkinModel | "">("");
-  const [applySkinError, setApplySkinError] = useState<string | null>(null);
-  const [applySkinBusy, setApplySkinBusy] = useState(false);
-  const importSequence = useRef(0);
-  const browseSequence = useRef(0);
+  const [skinApplyState, dispatchSkinApply] = useReducer(reduceSkinApplicationState, initialSkinApplicationState);
+  const skinApplyInFlightRef = useRef(false);
+  const [applicationCooldownManager] = useState(() => new MicrosoftApplicationCooldownManager());
+  const [cooldownNow, setCooldownNow] = useState(() => Date.now());
+  const applicationCooldown = applicationCooldownManager.snapshot(accountId ?? "", Math.max(cooldownNow, Date.now()));
   const handleCapePreviewChange = useCallback((cape: CapeEntry | null) => {
     setSelectedCape(cape);
   }, []);
+  const handleMicrosoftRateLimit: ObserveMicrosoftRateLimit = useCallback((targetAccountId, retryAfterMs) => {
+    if (accountType !== "microsoft" || !targetAccountId) return;
+    applicationCooldownManager.noteRateLimit(targetAccountId, retryAfterMs, Date.now());
+    setCooldownNow(Date.now());
+  }, [accountType, applicationCooldownManager]);
   const accountLabel = activeAccount?.accountType === "offline"
     ? activeAccount.username
     : activeAccount?.accountType === "microsoft"
@@ -85,11 +102,20 @@ export function Skins({
       : "No active profile";
 
   useEffect(() => {
+    if (!applicationCooldown.blocked) return;
+    const timer = window.setInterval(() => setCooldownNow(Date.now()), 200);
+    return () => window.clearInterval(timer);
+  }, [accountId, applicationCooldown.blocked, applicationCooldown.deadline]);
+
+  useEffect(() => {
     if (!accountId || !isTauri()) {
       setLibrary(EMPTY_LIBRARY);
       setLibraryAccountId(accountId);
       setLibraryError(accountId ? "Skin libraries are available in the Fable Launcher desktop app." : "Select a profile to manage skins.");
       setLibraryLoading(false);
+      setProfileSkin(null);
+      setProfileSkinError(null);
+      setProfileSkinLoading(false);
       setLocalTexture(null);
       return;
     }
@@ -101,13 +127,12 @@ export function Skins({
     setLocalTexture(null);
     setProfileSkin(null);
     setProfileSkinError(null);
+    setProfileSkinLoading(accountType === "microsoft");
     setSelectedCape(null);
     setTextureError(null);
     setMenuSkinId(null);
     setRenameSkinId(null);
     setRemoveSkinId(null);
-    setApplySkinTarget(null);
-    setApplySkinError(null);
     void invoke<SkinLibrary>("list_skins", { accountId })
       .then((result) => {
         if (current) {
@@ -141,13 +166,18 @@ export function Skins({
           }
         })
         .catch((error: unknown) => {
-          if (current) setProfileSkinError(error instanceof Error ? error.message : String(error));
+          const rateLimit = parseMinecraftRateLimitError(error);
+          if (rateLimit) handleMicrosoftRateLimit(accountId, rateLimit.retryAfterMs);
+          if (current) setProfileSkinError(rateLimit?.message ?? (error instanceof Error ? error.message : String(error)));
+        })
+        .finally(() => {
+          if (current) setProfileSkinLoading(false);
         });
     }
     return () => {
       current = false;
     };
-  }, [accountId, accountType]);
+  }, [accountId, accountType, handleMicrosoftRateLimit]);
 
   const profileLibrary = libraryAccountId === accountId ? library : EMPTY_LIBRARY;
   const selectedSkin = useMemo(
@@ -209,104 +239,72 @@ export function Skins({
   const filteredSkins = useMemo(() => filterSkinEntries(profileLibrary.skins, query), [profileLibrary.skins, query]);
   const filteredDefaultSkins = useMemo(() => filterDefaultSkins([...DEFAULT_SKINS], query), [query]);
   const currentProfileSkin = profileSkin?.accountId === accountId ? profileSkin.skin : null;
-  const currentTexture = tab === "browse" && browseResult
-    ? browseResult.textureDataUrl
-    : selectedSkin && localTexture?.accountId === accountId && localTexture.skinId === selectedSkin.id
-      ? localTexture.texture
-      : selectedDefaultSkin?.textureUrl ?? (!selectedSkin && currentProfileSkin
-        ? currentProfileSkin.textureDataUrl
-        : null);
-  const currentModel = tab === "browse" && browseResult
-    ? browseResult.model
-    : selectedSkin?.model ?? selectedDefaultSkin?.model ?? currentProfileSkin?.model ?? "classic";
-  const previewLabel = tab === "browse" && browseResult
-    ? browseResult.modelKnown ? `Minecraft skin for ${browseResult.username}` : `Minecraft skin for ${browseResult.username}, classic fallback`
+  const selectedSkinIdentity = selectedSkin
+    ? `saved:${selectedSkin.id}:${selectedSkin.model}`
     : selectedDefaultSkin
+      ? `default:${selectedDefaultSkin.id}`
+      : null;
+  const currentSkinSelectionKey = accountId && selectedSkinIdentity
+    ? `${accountId}:${selectedSkinIdentity}`
+    : null;
+  const activeOfflineSkin = profileLibrary.skins.find((skin) => skin.id === profileLibrary.activeOfflineSkinId);
+  const activeSkinIdentity = accountType === "offline"
+    ? profileLibrary.activeOfflineSkinId
+      ? `saved:${profileLibrary.activeOfflineSkinId}:${activeOfflineSkin?.model ?? "auto-detect"}`
+      : profileLibrary.activeOfflineDefaultSkinId
+        ? `default:${profileLibrary.activeOfflineDefaultSkinId}`
+        : null
+    : currentProfileSkin?.defaultSkinId
+      ? `default:${currentProfileSkin.defaultSkinId}`
+      : currentProfileSkin?.savedSkinId
+        ? `saved:${currentProfileSkin.savedSkinId}:${currentProfileSkin.model}`
+        : null;
+  const activeSkinKey = accountId && activeSkinIdentity ? `${accountId}:${activeSkinIdentity}` : null;
+  const skinIsApplied = Boolean(currentSkinSelectionKey && currentSkinSelectionKey === activeSkinKey);
+  const skinApplyMode = getSkinApplicationMode(activeAccount, isTauri());
+  const skinApplicationStateMatches = skinApplyState.selectionKey === currentSkinSelectionKey;
+  const skinApplicationPhase = skinApplicationStateMatches ? skinApplyState.phase : "idle";
+  const skinApplyButtonLabel = accountType === "microsoft" && applicationCooldown.message
+    ? applicationCooldown.message
+    : skinApplicationPhase === "applying"
+      ? "Applying..."
+      : skinIsApplied || skinApplicationPhase === "applied"
+        ? "Applied"
+        : skinApplicationPhase === "failed"
+          ? "Retry Apply"
+          : !accountId
+            ? "Select account"
+            : !currentSkinSelectionKey
+              ? "Select a skin"
+            : skinApplyMode === "unavailable"
+              ? !isTauri() ? "Open desktop app" : activeAccount?.accountType === "microsoft" ? "Sign in to apply" : "Unavailable"
+              : "Apply Skin";
+  const skinApplyButtonDisabled = !currentSkinSelectionKey
+    || libraryLoading
+    || skinApplicationPhase === "applying"
+    || skinApplicationPhase === "applied"
+    || skinIsApplied
+    || (accountType === "microsoft" && applicationCooldown.blocked)
+    || skinApplyMode === "unavailable";
+  useEffect(() => {
+    dispatchSkinApply({ type: "select", selectionKey: currentSkinSelectionKey });
+  }, [currentSkinSelectionKey]);
+  const currentTexture = selectedSkin && localTexture?.accountId === accountId && localTexture.skinId === selectedSkin.id
+    ? localTexture.texture
+    : selectedDefaultSkin?.textureUrl ?? (!selectedSkin && currentProfileSkin
+      ? currentProfileSkin.textureDataUrl
+      : null);
+  const currentModel = selectedSkin?.model ?? selectedDefaultSkin?.model ?? currentProfileSkin?.model ?? "classic";
+  const previewLabel = selectedDefaultSkin
     ? "Default skin preview"
     : selectedSkin
-      ? activeAccount?.accountType === "offline" ? "Launcher preview only" : "Local preview only"
+      ? activeAccount?.accountType === "offline" ? "Offline game launch skin" : "Local preview only"
     : currentProfileSkin ? "Minecraft account skin" : "Default preview model";
 
-  const searchMinecraftSkin = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (browseSaving) return;
-    const validationError = validateMinecraftUsername(browseUsername);
-    setBrowseError(validationError);
-    const sequence = ++browseSequence.current;
-    const previousResult = browseResult;
-    setBrowseResult(null);
-    if (previousResult) {
-    try {
-      await invoke("discard_skin_import", { importToken: previousResult.importToken });
-    } catch (error) {
-      setBrowseError(error instanceof Error ? error.message : String(error));
-      return;
-    }
-    }
-    if (validationError) return;
-    setBrowseLoading(true);
-    try {
-    const result = await invoke<MinecraftSkinLookup>("lookup_minecraft_skin", {
-      username: browseUsername.trim(),
-    });
-    if (browseSequence.current === sequence) setBrowseResult(result);
-    else {
-      await invoke("discard_skin_import", { importToken: result.importToken });
-    }
-    } catch (error) {
-    if (browseSequence.current === sequence) {
-      setBrowseError(error instanceof Error ? error.message : String(error));
-    }
-    } finally {
-    if (browseSequence.current === sequence) setBrowseLoading(false);
-    }
-  };
-
-  const clearMinecraftSkinSearch = async () => {
-    if (browseSaving) return;
-    browseSequence.current += 1;
-    const previousResult = browseResult;
-    setBrowseUsername("");
-    setBrowseResult(null);
-    setBrowseError(null);
-    setBrowseLoading(false);
-    if (previousResult) {
-      try {
-        await invoke("discard_skin_import", { importToken: previousResult.importToken });
-      } catch (error) {
-        setBrowseError(error instanceof Error ? error.message : String(error));
-      }
-    }
-  };
-
-  const useBrowseSkin = async () => {
-    if (!accountId || !browseResult || !isTauri()) {
-    setBrowseError(accountId
-      ? "Saving skins requires the Fable Launcher desktop app."
-      : "Select a launcher profile before saving this skin.");
-    return;
-    }
-    setBrowseSaving(true);
-    setBrowseError(null);
-    try {
-    const result = await invoke<SkinLibrary>("import_skin", {
-      accountId,
-      importToken: browseResult.importToken,
-      name: browseResult.suggestedName,
-      model: browseResult.model,
-    });
-    setLibrary(result);
-    setLibraryAccountId(accountId);
-    setCollection("saved");
-    setQuery("");
-    setTab("my-skins");
-    onSkinSelectionChange();
-    onShowToast(`${browseResult.username}'s skin was added to Saved Skins and selected for preview.`);
-    } catch (error) {
-    setBrowseError(error instanceof Error ? error.message : String(error));
-    } finally {
-    setBrowseSaving(false);
-    }
+  const stageImportPreview = (selected: SkinFilePreview) => {
+    setImportName(selected.suggestedName || "Imported skin");
+    setImportModel("auto-detect");
+    setImportPending(selected);
   };
 
   const beginImport = async () => {
@@ -320,21 +318,63 @@ export function Skins({
     }
     setImportError(null);
     setImportPending(null);
+    setImporting(true);
     try {
       const selected = await invoke<SkinFilePreview | null>("pick_skin_file");
-      if (!selected) return;
-      const sequence = ++importSequence.current;
-      setImportName(selected.suggestedName || "Imported skin");
-      setImportModel("auto-detect");
-      setImporting(true);
-      if (importSequence.current !== sequence) return;
-      setImportPending(selected);
+      if (selected) stageImportPreview(selected);
     } catch (error) {
       setImportError(error instanceof Error ? error.message : String(error));
     } finally {
       setImporting(false);
     }
   };
+
+  const stageDroppedSkin = async (path: string) => {
+    if (!accountId || !isTauri() || importing) return;
+    setImporting(true);
+    setImportError(null);
+    setImportPending(null);
+    try {
+      const selected = await invoke<SkinFilePreview>("prepare_skin_import_path", { path });
+      stageImportPreview(selected);
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "Unable to read the dropped skin PNG.");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab !== "my-skins" || !savedExpanded || !isTauri()) {
+      setSkinDropActive(false);
+      return;
+    }
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWebview().onDragDropEvent((event) => {
+      if (!active) return;
+      if (event.payload.type === "enter" || event.payload.type === "over") setSkinDropActive(true);
+      if (event.payload.type === "leave") setSkinDropActive(false);
+      if (event.payload.type === "drop") {
+        setSkinDropActive(false);
+        if (event.payload.paths.length !== 1) {
+          setImportError("Drop one skin PNG at a time.");
+          return;
+        }
+        void stageDroppedSkin(event.payload.paths[0]);
+      }
+    }).then((stop) => {
+      if (active) unlisten = stop;
+      else stop();
+    }).catch((error: unknown) => {
+      if (active) setImportError(error instanceof Error ? error.message : "Skin drag and drop is unavailable.");
+    });
+    return () => {
+      active = false;
+      setSkinDropActive(false);
+      unlisten?.();
+    };
+  }, [accountId, savedExpanded, tab]);
 
   const confirmImport = async () => {
     if (!accountId || !importPending) return;
@@ -374,40 +414,215 @@ export function Skins({
     }
   };
 
-  const confirmApplySkin = async () => {
-    if (!applySkinTarget || !applySkinModel || !isTauri()) return;
-    if (activeAccount?.accountType !== "microsoft" || activeAccount.id !== applySkinTarget.accountId) {
-      setApplySkinError("The selected Minecraft account changed. Close this dialog and try again.");
-      return;
+  const updateSavedSkinModel = async (skinId: string, model: "classic" | "slim"): Promise<boolean> => {
+    if (!accountId || !isTauri()) {
+      setActionError("Changing a saved skin's model type requires the Fable Launcher desktop app.");
+      return false;
     }
-    setApplySkinBusy(true);
-    setApplySkinError(null);
+    const targetAccountId = accountId;
+    setActionBusy(true);
+    setActionError(null);
     try {
-      const skin = await invoke<MinecraftSkinPreview>("apply_minecraft_skin", {
-        accountId: applySkinTarget.accountId,
-        skinId: applySkinTarget.skinId,
-        model: applySkinModel,
-      });
-      if (activeAccount.id === applySkinTarget.accountId) {
-        setProfileSkin({ accountId: applySkinTarget.accountId, skin });
-        setProfileSkinError(null);
-        setApplySkinTarget(null);
-        onShowToast("Minecraft confirmed the active account skin.");
-        try {
-          const updatedLibrary = await invoke<SkinLibrary>("list_skins", {
-            accountId: applySkinTarget.accountId,
-          });
+      const updated = await invoke<SkinLibrary>("set_skin_model", { accountId: targetAccountId, skinId, model });
+      if (activeAccountIdRef.current !== targetAccountId) return false;
+      setLibrary(updated);
+      setLibraryAccountId(targetAccountId);
+      onSkinSelectionChange();
+      return true;
+    } catch (error) {
+      if (activeAccountIdRef.current === targetAccountId) {
+        setActionError(error instanceof Error ? error.message : "Unable to update the saved skin model type.");
+      }
+      return false;
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const runMicrosoftApplication: RunMicrosoftApplication = async (targetAccountId, request) => {
+    const startedAt = Date.now();
+    if (!applicationCooldownManager.tryBegin(targetAccountId, startedAt)) {
+      throw new Error(applicationCooldown.message ?? "Another Minecraft appearance update is in progress.");
+    }
+    setCooldownNow(startedAt);
+    try {
+      const result = await request();
+      applicationCooldownManager.complete(targetAccountId, { kind: "success" }, Date.now());
+      return result;
+    } catch (error) {
+      const rateLimit = parseMinecraftRateLimitError(error);
+      applicationCooldownManager.complete(targetAccountId, rateLimit
+        ? { kind: "rate-limited", retryAfterMs: rateLimit.retryAfterMs }
+        : { kind: "failure" }, Date.now());
+      throw rateLimit ? new Error(rateLimit.message) : error;
+    } finally {
+      setCooldownNow(Date.now());
+    }
+  };
+
+  const applyMinecraftSkin = async (target: { accountId: string; skinId: string }) => {
+    if (
+      activeAccount?.accountType !== "microsoft"
+      || !activeAccount.minecraftProfile
+      || activeAccount.requiresReauthentication
+      || activeAccount.id !== target.accountId
+      || activeAccountIdRef.current !== target.accountId
+      || !isTauri()
+    ) {
+      throw new Error("Sign in again with a Microsoft account that owns a Minecraft Java profile.");
+    }
+    const skin = await runMicrosoftApplication(target.accountId, () =>
+      invoke<MinecraftSkinPreview>("apply_minecraft_skin", target));
+    if (activeAccountIdRef.current !== target.accountId) return skin;
+    setProfileSkin({ accountId: target.accountId, skin });
+    setProfileSkinError(null);
+    onSkinSelectionChange();
+    onShowToast("Minecraft confirmed the active account skin.");
+    void invoke<SkinLibrary>("list_skins", { accountId: target.accountId })
+      .then((updatedLibrary) => {
+        if (activeAccountIdRef.current === target.accountId) {
           setLibrary(updatedLibrary);
-          setLibraryAccountId(applySkinTarget.accountId);
-        } catch (error) {
+          setLibraryAccountId(target.accountId);
+        }
+      })
+      .catch((error: unknown) => {
+        if (activeAccountIdRef.current === target.accountId) {
           setLibraryError(error instanceof Error ? error.message : String(error));
         }
+      });
+    return skin;
+  };
+
+  const applyMinecraftDefaultSkin = async (target: { accountId: string; defaultSkinId: string }) => {
+    if (
+      activeAccount?.accountType !== "microsoft"
+      || !activeAccount.minecraftProfile
+      || activeAccount.requiresReauthentication
+      || activeAccount.id !== target.accountId
+      || activeAccountIdRef.current !== target.accountId
+      || !isTauri()
+    ) {
+      throw new Error("Sign in again with a Microsoft account that owns a Minecraft Java profile.");
+    }
+    const skin = await runMicrosoftApplication(target.accountId, () =>
+      invoke<MinecraftSkinPreview>("apply_minecraft_default_skin", target));
+    if (activeAccountIdRef.current !== target.accountId) return skin;
+    setProfileSkin({ accountId: target.accountId, skin });
+    setProfileSkinError(null);
+    onSkinSelectionChange();
+    onShowToast("Minecraft confirmed the active account skin.");
+    void invoke<SkinLibrary>("list_skins", { accountId: target.accountId })
+      .then((updatedLibrary) => {
+        if (activeAccountIdRef.current === target.accountId) {
+          setLibrary(updatedLibrary);
+          setLibraryAccountId(target.accountId);
+        }
+      })
+      .catch((error: unknown) => {
+        if (activeAccountIdRef.current === target.accountId) {
+          setLibraryError(error instanceof Error ? error.message : String(error));
+        }
+      });
+    return skin;
+  };
+
+  const applyOfflineSkin = async (
+    targetAccountId: string,
+    skinId: string | null,
+    defaultSkinId: string | null,
+  ) => {
+    if (activeAccount?.accountType !== "offline" || activeAccountIdRef.current !== targetAccountId || !isTauri()) {
+      throw new Error("Select this Offline account in Fable Launcher to apply its local skin.");
+    }
+    const updated = await invoke<SkinLibrary>("apply_offline_skin", {
+      accountId: targetAccountId,
+      skinId,
+      defaultSkinId,
+    });
+    if (!isOfflineSkinConfirmed(updated, skinId, defaultSkinId)) {
+      throw new Error("Fable did not confirm the requested Offline skin as active. Try applying it again.");
+    }
+    if (activeAccountIdRef.current !== targetAccountId) {
+      throw new Error("The active account changed before the local skin could be applied.");
+    }
+    setLibrary(updated);
+    setLibraryAccountId(targetAccountId);
+    onSkinSelectionChange();
+    onShowToast("Skin is set for the next Fable-managed launch. Restart Minecraft if it is already running; other players may not see it.");
+    return updated;
+  };
+
+  const applyBrowseSkin = (skin: SkinEntry) => applyMinecraftSkin({
+    accountId: activeAccount?.id ?? "",
+    skinId: skin.id,
+  });
+
+  const applyBrowseSkinForAccount = async (skin: SkinEntry) => {
+    if (activeAccount?.accountType !== "offline") return applyBrowseSkin(skin);
+    const updated = await applyOfflineSkin(activeAccount.id, skin.id, null);
+    return { savedSkinId: skin.id, model: updated.skins.find((entry) => entry.id === skin.id)?.model ?? skin.model };
+  };
+
+  const applySelectedLibrarySkin = async () => {
+    if (!accountId || !currentSkinSelectionKey || (!selectedSkin && !selectedDefaultSkin) || skinApplyInFlightRef.current) return;
+    const targetAccountId = accountId;
+    const selectionKey = currentSkinSelectionKey;
+    skinApplyInFlightRef.current = true;
+    dispatchSkinApply({ type: "start", selectionKey });
+    setActionError(null);
+    try {
+      if (accountType === "offline") {
+        await applyOfflineSkin(targetAccountId, selectedSkin?.id ?? null, selectedDefaultSkin?.id ?? null);
+      } else if (selectedSkin) {
+        await applyMinecraftSkin({ accountId: targetAccountId, skinId: selectedSkin.id });
+      } else if (selectedDefaultSkin) {
+        await applyMinecraftDefaultSkin({ accountId: targetAccountId, defaultSkinId: selectedDefaultSkin.id });
+      }
+      if (activeAccountIdRef.current === targetAccountId) {
+        dispatchSkinApply({ type: "success", selectionKey, skinId: selectedSkinIdentity ?? "" });
       }
     } catch (error) {
-      setApplySkinError(error instanceof Error ? error.message : String(error));
+      if (activeAccountIdRef.current === targetAccountId) {
+        dispatchSkinApply({
+          type: "failure",
+          selectionKey,
+          error: error instanceof Error ? error.message : "Unable to apply this skin.",
+        });
+      }
     } finally {
-      setApplySkinBusy(false);
+      skinApplyInFlightRef.current = false;
     }
+  };
+
+  const saveBrowseSkin = async (selection: BrowseSkinSelection, model: SkinModel) => {
+    if (!accountId || !isTauri()) throw new Error("Select a profile in the Fable Launcher desktop app to save this skin.");
+    const name = selection.kind === "mosaicary"
+      ? limitedSkinName(selection.skin.name)
+      : limitedSkinName(`${selection.lookup.username} skin`);
+    const attribution: SkinAttribution | null = selection.kind === "mosaicary"
+      ? {
+        provider: "mosaicary",
+        name: selection.skin.author?.name ?? selection.skin.publisher?.name ?? null,
+        author: selection.skin.author?.name ?? null,
+        publisher: selection.skin.publisher?.name ?? null,
+        page: selection.skin.page,
+        license: selection.skin.license,
+      }
+      : null;
+    const result = await invoke<SkinLibrary>("import_skin", {
+      accountId,
+      importToken: selection.preview.importToken,
+      name,
+      model,
+      attribution,
+      selectAfterImport: false,
+    });
+    setLibrary(result);
+    setLibraryAccountId(accountId);
+    const entry = result.skins.find((skin) => skin.id === result.lastImportedSkinId);
+    if (!entry) throw new Error("The imported skin was not returned by the skin library.");
+    onShowToast(`“${entry.name}” was added to Saved Skins.`);
+    return entry;
   };
 
   const selectDefaultSkin = async (skinId: string) => {
@@ -503,10 +718,18 @@ export function Skins({
   };
 
   return (
-    <div className="page-container skins-page">
+    <div className={`page-container skins-page${tab === "browse" ? " skins-page-browse" : ""}`}>
       <header className="skins-heading">
-        <div>
-          <h2>Skins</h2>
+        <div className="skins-heading-copy">
+          <div className="skins-heading-title-row">
+            <h2>Skins</h2>
+            {tab === "browse" ? (
+              <div className="skins-heading-brand" aria-label="Mosaicary, powered by Mosaicary">
+                <span className="skins-heading-brand-name">Mosaicary</span>
+                <span className="skins-heading-brand-powered">Powered by Mosaicary</span>
+              </div>
+            ) : null}
+          </div>
           <p>Manage your Minecraft appearance</p>
         </div>
       </header>
@@ -527,78 +750,52 @@ export function Skins({
         ))}
       </nav>
 
-      <div className={`skins-workspace${tab !== "my-skins" ? " skins-workspace-placeholder" : ""}`}>
-        <SkinPreview
-          textureDataUrl={currentTexture}
-          capeTextureDataUrl={tab === "capes" ? selectedCape?.textureDataUrl ?? null : null}
-          model={currentModel}
-          label={previewLabel}
-          capeRotationSpeed={savedCapePreviewSettings.rotationSpeed}
-          showCapeControls={tab === "capes"}
+      {tab === "browse" ? (
+        <MosaicaryBrowser
+          activeAccount={activeAccount}
+          activeMinecraftSkin={currentProfileSkin}
+          activeLocalSkinId={accountType === "offline" ? profileLibrary.activeOfflineSkinId ?? null : null}
+          activeSkinLoading={profileSkinLoading || (accountType === "offline" && libraryLoading)}
+          savedSkins={profileLibrary.skins}
+          fallbackTextureDataUrl={currentTexture}
+          fallbackModel={currentModel}
+          fallbackLabel={previewLabel}
+                  applicationCooldown={applicationCooldown}
+                  onMicrosoftRateLimit={handleMicrosoftRateLimit}
+          reducedMotion={reducedMotion}
+          onSavedSkinModelChange={updateSavedSkinModel}
+          onSave={saveBrowseSkin}
+          onApply={applyBrowseSkinForAccount}
+          onSignIn={onSignIn}
         />
+      ) : (
+        <div className="skins-workspace">
+          <SkinPreview
+            textureDataUrl={currentTexture}
+            capeTextureDataUrl={tab === "capes" ? selectedCape?.textureDataUrl ?? null : null}
+            model={currentModel}
+            label={previewLabel}
+            reducedMotion={reducedMotion}
+            modelEditName={selectedSkin?.name ?? null}
+            onModelChange={selectedSkin ? (model) => updateSavedSkinModel(selectedSkin.id, model) : undefined}
+            showCapeControls={tab === "capes"}
+          />
 
-        {tab === "my-skins" ? (
+          {tab === "my-skins" ? (
           <div className="skins-library-column">
             <section className="skin-library-panel" aria-label="My skins library">
-              <nav className="skin-collection-tabs" role="tablist" aria-label="Skin collections">
-                {SKIN_COLLECTIONS.map(({ id, label }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    className={`skin-collection-tab${collection === id ? " active" : ""}`}
-                    aria-selected={collection === id}
-                    onClick={() => { setCollection(id); setQuery(""); setMenuSkinId(null); }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </nav>
-              <div className="skin-library-header">
-                <div className="skin-library-title">
-                  <h3>{collection === "saved" ? "Saved Skins" : "Default Skins"}</h3>
-                  <p>
-                    {collection === "saved"
-                      ? `Imported and account skins saved for ${accountLabel}.`
-                      : "Bundled Minecraft skins, available offline and read-only."}
-                  </p>
-                </div>
+              <div className="skin-library-tools">
                 <label className="skin-search">
                   <Search size={17} aria-hidden="true" />
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder={`Search ${collection === "saved" ? "saved" : "default"} skins...`}
-                    aria-label="Search skins"
-                  />
+                  <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search skins..." aria-label="Search skins" />
                 </label>
                 <div className="skin-view-switch" role="group" aria-label="Skin library view">
-                  <button type="button" className={view === "grid" ? "active" : ""} onClick={() => setView("grid")} aria-label="Grid view" aria-pressed={view === "grid"} title="Grid view">
-                    <Grid2X2 size={18} />
-                  </button>
-                  <button type="button" className={view === "list" ? "active" : ""} onClick={() => setView("list")} aria-label="List view" aria-pressed={view === "list"} title="List view">
-                    <List size={18} />
-                  </button>
+                  <button type="button" className={view === "grid" ? "active" : ""} onClick={() => setView("grid")} aria-label="Grid view" aria-pressed={view === "grid"} title="Grid view"><Grid2X2 size={18} /></button>
+                  <button type="button" className={view === "list" ? "active" : ""} onClick={() => setView("list")} aria-label="List view" aria-pressed={view === "list"} title="List view"><List size={18} /></button>
                 </div>
-                {collection === "saved" ? (
-                  <Button type="button" variant="secondary" onClick={() => void beginImport()} disabled={importing || libraryLoading}>
-                    {importing ? "Checking..." : "Import"}
-                  </Button>
-                ) : null}
-                {collection === "saved" && activeAccount?.accountType === "microsoft" && selectedSkin ? (
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setApplySkinTarget({ accountId: activeAccount.id, skinId: selectedSkin.id });
-                      setApplySkinModel(selectedSkin.model === "auto-detect" ? "" : selectedSkin.model);
-                      setApplySkinError(null);
-                    }}
-                    disabled={applySkinBusy || libraryLoading}
-                  >
-                    Apply to Minecraft Account
-                  </Button>
-                ) : null}
+                <div className="skin-apply-controls">
+                  <Button type="button" variant={skinIsApplied || skinApplicationPhase === "applied" ? "secondary" : "primary"} disabled={skinApplyButtonDisabled} onClick={() => void applySelectedLibrarySkin()} aria-label={skinApplyButtonLabel}>{skinApplyButtonLabel}</Button>
+                </div>
               </div>
 
               {libraryError ? <p className="skin-inline-message error" role="alert">{libraryError}</p> : null}
@@ -606,161 +803,72 @@ export function Skins({
               {actionError ? <p className="skin-inline-message error" role="alert">{actionError}</p> : null}
               {profileSkinError ? <p className="skin-inline-message" role="status">Account skin unavailable: {profileSkinError}</p> : null}
               {textureError ? <p className="skin-inline-message" role="alert">{textureError}</p> : null}
+              {skinApplicationStateMatches && skinApplyState.error ? <p className="skin-inline-message error" role="alert">{skinApplyState.error}</p> : null}
 
               {libraryLoading ? (
-                <div className="skin-library-loading" role="status" aria-live="polite">
-                  <span className="skin-loading-block" />
-                  <span>Loading this profile's skins...</span>
-                </div>
+                <div className="skin-library-loading" role="status" aria-live="polite"><span className="skin-loading-block" /><span>Loading this profile's skins...</span></div>
               ) : (
-                <div className={`skin-card-grid ${view === "list" ? "list-view" : ""}`} onScroll={() => setMenuSkinId(null)}>
-                  {collection === "saved" && showUnlistedCurrentSkin ? (
-                    <SkinLibraryCard
-                      name="Current Skin"
-                      model={currentProfileSkin.model}
-                      label="Current Minecraft skin"
-                      selectLabel="Preview current Minecraft account skin"
-                      active
-                      selected={!profileLibrary.selectedSkinId && !profileLibrary.selectedDefaultSkinId}
-                      onSelect={() => void selectSkin(null)}
-                      textureDataUrl={currentProfileSkin.textureDataUrl}
-                      fallbackDataUrl={currentProfileSkin.thumbnailDataUrl}
-                    />
-                  ) : null}
-                  {collection === "saved" ? filteredSkins.map((skin) => (
-                    <SkinLibraryCard
-                      key={skin.id}
-                      name={skin.name}
-                      model={skin.model}
-                      label={skin.name}
-                      selectLabel={`Preview ${skin.name}, ${getSkinModelLabel(skin.model)} arms`}
-                      selected={profileLibrary.selectedSkinId === skin.id}
-                      active={currentProfileSkin?.savedSkinId === skin.id}
-                      onSelect={() => void selectSkin(skin.id)}
-                      accountId={accountId ?? undefined}
-                      skinId={skin.id}
-                      fallbackDataUrl={skin.thumbnailDataUrl}
-                      menuExpanded={menuSkinId === skin.id}
-                      onMenuToggle={(event) => toggleSkinMenu(event, skin.id)}
-                    />
-                  )) : null}
-                  {collection === "defaults" ? filteredDefaultSkins.map((skin) => (
-                    <SkinLibraryCard
-                      key={skin.id}
-                      name={skin.name}
-                      model={skin.model}
-                      label={skin.name}
-                      selectLabel={`Use ${skin.name} as this profile's default skin`}
-                      selected={profileLibrary.selectedDefaultSkinId === skin.id}
-                      onSelect={() => void selectDefaultSkin(skin.id)}
-                      textureDataUrl={skin.textureUrl}
-                    />
-                  )) : null}
-                  {collection === "saved" && !profileLibrary.skins.length && !showUnlistedCurrentSkin ? (
-                    <div className="skin-empty-state">
-                      <Shirt size={25} aria-hidden="true" />
-                      <p>No saved skins for this profile yet.</p>
-                      <span>Import a 64 × 64 or legacy 64 × 32 PNG, or connect a Microsoft account to save its current skin.</span>
+                <>
+                  <section className="skin-collection-section">
+                    <h3 className="skin-section-heading">
+                      <button id="saved-skins-toggle" type="button" className="skin-section-toggle" aria-expanded={savedExpanded} aria-controls="saved-skins-content" onClick={() => { const next = !savedExpanded; setSavedExpanded(next); writeExpandedPreference(SAVED_SKINS_EXPANDED_KEY, next); }}>
+                        <span>Saved Skins</span><span className="skin-section-count">{profileLibrary.skins.length}</span><ChevronDown size={17} aria-hidden="true" />
+                      </button>
+                    </h3>
+                    <div id="saved-skins-content" className={`skin-section-content${savedExpanded ? " expanded" : ""}`} aria-hidden={!savedExpanded} inert={!savedExpanded}>
+                      <div className={`skin-section-content-inner skin-card-grid ${view === "list" ? "list-view" : ""}${skinDropActive ? " drop-active" : ""}`} onScroll={() => setMenuSkinId(null)}>
+                        <button type="button" className="skin-import-tile" onClick={() => void beginImport()} disabled={importing || libraryLoading}>
+                          <span className="skin-import-icon"><Plus size={20} aria-hidden="true" /></span>
+                          <span className="skin-import-copy">
+                            <span className="skin-import-title">Add Skin</span>
+                          </span>
+                        </button>
+                        {showUnlistedCurrentSkin ? (
+                          <SkinLibraryCard name="Current Skin" model={currentProfileSkin.model} label="Current Minecraft skin" selectLabel="Preview current Minecraft account skin" active selected={!profileLibrary.selectedSkinId && !profileLibrary.selectedDefaultSkinId} onSelect={() => void selectSkin(null)} textureDataUrl={currentProfileSkin.textureDataUrl} fallbackDataUrl={currentProfileSkin.thumbnailDataUrl} />
+                        ) : null}
+                        {filteredSkins.map((skin) => (
+                          <SkinLibraryCard key={skin.id} name={skin.name} model={skin.model} label={skin.name} selectLabel={`Preview ${skin.name}, ${getSkinModelLabel(skin.model)} arms`} selected={profileLibrary.selectedSkinId === skin.id} active={accountType === "offline" ? profileLibrary.activeOfflineSkinId === skin.id : currentProfileSkin?.savedSkinId === skin.id} onSelect={() => void selectSkin(skin.id)} accountId={accountId ?? undefined} skinId={skin.id} fallbackDataUrl={skin.thumbnailDataUrl} menuExpanded={menuSkinId === skin.id} onMenuToggle={(event) => toggleSkinMenu(event, skin.id)} />
+                        ))}
+                        {!profileLibrary.skins.length && !showUnlistedCurrentSkin ? (
+                          <div className="skin-empty-state"><Shirt size={25} aria-hidden="true" /><p>No saved skins for this profile yet.</p><span>Import a 64 × 64 or legacy 64 × 32 PNG, or connect a Microsoft account to save its current skin.</span></div>
+                        ) : filteredSkins.length === 0 && !showUnlistedCurrentSkin && query.trim() ? <p className="skin-search-empty">No saved skins match “{query.trim()}”.</p> : null}
+                      </div>
                     </div>
-                  ) : collection === "saved" && filteredSkins.length === 0 && !showUnlistedCurrentSkin && query.trim() ? (
-                    <p className="skin-search-empty">No saved skins match “{query.trim()}”.</p>
-                  ) : null}
-                  {collection === "defaults" && filteredDefaultSkins.length === 0 ? (
-                    <p className="skin-search-empty">No default skins match “{query.trim()}”.</p>
-                  ) : null}
-                </div>
+                  </section>
+
+                  <section className="skin-collection-section">
+                    <h3 className="skin-section-heading">
+                      <button id="default-skins-toggle" type="button" className="skin-section-toggle" aria-expanded={defaultsExpanded} aria-controls="default-skins-content" onClick={() => { const next = !defaultsExpanded; setDefaultsExpanded(next); writeExpandedPreference(DEFAULT_SKINS_EXPANDED_KEY, next); }}>
+                        <span>Default Skins</span><span className="skin-section-count">{DEFAULT_SKINS.length}</span><ChevronDown size={17} aria-hidden="true" />
+                      </button>
+                    </h3>
+                    <div id="default-skins-content" className={`skin-section-content${defaultsExpanded ? " expanded" : ""}`} aria-hidden={!defaultsExpanded} inert={!defaultsExpanded}>
+                      <div className={`skin-section-content-inner skin-card-grid ${view === "list" ? "list-view" : ""}`}>
+                        {filteredDefaultSkins.map((skin) => (
+                          <SkinLibraryCard key={skin.id} name={skin.name} model={skin.model} label={skin.name} selectLabel={`Use ${skin.name} as this profile's default skin`} selected={profileLibrary.selectedDefaultSkinId === skin.id} active={accountType === "offline" ? profileLibrary.activeOfflineDefaultSkinId === skin.id : currentProfileSkin?.defaultSkinId === skin.id} onSelect={() => void selectDefaultSkin(skin.id)} textureDataUrl={skin.textureUrl} />
+                        ))}
+                        {filteredDefaultSkins.length === 0 ? <p className="skin-search-empty">No default skins match “{query.trim()}”.</p> : null}
+                      </div>
+                    </div>
+                  </section>
+                </>
               )}
 
-              <p className="skin-runtime-note">
-                <Info size={14} aria-hidden="true" />
-                Saved skins stay in this account's library. Apply a saved skin explicitly to change a Microsoft Minecraft profile; the change can affect other launchers too. Offline skins and capes use a launch-local provider without a skin mod; exact Minecraft and loader rendering compatibility has not yet been smoke-tested.
-              </p>
+              <p className="skin-runtime-note"><Info size={14} aria-hidden="true" />Applying to a Microsoft account changes that profile and can affect other launchers. Offline skins apply only to Fable-managed launches; other players may not see them. Capes are available only from a signed-in Microsoft Minecraft profile.</p>
             </section>
           </div>
-        ) : tab === "browse" ? (
-          <section className="skin-browse-panel" aria-labelledby="skin-browse-heading">
-            <header className="skin-browse-heading">
-              <h3 id="skin-browse-heading">Browse Minecraft skins</h3>
-              <p>Look up a Java player's current public skin by username.</p>
-            </header>
-            <form className="skin-browse-form" onSubmit={(event) => void searchMinecraftSkin(event)}>
-              <label className="skin-browse-label" htmlFor="minecraft-skin-username">Minecraft username</label>
-              <div className="skin-browse-search-row">
-                <input
-                  id="minecraft-skin-username"
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={16}
-                  disabled={browseSaving}
-                  placeholder="Enter Minecraft username"
-                  value={browseUsername}
-                  onChange={(event) => {
-                    setBrowseUsername(event.target.value);
-                    if (browseError) setBrowseError(null);
-                  }}
-                  aria-invalid={Boolean(browseError)}
-                  aria-describedby={browseError ? "skin-browse-error" : undefined}
-                />
-                <Button type="submit" disabled={browseLoading || browseSaving}>
-                  {browseLoading ? "Searching..." : "Search"}
-                </Button>
-              </div>
-            </form>
-            {browseLoading ? (
-              <div className="skin-browse-status" role="status" aria-live="polite">
-                <span className="skin-loading-block" />
-                <span>Looking up the public Minecraft profile and skin...</span>
-              </div>
-            ) : null}
-            {browseError ? (
-              <div className="skin-browse-error" id="skin-browse-error" role="alert">
-                <p>{browseError}</p>
-                {browseResult ? <Button type="button" onClick={() => void useBrowseSkin()} disabled={browseSaving}>Retry Use Skin</Button> : null}
-              </div>
-            ) : null}
-            {browseResult ? (
-              <div className="skin-browse-result">
-                <div className="skin-browse-result-heading">
-                  <div>
-                    <h4>{browseResult.username}</h4>
-                    <p>Minecraft Java profile skin</p>
-                  </div>
-                  <button type="button" className="skin-browse-clear" onClick={() => void clearMinecraftSkinSearch()} disabled={browseSaving}>Search another</button>
-                </div>
-                <div className="skin-browse-result-card">
-                  <SkinLibraryCard
-                    name={browseResult.username}
-                    model={browseResult.model}
-                    label={`Minecraft skin for ${browseResult.username}`}
-                    selectLabel={`Preview ${browseResult.username}'s Minecraft skin`}
-                    selected
-                    onSelect={() => undefined}
-                    textureDataUrl={browseResult.textureDataUrl}
-                  />
-                </div>
-                {!browseResult.modelKnown ? (
-                  <p className="skin-browse-note">Arm model metadata was not provided. Preview uses the classic-arm fallback.</p>
-                ) : null}
-                <p className="skin-browse-note">Use Skin saves this appearance for compatible modded instances launched with an offline profile. It does not change an official Minecraft account skin.</p>
-                <Button type="button" onClick={() => void useBrowseSkin()} disabled={browseSaving}>
-                  {browseSaving ? "Saving..." : "Use Skin"}
-                </Button>
-              </div>
-            ) : !browseLoading && !browseError ? (
-              <div className="skin-browse-empty">
-                <Search size={23} aria-hidden="true" />
-                <p>Search by Minecraft Java username to preview a public skin.</p>
-              </div>
-            ) : null}
-          </section>
         ) : (
           <CapeLibrarySection
             activeAccount={activeAccount}
+            applicationCooldown={applicationCooldown}
+            onMicrosoftRateLimit={handleMicrosoftRateLimit}
+            runMicrosoftApplication={runMicrosoftApplication}
             onCapePreviewChange={handleCapePreviewChange}
+            onSignIn={onSignIn}
           />
         )}
-      </div>
+        </div>
+      )}
 
       {menuSkinId && menuPosition ? createPortal(
         <div
@@ -774,42 +882,6 @@ export function Skins({
         </div>,
         document.body,
       ) : null}
-
-      <Modal
-        isOpen={applySkinTarget !== null}
-        title="Apply skin to Minecraft account?"
-        titleIcon={<Shirt size={17} />}
-        onClose={() => { if (!applySkinBusy) { setApplySkinTarget(null); setApplySkinError(null); } }}
-        className="skin-dialog"
-      >
-        {applySkinTarget ? (
-          <div className="skin-import-form">
-            <p>
-              This uploads the selected skin and changes the skin on your official Minecraft Java profile.
-              The change may also appear in other Minecraft launchers and clients using this account.
-            </p>
-            <label>
-              Player model
-              <select
-                value={applySkinModel}
-                onChange={(event) => setApplySkinModel(event.target.value as SkinModel | "")}
-                disabled={applySkinBusy}
-              >
-                <option value="">Choose a model</option>
-                <option value="classic">Classic arms</option>
-                <option value="slim">Slim arms</option>
-              </select>
-            </label>
-            {applySkinError ? <p className="skin-inline-message error" role="alert">{applySkinError}</p> : null}
-            <div className="modal-actions">
-              <Button type="button" variant="ghost" onClick={() => setApplySkinTarget(null)} disabled={applySkinBusy}>Cancel</Button>
-              <Button type="button" onClick={() => void confirmApplySkin()} disabled={applySkinBusy || !applySkinModel}>
-                {applySkinBusy ? "Applying..." : "Confirm and apply"}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
 
       <Modal
         isOpen={importPending !== null}

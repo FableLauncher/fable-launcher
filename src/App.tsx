@@ -1649,12 +1649,8 @@ function LauncherApp({
           activeAccount={activeProfile}
           onShowToast={showToast}
           onSkinSelectionChange={() => setAvatarRefreshKey((value) => value + 1)}
-          capePreviewSettings={{
-            mode: launcherPreferences.capePreviewMode,
-            flying: launcherPreferences.capeFlyingPreview,
-            autoRotate: launcherPreferences.capeAutoRotate,
-            rotationSpeed: launcherPreferences.capeRotationSpeedTenths / 10,
-          }}
+          onSignIn={beginMicrosoftSignIn}
+          reducedMotion={launcherPreferences.reducedMotion}
         />;
       case "downloads":
         return <Downloads

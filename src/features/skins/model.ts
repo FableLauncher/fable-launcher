@@ -14,7 +14,7 @@ export interface CapePreviewSettings {
 export interface CapeEntry {
   id: string;
   name: string;
-  source: "custom" | "official";
+  source: "official";
   textureDataUrl: string;
 }
 
@@ -23,12 +23,6 @@ export interface CapeLibrary {
   selectedCapeId: string;
   activeOfficialCapeId: string | null;
   warning: string | null;
-}
-
-export interface CapeFilePreview {
-  importToken: string;
-  suggestedName: string;
-  textureDataUrl: string;
 }
 
 export const DEFAULT_CAPE_PREVIEW_SETTINGS: CapePreviewSettings = {
@@ -58,16 +52,43 @@ export interface SkinEntry {
   importedAt: number;
   thumbnailDataUrl: string;
   origin?: "imported" | "minecraft-account" | "previous-account";
+  attribution?: SkinAttribution | null;
+}
+
+export interface SkinAttribution {
+  provider: "mosaicary";
+  name: string | null;
+  author?: string | null;
+  publisher?: string | null;
+  page: string;
+  license: string | null;
 }
 
 export interface SkinLibrary {
   skins: SkinEntry[];
   selectedSkinId: string | null;
   selectedDefaultSkinId?: string | null;
+  activeOfflineSkinId?: string | null;
+  activeOfflineDefaultSkinId?: string | null;
+  lastImportedSkinId?: string | null;
 }
 
 export function getSelectedSkinThumbnail(library: SkinLibrary): string | null {
   return library.skins.find((skin) => skin.id === library.selectedSkinId)?.thumbnailDataUrl ?? null;
+}
+
+export function getAppliedOfflineSkinAvatar(
+  library: SkinLibrary,
+  defaultSkins: readonly DefaultSkinEntry[],
+): { source: string; isHeadThumbnail: boolean } | null {
+  if (library.activeOfflineSkinId) {
+    const activeSkin = library.skins.find((skin) => skin.id === library.activeOfflineSkinId);
+    return activeSkin ? { source: activeSkin.thumbnailDataUrl, isHeadThumbnail: true } : null;
+  }
+  const activeDefaultSkin = defaultSkins.find((skin) => skin.id === library.activeOfflineDefaultSkinId);
+  return activeDefaultSkin
+    ? { source: activeDefaultSkin.textureUrl, isHeadThumbnail: false }
+    : null;
 }
 
 export interface DefaultSkinEntry {
@@ -87,6 +108,7 @@ export interface SkinFilePreview {
 export interface MinecraftSkinPreview extends SkinFilePreview {
   model: SkinModel;
   savedSkinId?: string | null;
+  defaultSkinId?: string | null;
 }
 
 export interface MinecraftSkinLookup extends MinecraftSkinPreview {

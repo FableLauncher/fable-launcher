@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { SkinModel } from "../../features/skins/model";
-import { getSkinThumbnail, retainSkinThumbnailRenderer } from "../../features/skins/thumbnail-renderer";
+import { getSkinThumbnail, retainSkinThumbnailRenderer, SKIN_CARD_RENDER_SIZE } from "../../features/skins/thumbnail-renderer";
 
 interface SkinThumbnailProps {
   accountId?: string;
@@ -69,7 +69,7 @@ export function SkinThumbnail({
 
   return (
     <span ref={containerRef} className="skin-card-thumbnail" role="img" aria-label={`${label} full-body skin preview`}>
-      {thumbnail ? <img src={thumbnail} alt="" draggable={false} /> : <span className="skin-thumbnail-loading" aria-hidden="true" />}
+      {thumbnail ? <img src={thumbnail} alt="" width={SKIN_CARD_RENDER_SIZE} height={SKIN_CARD_RENDER_SIZE} draggable={false} /> : <span className="skin-thumbnail-loading" aria-hidden="true" />}
     </span>
   );
 }

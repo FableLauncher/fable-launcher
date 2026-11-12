@@ -6,7 +6,9 @@ The skin library has two collections: **Saved Skins** (imports and account skins
 
 Fable saves the authenticated profile's current skin into that account's existing Saved Skins library when it loads the profile. Before an account skin update, it fetches and persists the currently active PNG and model, or verifies that an identical texture/model is already saved. If fetching or saving that skin fails, Fable stops before upload and reports the error. Matching uses decoded texture pixels and model, so the same appearance reuses its existing entry rather than creating duplicates. Selecting or previewing a saved skin does not contact Minecraft.
 
-The **Apply to Minecraft Account** action requires confirmation, including the effect on other launchers, before it uploads the PNG. The backend validates the saved asset and account type, requires an explicit Classic or Slim model, uploads it, refreshes the authenticated profile, and only returns success when the refreshed active skin matches the submitted pixels and model. The UI then displays that refreshed profile skin. On an error, the previously displayed skin remains in place; upload acceptance alone is not treated as confirmation.
+Selecting a Saved or Default skin changes the preview only. **Apply Skin** is a separate action shared by both collections. Microsoft accounts upload through the Rust skin service, which requires an explicit Classic or Slim model for saved skins and confirms the refreshed profile matches the submitted texture/model before returning success. Bundled Default Skins use the same verified upload path and infer their model from the bundled PNG. Offline accounts persist a separate active skin identity; the local appearance provider reads that applied identity at launch, not the current preview selection. Offline appearance is local and is not guaranteed to be visible to other players. Browse **Apply Skin** saves an unsaved community skin first, reusing an existing texture match and preserving Mosaicary author, publisher, page, and licence metadata. A saved community skin remains available if a subsequent application fails, and failures can be retried.
+
+Selecting an owned cape changes the player preview only. **Apply Cape** is the separate action that activates the selected owned cape. Fable updates its active state only after the authenticated profile confirms the operation.
 
 The implementation uses:
 
@@ -21,7 +23,7 @@ Microsoft access and refresh tokens are only obtained and refreshed in Rust thro
 
 ## Offline accounts and mod-loader support
 
-Offline skins and custom capes remain account-scoped and use the existing Saved Skins and cape libraries. On launch, Fable reads the selected local PNG bytes and model metadata, then starts a per-launch Yggdrasil-compatible HTTP service bound to `127.0.0.1` on an operating-system-assigned port. It registers only that offline profile and its selected textures. The profile UUID is the existing name-based offline UUID; it is not regenerated. A selected Slim skin receives `model: "slim"` metadata, Classic skins omit that metadata, a selected cape is included as `CAPE`, and No Cape omits it. PNGs served to Minecraft are decoded and re-encoded to strip unrelated PNG chunks.
+Offline skins remain account-scoped in Saved Skins. Selecting a saved or bundled skin changes only the preview; **Apply Skin** persists it as that Offline account's active local appearance. Fable-managed launches read the active PNG and model metadata, then start a per-launch Yggdrasil-compatible HTTP service bound to `127.0.0.1` on an operating-system-assigned port. The currently applied appearance is independent from the most recently previewed selection. The service registers only that offline profile and applied skin. The profile UUID is the existing name-based offline UUID; it is not regenerated. A selected Slim skin receives `model: "slim"` metadata, Classic skins omit that metadata, and PNGs served to Minecraft are decoded and re-encoded to strip unrelated PNG chunks. Capes are Microsoft-account-only: the Capes section does not load or display local cape data for Offline accounts, and the offline appearance provider does not supply cape textures.
 
 Fable uses Authlib-Injector at the Authlib/profile-texture layer. It is a Java agent, not a Minecraft mod: no skin-related JAR is added to an instance's `mods` directory. The server and its ephemeral RSA signing key are isolated to a single launch. The service exposes root metadata, `/status`, `POST /api/profiles/minecraft`, `GET /sessionserver/session/minecraft/profile/{uuid}`, and `GET /textures/{sha256}`. It does not proxy remote URLs or accept arbitrary file paths. If provider startup or artifact verification fails, Fable emits a clear appearance warning and allows the game to launch without the requested local appearance. The service is stopped when that game process exits or process creation fails.
 
@@ -36,15 +38,15 @@ Fable uses Authlib-Injector at the Authlib/profile-texture layer. It is a Java a
 
 ### Compatibility and verification status
 
-The integration shares the launch path across loader types and injects the agent as a JVM argument before the main class, only for offline profiles with a selected skin or cape. It also sets Authlib-Injector's documented `-Dauthlibinjector.noLogFile` option so agent logs are not written into the instance working directory. The game is not blocked when the optional provider cannot be prepared. The agent release notes mention fixes for Minecraft 26.3 snapshots 2 and 3; that is not evidence that all Minecraft versions or loader wrappers work.
+The integration shares the launch path across loader types and injects the agent as a JVM argument before the main class, only for offline profiles with a selected skin. It also sets Authlib-Injector's documented `-Dauthlibinjector.noLogFile` option so agent logs are not written into the instance working directory. The game is not blocked when the optional provider cannot be prepared. The agent release notes mention fixes for Minecraft 26.3 snapshots 2 and 3; that is not evidence that all Minecraft versions or loader wrappers work.
 
 | Minecraft release | Loader | Java runtime | Result |
 |---|---|---|---|
-| None yet | Vanilla | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; in-game skin and cape rendering unverified |
-| None yet | Fabric | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; loader launch and rendering unverified |
-| None yet | Quilt | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; loader launch and rendering unverified |
-| None yet | Forge | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; loader launch and rendering unverified |
-| None yet | NeoForge | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; loader launch and rendering unverified |
+| None yet | Vanilla | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; in-game skin rendering unverified |
+| None yet | Fabric | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; loader launch and skin rendering unverified |
+| None yet | Quilt | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; loader launch and skin rendering unverified |
+| None yet | Forge | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; loader launch and skin rendering unverified |
+| None yet | NeoForge | Minecraft-selected runtime (agent targets Java 8) | Provider/protocol unit tests only; loader launch and skin rendering unverified |
 
 This table deliberately does not claim cross-version or in-game compatibility. The exact Minecraft/Authlib/loader/Java combinations still need native smoke tests. No live game or account was available for those tests.
 
@@ -52,32 +54,29 @@ No CustomSkinLoader is installed or required by the new launch path. Fable does 
 
 The prior Fable-managed artifact was named `CustomSkinLoader_Universal-15.1.jar`, had a size of 222,917 bytes, and used SHA-512 `1c3ee525200d3dff69b19d4667f0c40155d0a8eedcfed4749ec8883fcf169bcf1123942a87ca73ecf46002fded35ec653bb902b0d3900c42f4eab0323793daf2`. For a reversible manual migration, close the game, back up the instance, verify both the exact filename and digest, then move only that matching JAR out of `mods` into a clearly named backup folder. Leave `CustomSkinLoader` configuration and all other JARs untouched unless their ownership is separately established. This change did not scan user instances, move files, or perform cleanup.
 
-Microsoft accounts continue to use official Minecraft authentication and account-cosmetic APIs. The local offline service never receives Microsoft credentials. Offline imported capes are only local texture properties and are not uploaded as official account capes; other players are not guaranteed to see an offline profile's local appearance on multiplayer servers.
+Microsoft accounts continue to use official Minecraft authentication and account-cosmetic APIs. The local offline skin service never receives Microsoft credentials. No offline cape import, storage, preview, or launch application is supported.
 
 ### Manual offline appearance smoke test
 
 These checks require the native Windows Tauri application and installed game/loader versions. Record exact Minecraft version, loader, Java runtime, agent version, and each result:
 
-1. Select an offline profile and a saved imported skin; launch Vanilla and confirm the skin in-game.
-2. Change the selected skin in Fable, relaunch, and confirm the new texture and Classic/Slim model.
-3. Select an imported cape, then No Cape, and verify both results.
+1. Select an Offline profile and a saved or bundled skin. Verify the preview changes without altering the active local appearance.
+2. Click **Apply Skin**, launch Vanilla, and confirm the applied texture and Classic/Slim model in-game.
+3. Select a different skin without applying it, relaunch, and confirm the previous active appearance remains in use.
 4. Repeat on Fabric and Quilt, then Forge and NeoForge.
 5. Launch a Microsoft account and confirm official authentication and cosmetics are unaffected.
-6. If practical, launch two offline profiles concurrently with different skins and capes.
+6. If practical, launch two Offline profiles concurrently with different applied skins.
 7. Treat local single-player rendering and multiplayer visibility as separate results.
 
 ## Native-app verification checklist
 
 These checks require a built Fable desktop app and real Minecraft profiles; unit tests do not establish in-game compatibility.
 
-1. On a Microsoft account, select a custom skin, choose Classic or Slim, confirm **Apply to Minecraft Account**, restart Fable, then launch vanilla Minecraft and check the rendered skin.
+1. On a Microsoft account, select a saved or bundled skin, choose Classic or Slim when requested, click **Apply Skin**, then verify the refreshed profile and vanilla Minecraft appearance.
 2. Confirm the official profile skin changed in another Minecraft launcher/client after Minecraft's profile propagation delay.
-3. On an account with an owned official cape, activate it and verify the refreshed account state and vanilla rendering; on an account with no capes, verify the empty state and that no cape is fabricated.
-4. Import a custom cape on a Microsoft account and verify it remains a local preview and is never offered as an official account cape.
-5. Verify offline skin rendering independently for every exact Minecraft/loader/Java combination; no combination is currently recorded as native-tested.
-6. Verify offline cape rendering independently for every exact combination.
-7. Select **No Cape** for an offline account and verify that the selected cape is disabled.
-8. Do not infer support for untested Minecraft versions or loader releases.
-9. Switch between Microsoft and offline accounts and verify each keeps its own official/offline identity and selected appearance. Verify Microsoft accounts are never routed through offline authentication.
-10. Restart Fable and verify that accounts, local skin selections, cape selections, and synchronized official capes persist.
-11. Simulate or observe a failed profile/cape request and provider startup failure; verify the warning is actionable, saved appearance data remains untouched, and the provider stops with the game process.
+3. On an account with an owned official cape, preview one cape and verify the active account cape remains unchanged until **Apply Cape** is clicked; verify the refreshed state after activation.
+4. Verify Offline skin application independently for each exact Minecraft/loader/Java combination; no combination is currently recorded as native-tested.
+5. Do not infer support for untested Minecraft versions or loader releases.
+6. Switch between Microsoft and Offline accounts and verify active skin/cape identities remain isolated. Verify Microsoft accounts are never routed through offline authentication.
+7. Restart Fable and verify accounts, preview selections, Offline applied skins, and synchronized official capes persist independently.
+8. Simulate or observe a failed profile/cape request and provider startup failure; verify active state is preserved, saved appearance data remains intact, and the provider stops with the game process.
