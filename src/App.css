@@ -6174,6 +6174,16 @@ body {
   white-space: nowrap;
 }
 
+.instance-card-original-title {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--text-soft);
+  font-size: 0.62rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .instance-card-identity > div:last-child > span {
   display: block;
   margin-top: 2px;

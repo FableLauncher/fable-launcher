@@ -383,6 +383,14 @@ pub fn create_instance(
     )
 }
 
+pub(super) fn unique_instance_name(app: &AppHandle, proposed: &str) -> Result<String, String> {
+    let existing_names = load_instances(app)?
+        .into_iter()
+        .map(|instance| instance.name)
+        .collect::<Vec<_>>();
+    super::model::unique_instance_name(proposed, &existing_names)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn create_instance_with_id(
     app: &AppHandle,
@@ -930,6 +938,7 @@ mod tests {
         renamed.modpack_install = Some(ModpackInstallInfo {
             project_id: "modpack-project".to_string(),
             version_id: "modpack-version".to_string(),
+            project_title: Some("Original Modpack Title".to_string()),
         });
         renamed.settings.window.fullscreen = true;
         renamed
@@ -950,6 +959,13 @@ mod tests {
                 .as_ref()
                 .map(|install| install.version_id.as_str()),
             Some("modpack-version")
+        );
+        assert_eq!(
+            updated
+                .modpack_install
+                .as_ref()
+                .and_then(|install| install.project_title.as_deref()),
+            Some("Original Modpack Title")
         );
         assert!(updated.settings.window.fullscreen);
         assert_eq!(updated.settings.environment_variables[0].value, "stored");

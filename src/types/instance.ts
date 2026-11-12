@@ -131,7 +131,7 @@ export interface Instance {
   jvmArgs: string[];
   installedContent: InstalledContent[];
   fabricApiCheckedAt?: number | null;
-  modpackInstall: { projectId: string; versionId: string } | null;
+  modpackInstall: { projectId: string; versionId: string; projectTitle?: string | null } | null;
   settings: InstanceSettings;
 }
 

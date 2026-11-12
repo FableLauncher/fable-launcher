@@ -36,26 +36,29 @@ static ACTIVE_UPDATE_CHECKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 static ACTIVE_FABRIC_API_CHECKS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 static ACTIVE_LOCAL_MODPACK_NAMES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
-struct LocalModpackNameReservation(String);
+struct LocalModpackNameReservation {
+    normalized_name: String,
+    instance_name: String,
+}
 
 impl LocalModpackNameReservation {
-    fn acquire(app: &AppHandle, name: &str) -> Result<Self, String> {
-        let normalized = name.trim().to_lowercase();
+    fn acquire(app: &AppHandle, proposed: &str) -> Result<Self, String> {
         let active = ACTIVE_LOCAL_MODPACK_NAMES.get_or_init(|| Mutex::new(HashSet::new()));
         let mut active = active
             .lock()
             .map_err(|_| "Unable to reserve the local modpack name.".to_string())?;
-        if active.contains(&normalized)
-            || storage::load_instances(app)?
-                .iter()
-                .any(|instance| instance.name.trim().to_lowercase() == normalized)
-        {
-            return Err(
-                "An instance with this name already exists. Choose a different name.".to_string(),
-            );
-        }
+        let mut existing = storage::load_instances(app)?
+            .into_iter()
+            .map(|instance| instance.name)
+            .collect::<Vec<_>>();
+        existing.extend(active.iter().cloned());
+        let name = super::model::unique_instance_name(proposed, &existing)?;
+        let normalized = name.to_lowercase();
         active.insert(normalized.clone());
-        Ok(Self(normalized))
+        Ok(Self {
+            normalized_name: normalized,
+            instance_name: name,
+        })
     }
 }
 
@@ -63,7 +66,7 @@ impl Drop for LocalModpackNameReservation {
     fn drop(&mut self) {
         if let Some(active) = ACTIVE_LOCAL_MODPACK_NAMES.get() {
             if let Ok(mut active) = active.lock() {
-                active.remove(&self.0);
+                active.remove(&self.normalized_name);
             }
         }
     }
@@ -1610,8 +1613,10 @@ pub async fn import_local_modpack(
     path: String,
     name: String,
 ) -> Result<Instance, String> {
+    let name = super::model::sanitize_instance_name(&name);
     super::model::validate_name(&name)?;
-    let _name_reservation = LocalModpackNameReservation::acquire(&app, &name)?;
+    let name_reservation = LocalModpackNameReservation::acquire(&app, &name)?;
+    let instance_name = name_reservation.instance_name.clone();
     let archive_path = PathBuf::from(path);
     let index_path = archive_path.clone();
     let index = tokio::task::spawn_blocking(move || {
@@ -1623,7 +1628,7 @@ pub async fn import_local_modpack(
     let (minecraft_version, loader, loader_version) = modpack_instance_requirements(&index)?;
     let instance = super::create_instance(
         app.clone(),
-        name,
+        instance_name,
         minecraft_version,
         Some(loader),
         loader_version,
@@ -2289,9 +2294,10 @@ pub async fn create_modpack_instance(
             fallback_icon
         }
     };
+    let instance_name = storage::unique_instance_name(&app, &project.title)?;
     let mut instance = super::create_instance(
         app.clone(),
-        project.title,
+        instance_name,
         minecraft_version,
         Some(loader),
         loader_version,
@@ -2305,6 +2311,7 @@ pub async fn create_modpack_instance(
     instance.modpack_install = Some(super::ModpackInstallInfo {
         project_id,
         version_id,
+        project_title: Some(project.title),
     });
     let root = storage::instances_directory(&app)?;
     let directory = storage::instance_directory(&root, &instance.id)?;

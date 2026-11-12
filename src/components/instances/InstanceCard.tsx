@@ -173,7 +173,11 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
         <div className="instance-card-header">
           <div className="instance-card-identity">
             <div className="instance-card-icon" aria-hidden="true"><InstanceIconImage icon={instance.icon} fallback={<span>{instance.name.slice(0, 1).toUpperCase()}</span>} /></div>
-            <div><h4>{instance.name}</h4><span>Minecraft {displayedVersion}</span></div>
+            <div>
+              <h4>{instance.name}</h4>
+              {instance.modpackInstall?.projectTitle ? <small className="instance-card-original-title" title={instance.modpackInstall.projectTitle}>{instance.modpackInstall.projectTitle}</small> : null}
+              <span>Minecraft {displayedVersion}</span>
+            </div>
           </div>
         </div>
 

@@ -1,4 +1,4 @@
-use super::model::{validate_name, Instance, MinecraftLoader};
+use super::model::{Instance, MinecraftLoader};
 use super::storage;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1207,23 +1207,9 @@ pub async fn import_launcher_profiles(
         if profiles.is_empty() {
             return Err("Select at least one supported profile to import.".to_string());
         }
-        let existing_names = storage::load_instances(&app)?
-            .into_iter()
-            .map(|instance| instance.name.to_lowercase())
-            .collect::<std::collections::HashSet<_>>();
-        let mut names = std::collections::HashSet::new();
         for profile in &profiles {
-            let normalized = profile.name.trim().to_lowercase();
-            validate_name(&profile.name)?;
-            if existing_names.contains(&normalized) {
-                return Err(format!(
-                    "An instance named '{}' already exists. Choose a different name.",
-                    profile.name.trim()
-                ));
-            }
-            if !names.insert(normalized) {
-                return Err("Each selected profile must have a unique instance name.".to_string());
-            }
+            let sanitized = super::model::sanitize_instance_name(&profile.name);
+            super::model::validate_name(&sanitized)?;
             let (_, candidates, _) = discover_internal(source, &profile.source_directory)?;
             if !candidates.iter().any(|candidate| {
                 candidate.public.candidate_id == profile.profile_id && candidate.public.importable
@@ -1375,18 +1361,7 @@ fn copy_regular_file(
 }
 
 fn unique_name(app: &AppHandle, proposed: &str) -> Result<String, String> {
-    let name = proposed.trim();
-    validate_name(name)?;
-    let existing = storage::load_instances(app)?;
-    if existing
-        .iter()
-        .any(|instance| instance.name.eq_ignore_ascii_case(name))
-    {
-        return Err(
-            "An instance with this name already exists. Choose a different name.".to_string(),
-        );
-    }
-    Ok(name.to_string())
+    storage::unique_instance_name(app, proposed)
 }
 
 #[tauri::command]
