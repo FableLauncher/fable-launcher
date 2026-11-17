@@ -4,7 +4,7 @@
 [package]
 name = "fable-launcher"
 default-run = "fable-launcher"
-version = "0.3.2"
+version = "0.3.3"
 description = "A Tauri App"
 authors = ["Wisp Studios"]
 license = "Apache-2.0"

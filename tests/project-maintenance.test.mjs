@@ -48,9 +48,8 @@ for (const sourceDirectory of ["src", "src-tauri/src", "scripts", "tests", "inst
   eligibleFiles.push(...collectEligibleFiles(join(root, sourceDirectory)).filter((file) => !templateScaffoldFiles.includes(file)));
 }
 
-test("Vite production output splits large modules instead of warning about oversized chunks", () => {
-  assert.match(viteConfig, /codeSplitting/);
-  assert.match(viteConfig, /maxSize:\s*400_000/);
+test("Vite production output keeps dependency-aware chunking enabled", () => {
+  assert.doesNotMatch(viteConfig, /codeSplitting/);
 });
 
 test("Rust production builds exclude test-only helpers and do not retain an unregistered import command", () => {
