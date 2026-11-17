@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useState, type FormEvent } from "react";
 import { validateOfflineUsername } from "../../features/accounts/offlineUsernameModeration";
 import type { OfflineProfile } from "../../types/instance";

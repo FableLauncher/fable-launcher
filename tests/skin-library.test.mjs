@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -55,6 +58,53 @@ test("Saved and Default sections expand independently and both start open", () =
   assert.match(skinsPage, /setSavedExpanded\(next\).*writeExpandedPreference\(SAVED_SKINS_EXPANDED_KEY, next\)/);
   assert.match(skinsPage, /setDefaultsExpanded\(next\).*writeExpandedPreference\(DEFAULT_SKINS_EXPANDED_KEY, next\)/);
   assert.doesNotMatch(skinsPage, /skin-collection-tabs|SKIN_COLLECTIONS/);
+});
+
+test("Saved Skin context menu uses the shared anchored presence and remains inert while closing", () => {
+  const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
+  const anchoredPopover = readFileSync(new URL("../src/components/ui/AnchoredPopover.tsx", import.meta.url), "utf8");
+  assert.match(skinsPage, /<AnchoredPopover[\s\S]*className="[^\"]*skin-card-menu-portal"/);
+  assert.match(skinsPage, /onEscape=\{\(\) => \{ setMenuSkinId\(null\); skinMenuAnchorRef\.current\?\.focus\(\); \}\}/);
+  assert.match(anchoredPopover, /fable-motion-presence fable-motion-menu/);
+  assert.match(anchoredPopover, /inert=\{presence\.isInert \|\| !positioned\}/);
+  assert.doesNotMatch(skinsPage, /if \(menuSkinId\) previousMenuSkinIdRef\.current/);
+  assert.match(skinsPage, /previousMenuSkinIdRef\.current = skinId/);
+  assert.match(skinsPage, /Rename/);
+  assert.match(skinsPage, /Remove/);
+});
+
+test("skin categories share one scroll region without resizing the preview", () => {
+  const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  const pageLayout = theme.match(/\.app-shell \.main-content > \.skins-page\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const workspace = theme.match(/\.app-shell \.skins-workspace\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const previewPanel = theme.match(/\.app-shell \.skin-preview-panel\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const previewCanvas = theme.match(/\.app-shell \.skin-preview-canvas\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const libraryPanel = theme.match(/\.app-shell \.skin-library-panel\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const collectionScroller = theme.match(/\.app-shell \.skin-collections-scroll\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const cardGrid = theme.match(/\.app-shell \.skin-card-grid\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const collectionScrollerStart = skinsPage.indexOf('<div className="skin-collections-scroll"');
+  const collectionContent = collectionScrollerStart >= 0
+    ? skinsPage.slice(collectionScrollerStart, skinsPage.indexOf('className="skin-runtime-note"', collectionScrollerStart))
+    : "";
+
+  assert.match(pageLayout, /height:\s*100%/);
+  assert.match(pageLayout, /grid-template-rows:\s*auto auto minmax\(0,\s*1fr\)/);
+  assert.match(pageLayout, /overflow:\s*hidden/);
+  assert.doesNotMatch(theme, /\.main-content > \.skins-page:not\(\.skins-page-browse\)/);
+  assert.match(workspace, /grid-template-columns:\s*minmax\(250px,\s*0\.78fr\)\s*minmax\(0,\s*1\.2fr\)/);
+  assert.match(previewPanel, /min-height:\s*0/);
+  assert.match(previewPanel, /overflow:\s*hidden/);
+  assert.match(previewCanvas, /width:\s*100%/);
+  assert.match(previewCanvas, /height:\s*100%/);
+  assert.match(libraryPanel, /overflow:\s*hidden/);
+  assert.ok(collectionScrollerStart >= 0);
+  assert.match(collectionScroller, /min-height:\s*0/);
+  assert.match(collectionScroller, /overflow-y:\s*auto/);
+  assert.match(collectionContent, /id="saved-skins-content"/);
+  assert.match(collectionContent, /id="default-skins-content"/);
+  assert.match(collectionContent, /onScroll=\{\(\) => setMenuSkinId\(null\)\}/);
+  assert.doesNotMatch(cardGrid, /max-height:|overflow:\s*auto|overflow-y:\s*(?:auto|scroll)/);
 });
 
 test("skin accordion preferences default open, persist independently, and fail safely", () => {
@@ -115,6 +165,15 @@ test("shared player preview uses bounded orbit controls and renderer-owned auto-
   assert.doesNotMatch(preview, /requestAnimationFrame/);
   assert.match(theme, /\.app-shell \.skin-preview-panel-browse \.skin-preview-canvas\s*\{[^}]*pointer-events:\s*auto/s);
   assert.doesNotMatch(theme, /\.app-shell \.skin-preview-panel-browse \.skin-preview-canvas\s*\{[^}]*pointer-events:\s*none/s);
+});
+
+test("skin texture changes fade the existing canvas after real texture application", () => {
+  const preview = readFileSync(new URL("../src/components/skins/SkinPreview.tsx", import.meta.url), "utf8");
+  assert.match(preview, /getMotionDurationMs\("fast"\)/);
+  assert.match(preview, /canvas\.animate\(/);
+  assert.match(preview, /Promise\.resolve\(viewer\.loadSkin\(image/);
+  assert.match(preview, /previewAnimationRef\.current\?\.cancel\(\)/);
+  assert.equal((preview.match(/new SkinViewer\(/g) ?? []).length, 1);
 });
 
 test("cape preview defaults rotate in cape mode with the system no-cape selection", () => {
@@ -256,17 +315,19 @@ test("Saved Skin action menu stays on active cards while Default Skin cards omit
   assert.match(theme, /\.app-shell \.skin-card-menu-trigger\s*\{[^}]*pointer-events:\s*none/s);
   assert.match(theme, /\.app-shell \.skin-card:hover \.skin-card-menu-trigger/);
   assert.doesNotMatch(defaultCards, /onMenuToggle|menuExpanded/);
-  assert.match(skinsPage, /role="menuitem" onClick=\{\(\) => startRename\(menuSkinId\)\}>Rename/);
-  assert.match(skinsPage, /role="menuitem" className="danger" onClick=\{\(\) => \{ setRemoveSkinId\(menuSkinId\)/);
+  assert.match(skinsPage, /role="menuitem" onClick=\{\(\) => startRename\(activeMenuSkinId\)\}>Rename/);
+  assert.match(skinsPage, /role="menuitem" className="danger" onClick=\{\(\) => \{ setRemoveSkinId\(activeMenuSkinId\)/);
 });
 
 test("Applied cards prioritize the green treatment over selected styling", () => {
   const card = readFileSync(new URL("../src/components/skins/SkinLibraryCard.tsx", import.meta.url), "utf8");
   const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  const cardRule = theme.match(/\.app-shell \.skin-card\s*\{([^}]+)\}/s)?.[1] ?? "";
 
   assert.match(card, /selected && !active/);
   assert.doesNotMatch(card, /skin-card-quick-select|<Plus/);
   assert.equal((card.match(/<Check\b/g) ?? []).length, 1);
+  assert.match(cardRule, /transition:\s*border-color var\(--transition-control\), background-color var\(--transition-control\), transform var\(--transition-control\)/);
   assert.match(theme, /\.app-shell \.skin-card\[data-active="true"\]\s*\{[^}]*border:\s*2px solid var\(--success\)/s);
   assert.match(theme, /\.app-shell \.skin-card\.has-menu \.skin-card-name\s*\{[^}]*padding-right:/s);
 });

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { SkinModel } from "../../features/skins/model";

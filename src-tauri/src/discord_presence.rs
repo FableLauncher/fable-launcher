@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use discord_rich_presence::{
     activity::{Activity, Assets, Timestamps},
     DiscordIpc, DiscordIpcClient,

@@ -1,5 +1,9 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, Pencil, Trash2, UserPlus } from "lucide-react";
+import { useMotionPresence } from "../../features/motion/useMotionPresence";
 import { AnchoredPopover } from "../ui/AnchoredPopover";
 import type { Instance, InstanceOrganization, LibraryGroup } from "../../types/instance";
 
@@ -31,6 +35,7 @@ export function LibraryGroupSection({
   children,
 }: LibraryGroupSectionProps) {
   const [expanded, setExpanded] = useState(true);
+  const contentPresence = useMotionPresence(expanded, "normal");
   const [addOpen, setAddOpen] = useState(false);
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const isUngrouped = group === null;
@@ -64,7 +69,7 @@ export function LibraryGroupSection({
           </AnchoredPopover>
         </div> : null}
       </header>
-      {expanded ? <div className="library-group-content">{count ? children : <p className="library-group-empty">No instances in this group</p>}</div> : null}
+      {contentPresence.isPresent ? <div className="library-group-content fable-motion-presence fable-motion-expandable" data-motion-phase={contentPresence.phase} aria-hidden={contentPresence.isInert || undefined} inert={contentPresence.isInert}>{count ? children : <p className="library-group-empty">No instances in this group</p>}</div> : null}
     </section>
   );
 }

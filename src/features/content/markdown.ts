@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { defaultSchema, type Options as SanitizeSchema } from "rehype-sanitize";
 
 const allowedTags = [

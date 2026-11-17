@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use super::model::{validate_name, Instance, InstanceStatus};
 use super::storage;
 use base64::Engine;

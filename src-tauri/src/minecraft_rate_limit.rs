@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use reqwest::header::{HeaderMap, RETRY_AFTER};
 use std::time::SystemTime;
 

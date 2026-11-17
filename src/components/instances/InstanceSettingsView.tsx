@@ -1,7 +1,11 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Box, Cpu, FolderCog, Gamepad2, Monitor, Plus, Settings2, Terminal, Trash2, Wrench, X } from "lucide-react";
+import { AnchoredSelect } from "../ui/AnchoredSelect";
 import { Button } from "../ui/Button";
 import { loaderLabels } from "../../types/instance";
 import { InstanceIconImage } from "./InstanceIconImage";
@@ -328,11 +332,11 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
               {instance.versionUpdateError || !instance.versionResolved ? <p className="instance-settings-note" role="status">{instance.versionUpdateError ?? "Waiting for official version verification."}</p> : null}
               <label><span>Minecraft Version</span><input value={displayedVersion} readOnly /></label>
             </> : draft.loader === "vanilla" ? <>
-              <label><span>Version tracking</span><select value={draft.versionPolicy} onChange={(event) => setDraft((current) => ({ ...current, versionPolicy: event.target.value as MinecraftVersionPolicy }))}>
-                <option value="latest_release">Latest stable release</option>
-                <option value="latest_snapshot">Latest snapshot</option>
-                <option value="pinned">Manually pinned</option>
-              </select></label>
+              <label><span>Version tracking</span><AnchoredSelect ariaLabel="Version tracking" value={draft.versionPolicy} onValueChange={(value) => setDraft((current) => ({ ...current, versionPolicy: value as MinecraftVersionPolicy }))} options={[
+                { value: "latest_release", label: "Latest stable release" },
+                { value: "latest_snapshot", label: "Latest snapshot" },
+                { value: "pinned", label: "Manually pinned" },
+              ]} /></label>
               <p className="instance-settings-note">
                 {draft.versionPolicy === "pinned"
                   ? "This instance keeps the Minecraft version selected below."
@@ -340,18 +344,16 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
               </p>
               {instance.versionUpdateError || !instance.versionResolved ? <p className="instance-settings-note" role="status">{instance.versionUpdateError ?? "Waiting for official version verification."}</p> : null}
             </> : null}
-            {!isManagedInstance ? <label><span>Minecraft Version</span><select value={draft.minecraftVersion} onChange={(event) => setDraft((current) => ({ ...current, minecraftVersion: event.target.value, versionPolicy: "pinned", loaderVersion: "" }))} disabled={loadingVersions || versions.length === 0}>
-              {loadingVersions ? <option value={instance.minecraftVersion}>Loading versions…</option> : null}
-              {shownVersionOptions.map((version) => <option key={version.id} value={version.id}>{version.id} · {version.versionType}</option>)}
-            </select></label> : null}
-            <label><span>Mod Loader</span><select value={draft.loader} disabled={isManagedInstance} onChange={(event) => setDraft((current) => ({ ...current, loader: event.target.value as Loader, versionPolicy: event.target.value === "vanilla" ? current.versionPolicy : "pinned", loaderVersion: "" }))}>
-              <option value="vanilla">Vanilla</option><option value="fabric">Fabric</option><option value="forge">Forge</option><option value="neoforge">NeoForge</option><option value="quilt">Quilt</option>
-            </select></label>
-            {draft.loader !== "vanilla" ? <label><span>Loader Version</span><select value={draft.loaderVersion} onChange={(event) => setDraft((current) => ({ ...current, loaderVersion: event.target.value }))} disabled={loadingLoaderVersions || loaderVersions.length === 0}>
-              {loadingLoaderVersions ? <option value="">Loading compatible versions…</option> : null}
-              {loaderVersions.length === 0 ? <option value="">No compatible versions</option> : null}
-              {loaderVersions.map((version) => <option key={version.version} value={version.version}>{version.version}{version.stable ? " · Stable" : " · Beta"}</option>)}
-            </select></label> : null}
+            {!isManagedInstance ? <label><span>Minecraft Version</span><AnchoredSelect ariaLabel="Minecraft version" value={draft.minecraftVersion} onValueChange={(value) => setDraft((current) => ({ ...current, minecraftVersion: value, versionPolicy: "pinned", loaderVersion: "" }))} disabled={loadingVersions || versions.length === 0} options={[
+              ...(loadingVersions ? [{ value: instance.minecraftVersion, label: "Loading versions…" }] : []),
+              ...shownVersionOptions.map((version) => ({ value: version.id, label: `${version.id} · ${version.versionType}` })),
+            ]} /></label> : null}
+            <label><span>Mod Loader</span><AnchoredSelect ariaLabel="Mod loader" value={draft.loader} disabled={isManagedInstance} onValueChange={(value) => setDraft((current) => ({ ...current, loader: value as Loader, versionPolicy: value === "vanilla" ? current.versionPolicy : "pinned", loaderVersion: "" }))} options={[
+              { value: "vanilla", label: "Vanilla" }, { value: "fabric", label: "Fabric" }, { value: "forge", label: "Forge" }, { value: "neoforge", label: "NeoForge" }, { value: "quilt", label: "Quilt" },
+            ]} /></label>
+            {draft.loader !== "vanilla" ? <label><span>Loader Version</span><AnchoredSelect ariaLabel="Loader version" value={draft.loaderVersion} onValueChange={(value) => setDraft((current) => ({ ...current, loaderVersion: value }))} disabled={loadingLoaderVersions || loaderVersions.length === 0} placeholder={loadingLoaderVersions ? "Loading compatible versions…" : "No compatible versions"} options={[
+              ...loaderVersions.map((version) => ({ value: version.version, label: `${version.version}${version.stable ? " · Stable" : " · Beta"}` })),
+            ]} /></label> : null}
             <p className="instance-settings-note">Selecting a Minecraft version pins this instance to that version. Historical releases are included where available. Local versions are not enumerated by the current metadata provider.</p>
             {!loadingVersions && versions.length === 0 ? <p className="instance-settings-note">Version metadata is currently unavailable.</p> : null}
           </section> : null}
@@ -360,38 +362,38 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
             <h3>Window</h3>
             <p className="instance-settings-note">These preferences are saved per instance but are not yet applied during launch.</p>
             <label className="instance-settings-toggle"><span>Fullscreen</span><input type="checkbox" checked={draft.settings.window.fullscreen} onChange={(event) => updateWindow("fullscreen", event.target.checked)} /></label>
-            <label><span>Resolution</span><select value={draft.settings.window.resolution} onChange={(event) => updateWindow("resolution", event.target.value as WindowSettings["resolution"])}>
-              <option value="auto">Auto</option><option value="854x480">854 × 480</option><option value="1280x720">1280 × 720</option><option value="1366x768">1366 × 768</option><option value="1920x1080">1920 × 1080</option><option value="2560x1440">2560 × 1440</option><option value="custom">Custom</option>
-            </select></label>
+            <label><span>Resolution</span><AnchoredSelect ariaLabel="Resolution" value={draft.settings.window.resolution} onValueChange={(value) => updateWindow("resolution", value as WindowSettings["resolution"])} options={[
+              { value: "auto", label: "Auto" }, { value: "854x480", label: "854 × 480" }, { value: "1280x720", label: "1280 × 720" }, { value: "1366x768", label: "1366 × 768" }, { value: "1920x1080", label: "1920 × 1080" }, { value: "2560x1440", label: "2560 × 1440" }, { value: "custom", label: "Custom" },
+            ]} /></label>
             {draft.settings.window.resolution === "custom" ? <div className="instance-settings-inline">
               <label><span>Width</span><input type="number" min="320" max="7680" value={draft.settings.window.width} onChange={(event) => updateWindow("width", Number(event.target.value))} /></label>
               <label><span>Height</span><input type="number" min="240" max="4320" value={draft.settings.window.height} onChange={(event) => updateWindow("height", Number(event.target.value))} /></label>
             </div> : null}
-            <label><span>Launcher visibility · Saved only</span><select value={draft.settings.window.launcherVisibility} onChange={(event) => updateWindow("launcherVisibility", event.target.value as WindowSettings["launcherVisibility"])}>
-              <option value="keep_open">Keep launcher open</option><option value="minimize">Minimize/hide launcher</option><option value="restore_after_exit">Restore after game exits</option>
-            </select></label>
+            <label><span>Launcher visibility · Saved only</span><AnchoredSelect ariaLabel="Launcher visibility" value={draft.settings.window.launcherVisibility} onValueChange={(value) => updateWindow("launcherVisibility", value as WindowSettings["launcherVisibility"])} options={[
+              { value: "keep_open", label: "Keep launcher open" }, { value: "minimize", label: "Minimize/hide launcher" }, { value: "restore_after_exit", label: "Restore after game exits" },
+            ]} /></label>
             <label className="instance-settings-toggle unavailable"><span>Discord Rich Presence <small>Unavailable</small></span><input type="checkbox" checked={false} disabled readOnly /></label>
           </section> : null}
 
           {category === "Java & Memory" ? <section className="instance-settings-section">
             <h3>Java &amp; Memory</h3>
-            <label><span>Java Runtime</span><select value={draft.javaPath} onChange={(event) => setDraft((current) => ({ ...current, javaPath: event.target.value }))} disabled={loadingRuntime}>
-              <option value="">Automatic selection</option>
-              {draft.javaPath && !runtimes.some((runtime) => runtime.path === draft.javaPath) ? <option value={draft.javaPath}>Currently selected · {draft.javaPath}</option> : null}
-              {runtimes.map((runtime) => <option key={runtime.path} value={runtime.path}>Java {runtime.majorVersion} · {runtime.vendor}</option>)}
-            </select></label>
+            <label><span>Java Runtime</span><AnchoredSelect ariaLabel="Java runtime" value={draft.javaPath} onValueChange={(value) => setDraft((current) => ({ ...current, javaPath: value }))} disabled={loadingRuntime} options={[
+              { value: "", label: "Automatic selection" },
+              ...(draft.javaPath && !runtimes.some((runtime) => runtime.path === draft.javaPath) ? [{ value: draft.javaPath, label: `Currently selected · ${draft.javaPath}` }] : []),
+              ...runtimes.map((runtime) => ({ value: runtime.path, label: `Java ${runtime.majorVersion} · ${runtime.vendor}` })),
+            ]} /></label>
             {loadingRuntime ? <p className="instance-settings-note">Detecting Java runtimes…</p> : null}
             {systemMemory ? <p className="instance-settings-note">System memory: {(systemMemory.totalBytes / (1024 ** 3)).toFixed(1)} GB · Recommended maximum: {Math.floor(systemMemory.recommendedMaxMb / 1024)} GB</p> : null}
             <p className="instance-settings-note">Custom Java path browsing is unavailable. Choose a detected runtime; its version and architecture are verified by the existing detector.</p>
             {runtimes.find((runtime) => runtime.path === draft.javaPath) ? <p className="instance-settings-note">Java {runtimes.find((runtime) => runtime.path === draft.javaPath)?.majorVersion} · {runtimes.find((runtime) => runtime.path === draft.javaPath)?.architecture} · {runtimes.find((runtime) => runtime.path === draft.javaPath)?.vendor}</p> : null}
-            <label><span>RAM Preset</span><select value={memoryPreset} onChange={(event) => setMemoryPreset(event.target.value)}>
-              <option>Auto</option>
-              <option value="2048" disabled={Boolean(systemMemory && systemMemory.totalBytes < 2048 * 1024 * 1024)}>2 GB</option>
-              <option value="4096" disabled={Boolean(systemMemory && systemMemory.totalBytes < 4096 * 1024 * 1024)}>4 GB</option>
-              <option value="6144" disabled={Boolean(systemMemory && systemMemory.totalBytes < 6144 * 1024 * 1024)}>6 GB</option>
-              <option value="8192" disabled={Boolean(systemMemory && systemMemory.totalBytes < 8192 * 1024 * 1024)}>8 GB</option>
-              <option value="custom">Custom · {draft.memoryMax} MB</option>
-            </select></label>
+            <label><span>RAM Preset</span><AnchoredSelect ariaLabel="RAM preset" value={memoryPreset} onValueChange={setMemoryPreset} options={[
+              { value: "Auto", label: "Auto" },
+              { value: "2048", label: "2 GB", disabled: Boolean(systemMemory && systemMemory.totalBytes < 2048 * 1024 * 1024) },
+              { value: "4096", label: "4 GB", disabled: Boolean(systemMemory && systemMemory.totalBytes < 4096 * 1024 * 1024) },
+              { value: "6144", label: "6 GB", disabled: Boolean(systemMemory && systemMemory.totalBytes < 6144 * 1024 * 1024) },
+              { value: "8192", label: "8 GB", disabled: Boolean(systemMemory && systemMemory.totalBytes < 8192 * 1024 * 1024) },
+              { value: "custom", label: `Custom · ${draft.memoryMax} MB` },
+            ]} /></label>
             <div className="memory-fields">
               <label><span>Minimum RAM (MB)</span><input type="number" min="512" step="256" value={draft.memoryMin} onChange={(event) => setDraft((current) => ({ ...current, memoryMin: Number(event.target.value) }))} /></label>
               <label><span>Maximum RAM (MB)</span><input type="number" min="512" step="256" max={systemMemory ? Math.floor(systemMemory.totalBytes / (1024 * 1024)) : undefined} value={draft.memoryMax} onChange={(event) => setDraft((current) => ({ ...current, memoryMax: Number(event.target.value) }))} /></label>

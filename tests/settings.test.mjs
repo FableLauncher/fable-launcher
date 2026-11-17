@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -36,6 +39,34 @@ test("launcher preference defaults match current safe behavior", () => {
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.automaticUpdateChecksEnabled, true);
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.customAccentColor, "#808080");
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.libraryCardSize, "small");
+});
+
+test("reopening Settings clears the stale closing phase before paint", () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  assert.match(settings, /useLayoutEffect\(\(\) => \{\s*if \(isOpen\) setClosing\(false\);\s*\}, \[isOpen\]\)/);
+  assert.doesNotMatch(settings, /useEffect\(\(\) => \{\s*if \(!isOpen\) \{[\s\S]*?setClosing\(false\)/);
+  const closingBackdrop = theme.match(/\.global-settings-backdrop\.is-closing\s*\{([^}]+)\}/s)?.[1] ?? "";
+  assert.doesNotMatch(closingBackdrop, /pointer-events:\s*none/);
+  assert.match(settings, /const reducedMotion = window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches\s*\|\|\s*preferences\.reducedMotion\s*\|\|\s*document\.documentElement\.dataset\.reducedMotion\s*===\s*"true"/);
+  assert.match(theme, /:root\[data-reduced-motion="true"\]\s*\.global-settings-backdrop,\s*:root\[data-reduced-motion="true"\]\s*\.global-settings-dialog\s*\{[^}]*animation:\s*none\s*!important/s);
+});
+
+test("Settings returns focus before hiding its exiting backdrop", () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const closeHandler = settings.match(/const close = \(\) => \{([\s\S]*?)\n  \};/)?.[1] ?? "";
+  const restoreFocus = closeHandler.indexOf("previousFocusRef.current.focus()");
+  const beginExit = closeHandler.indexOf("setClosing(true)");
+
+  assert.ok(restoreFocus >= 0 && restoreFocus < beginExit);
+});
+
+test("switching Settings categories animates the keyed content panel", () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  const contentPanel = theme.match(/\.global-settings-scroll\s*\{([^}]+)\}/s)?.[1] ?? "";
+  assert.match(settings, /className="global-settings-scroll" key=\{category\}/);
+  assert.match(contentPanel, /animation:\s*fable-content-enter var\(--fable-motion-duration-fast\) var\(--fable-motion-easing-standard\) both/);
 });
 
 test("automatic update checks persist through launcher settings and gate only scheduled checks", () => {

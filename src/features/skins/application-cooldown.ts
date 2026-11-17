@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 export const MICROSOFT_APPLICATION_MIN_INTERVAL_MS = 3_000;
 
 const RATE_LIMIT_MARKER = "FABLE_RATE_LIMIT:";

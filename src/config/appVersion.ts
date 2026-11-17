@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 export const APP_VERSION = {
   version: "0.3.2",
   beta: true,

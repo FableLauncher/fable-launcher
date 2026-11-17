@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { APP_VERSION, getAppReleaseIdentifier } from "../../config/appVersion.ts";
 
 export const BETA_WARNING_RELEASE = getAppReleaseIdentifier(APP_VERSION);

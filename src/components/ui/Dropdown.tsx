@@ -1,4 +1,8 @@
-import type { ReactNode } from "react";
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
+import type { ReactNode, RefObject } from "react";
+import { AnchoredPopover } from "./AnchoredPopover";
 
 export interface DropdownItem {
   label: string;
@@ -8,23 +12,22 @@ export interface DropdownItem {
 }
 
 interface DropdownProps {
+  anchorRef: RefObject<HTMLElement | null>;
   isOpen: boolean;
   items: DropdownItem[];
   onSelect: (value: string) => void;
   onClose?: () => void;
+  ariaLabel?: string;
 }
 
-export function Dropdown({ isOpen, items, onSelect, onClose }: DropdownProps) {
-  if (!isOpen) {
-    return null;
-  }
-
+export function Dropdown({ anchorRef, isOpen, items, onSelect, onClose, ariaLabel = "Menu" }: DropdownProps) {
   return (
-    <div className="dropdown-menu" role="menu" aria-label="Account menu">
+    <AnchoredPopover anchorRef={anchorRef} open={isOpen} onClose={() => onClose?.()} className="fable-generic-dropdown" role="menu" ariaLabel={ariaLabel}>
       {items.map((item) => (
         <button
           key={item.value}
           type="button"
+          role="menuitem"
           className="dropdown-item"
           onClick={() => {
             onSelect(item.value);
@@ -38,6 +41,6 @@ export function Dropdown({ isOpen, items, onSelect, onClose }: DropdownProps) {
           </span>
         </button>
       ))}
-    </div>
+    </AnchoredPopover>
   );
 }

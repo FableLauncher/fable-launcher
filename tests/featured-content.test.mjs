@@ -1,4 +1,8 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { contentProviders } from "../src/features/content/providers.ts";
 import {
@@ -85,6 +89,64 @@ test("featured search uses Modrinth's modpack facet and downloads ranking", asyn
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("Home carousel slide and asynchronous result cards use centralized content motion", () => {
+  const home = readFileSync(new URL("../src/pages/Home.tsx", import.meta.url), "utf8");
+  const stylesheet = readFileSync(new URL("../src/App.css", import.meta.url), "utf8");
+  const heroContent = stylesheet.match(/\.app-shell\[data-page="home"\] \.featured-modpack-content\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const resultCard = stylesheet.match(/\.app-shell\[data-page="home"\] \.featured-card\s*\{([^}]+)\}/s)?.[1] ?? "";
+
+  assert.match(home, /className="featured-modpack-content"\s*key=\{activeFeatured\.project\.id\}/);
+  assert.match(heroContent, /animation:\s*featured-modpack-enter var\(--fable-motion-duration-normal\) var\(--fable-motion-easing-standard\) both/);
+  assert.match(resultCard, /animation:\s*fable-content-enter var\(--fable-motion-duration-fast\) var\(--fable-motion-easing-standard\) both/);
+});
+
+test("Home removes quick actions and gives the featured carousel screenshot proportions", () => {
+  const home = readFileSync(new URL("../src/pages/Home.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const stylesheet = readFileSync(new URL("../src/App.css", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  const carouselRule = stylesheet.match(/\.app-shell\[data-page="home"\] \.featured-modpack-carousel,\s*\.app-shell\[data-page="home"\] \.featured-modpack-skeleton,[\s\S]*?\{([^}]+)\}/s)?.[1] ?? "";
+  const homeGridRule = [...stylesheet.matchAll(/\.app-shell\[data-page="home"\] \.featured-grid\s*\{([^}]+)\}/g)].at(-2)?.[1] ?? "";
+  const homeArtRule = [...stylesheet.matchAll(/\.app-shell\[data-page="home"\] \.featured-art\s*\{([^}]+)\}/g)].at(-1)?.[1] ?? "";
+    const sharedWorkspaceRule = theme.match(/\.app-shell\[data-page\] \.app-workspace\s*\{([^}]+)\}/)?.[1] ?? "";
+  const homePageRule = [...theme.matchAll(/\.app-shell\[data-page\] \.home-page\s*\{([^}]+)\}/g)].at(-3)?.[1] ?? "";
+  const welcomeRule = [...theme.matchAll(/\.app-shell\[data-page\] \.home-welcome\s*\{([^}]+)\}/g)].at(-1)?.[1] ?? "";
+  const welcomeHeadingRule = [...theme.matchAll(/\.app-shell\[data-page\] \.home-welcome h1\s*\{([^}]+)\}/g)].at(-2)?.[1] ?? "";
+  const mediumCarouselRule = stylesheet.match(/@media \(max-width:\s*1365px\) and \(min-width:\s*761px\)\s*\{\s*\.app-shell\[data-page="home"\] \.featured-modpack-carousel,[\s\S]*?\{([^}]+)\}/)?.[1] ?? "";
+  const compactGridRule = theme.match(/@media \(max-width:\s*900px\)\s*\{[\s\S]*?\.app-shell\[data-page="home"\] \.featured-grid\s*\{([^}]+)\}/)?.[1] ?? "";
+  const narrowGridRule = theme.match(/@media \(max-width:\s*680px\)\s*\{[\s\S]*?\.app-shell\[data-page="home"\] \.featured-grid\s*\{([^}]+)\}/)?.[1] ?? "";
+  const narrowArtRule = theme.match(/@media \(max-width:\s*680px\)\s*\{[\s\S]*?\.app-shell\[data-page="home"\] \.featured-art\s*\{([^}]+)\}/)?.[1] ?? "";
+  const homeCalls = [...app.matchAll(/return <Home([\s\S]*?)\/>;/g)].map(([, props]) => props);
+  const greetingIndex = home.indexOf('<header className="home-welcome">');
+  const carouselIndex = home.indexOf('<section className="featured-modpack-section"');
+  const downloadsIndex = home.indexOf('<section className="featured-section"');
+
+  assert.doesNotMatch(home, /QuickActions|home-quick-actions|Create New Instance|Explore Modpacks|Change Your Skin/);
+  assert.ok(homeCalls.length > 0);
+  assert.ok(homeCalls.every((props) => !/\bonCreate=/.test(props)));
+  assert.ok(greetingIndex >= 0 && greetingIndex < carouselIndex);
+  assert.ok(carouselIndex < downloadsIndex);
+  assert.match(carouselRule, /aspect-ratio:\s*4\.35\s*\/\s*1/);
+  assert.match(carouselRule, /min-height:\s*280px/);
+  assert.match(homeGridRule, /grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*240px\),\s*1fr\)\)/);
+  assert.match(homeArtRule, /aspect-ratio:\s*1\.5/);
+    assert.match(sharedWorkspaceRule, /grid-template-columns:\s*var\(--sidebar-width\)\s+minmax\(0,\s*1fr\)/);
+  assert.match(homePageRule, /padding:\s*32px\s+15px\s+30px/);
+  assert.match(welcomeRule, /margin:\s*0\s+0\s+3px/);
+  assert.match(welcomeHeadingRule, /font-size:\s*30px/);
+  assert.match(welcomeHeadingRule, /line-height:\s*1\.15/);
+  assert.match(mediumCarouselRule, /aspect-ratio:\s*auto/);
+  assert.match(mediumCarouselRule, /min-height:\s*220px/);
+  assert.match(compactGridRule, /grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*240px\),\s*1fr\)\)/);
+  assert.match(narrowGridRule, /grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(min\(100%,\s*240px\),\s*1fr\)\)/);
+  assert.match(narrowArtRule, /aspect-ratio:\s*1\.5/);
+  assert.match(theme, /\.app-shell\[data-page\] \.featured-art\s*\{[^}]*aspect-ratio:\s*1\.5/s);
+  assert.match(theme, /\.app-shell\[data-page\] \.featured-grid\s*\{[^}]*repeat\(4, minmax\(0, 1fr\)\)/s);
+  assert.match(home, /topDownloadProjects\.map/);
+  assert.match(home, /className="featured-icon"/);
+  assert.match(home, /className="featured-badge"/);
 });
 
 test("featured resolution deduplicates candidates and skips projects without valid metadata or artwork", async () => {

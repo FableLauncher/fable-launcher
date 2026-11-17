@@ -1,4 +1,8 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { contentProviders } from "../src/features/content/providers.ts";
 import {
@@ -97,6 +101,32 @@ test("all Browse categories map to their Modrinth project type", () => {
     "Data Packs": "datapack",
     Worlds: "world",
   });
+});
+
+test("Browse result replacement and category feedback use shared motion tokens", () => {
+  const browseSource = readFileSync(new URL("../src/pages/Browse.tsx", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  const foundation = readFileSync(new URL("../src/features/motion/foundation.css", import.meta.url), "utf8");
+  const resultGrid = theme.match(/\.app-shell\[data-page="browse"\] \.browse-grid\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const tabButton = theme.match(/\.app-shell\[data-page="browse"\] \.browse-toolbar \.tab-button\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const resultKeyframe = foundation.match(/@keyframes fable-content-enter\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+
+  assert.match(browseSource, /className=\{`browse-grid \$\{view\}`\}/);
+  assert.match(browseSource, /className="empty-state"/);
+  assert.match(resultGrid, /animation:\s*fable-content-enter/);
+  assert.match(tabButton, /transition:\s*background-color var\(--transition-control\), border-color var\(--transition-control\), color var\(--transition-control\)/);
+  assert.match(resultKeyframe, /opacity:\s*0/);
+  assert.match(resultKeyframe, /transform:\s*translate3d\(/);
+  assert.doesNotMatch(resultKeyframe, /width|height|grid-template/);
+});
+
+test("Browse project details open and close through the shared view transition", () => {
+  const browseSource = readFileSync(new URL("../src/pages/Browse.tsx", import.meta.url), "utf8");
+  const openProject = browseSource.slice(browseSource.indexOf("const openProject"), browseSource.indexOf("const closeProject"));
+  const closeProject = browseSource.slice(browseSource.indexOf("const closeProject"), browseSource.indexOf("const installModpack"));
+  assert.match(browseSource, /import \{ transitionView \} from "\.\.\/features\/motion\/viewTransitions\.ts"/);
+  assert.match(openProject, /transitionView\(\(\) => setActiveProject\(project\)\)/);
+  assert.match(closeProject, /transitionView\(\(\) => \{\s*setActiveProject\(null\);\s*onInitialProjectClose\(\);\s*\}\)/);
 });
 
 test("search queries are trimmed before reaching the provider", async () => {

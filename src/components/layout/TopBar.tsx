@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { ArrowDownToLine, ChevronDown, Maximize2, Minimize2, Minus, X } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -125,9 +128,11 @@ export function TopBar({
           <ProfileAvatar account={activeProfile} refreshKey={avatarRefreshKey} />
           <span className="topbar-account-copy">
             <strong>{profileName ?? "No account"}</strong>
-            <span>{activeProfile?.accountType === "microsoft" ? "Microsoft account" : activeProfile ? "Offline account" : "Add an account to play"}</span>
+            <span className="topbar-account-secondary">
+              <span className="topbar-account-type">{activeProfile?.accountType === "microsoft" ? "Microsoft account" : activeProfile ? "Offline account" : "Add an account to play"}</span>
+            </span>
           </span>
-          <ChevronDown className={`topbar-account-chevron${accountOpen ? " open" : ""}`} size={15} aria-hidden="true" />
+          <span className="topbar-account-indicator" aria-hidden="true"><ChevronDown className={`topbar-account-chevron${accountOpen ? " open" : ""}`} size={15} /></span>
         </button>
         <AccountPopover
           open={accountOpen}

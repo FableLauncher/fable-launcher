@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import type { BrowseCategory, Instance } from "../../types/instance";
 import type { ContentProject, ContentProjectSearchPage, ContentProjectType, ContentProvider, ContentSearchFilters } from "./types";
 

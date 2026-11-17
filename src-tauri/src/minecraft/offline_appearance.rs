@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use crate::auth::MinecraftLaunchProfile;
 use crate::skins::{LocalAppearanceTextures, SkinModel};
 use axum::body::Body;

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, CircleCheck, CircleX, Info, X } from "lucide-react";
 import type { NotificationSeverity } from "../../features/notifications/model";

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Check, MoreVertical } from "lucide-react";
 import type { SkinModel } from "../../features/skins/model";

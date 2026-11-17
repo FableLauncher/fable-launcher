@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { Box, Grid3X3, List, Plus, Search } from "lucide-react";
 import type { ChangeEvent, ReactNode } from "react";
 import type { Instance, InstanceOrganization, LibraryGroup, MinecraftInstallProgress, MinecraftLaunchState } from "../../types/instance";

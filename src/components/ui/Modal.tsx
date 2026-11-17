@@ -1,6 +1,10 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useId, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Button } from "./Button";
+import { useMotionPresence } from "../../features/motion/useMotionPresence";
 
 interface ModalProps {
   isOpen: boolean;
@@ -14,14 +18,20 @@ interface ModalProps {
 
 export function Modal({ isOpen, title, titleIcon, children, onClose, className = "", hideHeader = false }: ModalProps) {
   const titleId = useId();
-  if (!isOpen) {
-    return null;
-  }
+  const presence = useMotionPresence(isOpen, "fast");
+  if (!presence.isPresent) return null;
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div
+      className="modal-backdrop fable-motion-presence fable-motion-backdrop"
+      data-motion-phase={presence.phase}
+      aria-hidden={presence.isInert || undefined}
+      inert={presence.isInert}
+      onClick={presence.isInert ? undefined : onClose}
+    >
       <div
-        className={`modal ${className}`.trim()}
+        className={`modal fable-motion-dialog ${className}`.trim()}
+        data-motion-phase={presence.phase}
         role="dialog"
         aria-modal="true"
         aria-label={hideHeader ? title : undefined}

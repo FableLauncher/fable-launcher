@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { ArrowRight, Gamepad2, Play, Square } from "lucide-react";
 import { getInstanceIconUrl } from "../../features/instanceIcons";
 import { loaderLabels, type Instance, type MinecraftLaunchState } from "../../types/instance";

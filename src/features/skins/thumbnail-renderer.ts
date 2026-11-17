@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import type { SkinViewer as SkinViewerType } from "skinview3d";
 import type { SkinModel } from "./model";
 

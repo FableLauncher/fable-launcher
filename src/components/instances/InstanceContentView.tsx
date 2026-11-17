@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownUp, Check, ChevronDown, Download, Ellipsis, FileText, Filter, LoaderCircle, PackageOpen, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "../ui/Button";

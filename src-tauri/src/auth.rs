@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rand::{rngs::OsRng, RngCore};
 use reqwest::{Client, StatusCode};
@@ -1762,6 +1765,11 @@ pub async fn get_account_state(app: AppHandle) -> Result<AccountState, String> {
     if changed {
         write_account_state(&app, &state)?;
     }
+    if let Some(active_account_id) = state.active_account_id.as_deref() {
+        if let Err(error) = crate::skins::ensure_offline_skin_assignment(&app, active_account_id) {
+            eprintln!("Unable to initialize the active offline profile skin: {error}");
+        }
+    }
     Ok(state)
 }
 
@@ -1771,6 +1779,9 @@ pub async fn select_account(app: AppHandle, account_id: String) -> Result<Accoun
     let mut state = read_account_state(&app)?;
     state.select(&account_id)?;
     write_account_state(&app, &state)?;
+    if let Err(error) = crate::skins::ensure_offline_skin_assignment(&app, &account_id) {
+        eprintln!("Unable to initialize the selected offline profile skin: {error}");
+    }
     Ok(state)
 }
 

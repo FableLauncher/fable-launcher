@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import type { NotificationInput } from "../notifications/model";
 
 export interface LauncherPreferences {

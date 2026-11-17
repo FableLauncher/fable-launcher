@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use base64::Engine;
 use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
@@ -265,10 +268,18 @@ pub async fn save_offline_profile(
     username: String,
 ) -> Result<OfflineProfile, String> {
     let profile = create_profile(&username)?;
-    let _state_guard = crate::auth::account_state_lock().lock().await;
-    let mut state = crate::auth::read_account_state(&app)?;
-    let selected = state.add_offline(profile);
-    crate::auth::write_account_state(&app, &state)?;
+    let selected = {
+        let _state_guard = crate::auth::account_state_lock().lock().await;
+        let mut state = crate::auth::read_account_state(&app)?;
+        let selected = state.add_offline(profile);
+        crate::auth::write_account_state(&app, &state)?;
+        selected
+    };
+    if let Err(error) =
+        crate::skins::initialize_offline_profile_skin(&app, &selected.id, &selected.username).await
+    {
+        eprintln!("Unable to initialize the offline profile skin: {error}");
+    }
     Ok(selected)
 }
 
@@ -292,6 +303,10 @@ pub async fn update_offline_profile(
     if is_blocked_username(&existing_profile.username) {
         let selected = state.add_offline(profile);
         crate::auth::write_account_state(&app, &state)?;
+        drop(_state_guard);
+        if let Err(error) = crate::skins::ensure_offline_skin_assignment(&app, &selected.id) {
+            eprintln!("Unable to initialize the replacement offline profile skin: {error}");
+        }
         return Ok(selected);
     }
     if state
@@ -313,6 +328,10 @@ pub async fn update_offline_profile(
         state.active_account_id = Some(profile.id.clone());
     }
     crate::auth::write_account_state(&app, &state)?;
+    drop(_state_guard);
+    if let Err(error) = crate::skins::ensure_offline_skin_assignment(&app, &profile.id) {
+        eprintln!("Unable to initialize the updated offline profile skin: {error}");
+    }
     Ok(profile)
 }
 

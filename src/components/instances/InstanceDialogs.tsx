@@ -1,13 +1,21 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Box, Check, ChevronDown, ChevronRight, Plus, RefreshCw, Search, Upload } from "lucide-react";
 import { BUILTIN_INSTANCE_ICON_PREFIX, builtinInstanceIcons, getBuiltinInstanceIconUrl, getInstanceIconLabel } from "../../features/instanceIcons";
+import { getContainedIconRect } from "../../features/iconGeometry";
 import { generateInstanceName, validateInstanceName } from "../../features/instanceName";
+import { getNextEnabledOptionIndex } from "../ui/optionNavigation";
+import { useMotionPresence } from "../../features/motion/useMotionPresence";
 import type { CreateInstanceSettings, Instance, JavaRuntime, JavaRuntimeInstallResult, JavaSource, LauncherConfig, Loader, LoaderVersion, MinecraftVersion, MinecraftVersionDetails, SystemMemory } from "../../types/instance";
+import { AnchoredPopover } from "../ui/AnchoredPopover";
 import { InstanceIconImage } from "./InstanceIconImage";
 import { Button } from "../ui/Button";
+import { AnchoredSelect } from "../ui/AnchoredSelect";
 import { Modal } from "../ui/Modal";
 
 async function prepareIcon(file: File): Promise<string> {
@@ -23,7 +31,9 @@ async function prepareIcon(file: File): Promise<string> {
       canvas.width = size;
       canvas.height = size;
       context.clearRect(0, 0, size, size);
-      context.drawImage(image, 0, 0, size, size);
+      const rect = getContainedIconRect(image.naturalWidth, image.naturalHeight, size);
+      if (!rect) throw new Error("Unable to read the selected icon dimensions.");
+      context.drawImage(image, rect.x, rect.y, rect.width, rect.height);
       const result = canvas.toDataURL("image/jpeg", 0.68);
       if (result.length <= 2048) return result;
     }
@@ -71,11 +81,15 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   const [gameVersionOpen, setGameVersionOpen] = useState(false);
   const [gameVersionSearch, setGameVersionSearch] = useState("");
-  const [gameVersionPosition, setGameVersionPosition] = useState({ left: 0, top: 0, width: 0, maxHeight: 360 });
+  const [activeGameVersionIndex, setActiveGameVersionIndex] = useState(-1);
   const [loaderVersionMode, setLoaderVersionMode] = useState<"stable" | "latest" | "other">("latest");
   const [iconUploading, setIconUploading] = useState(false);
+  const moreOptionsPresence = useMotionPresence(moreOptionsOpen, "fast");
+  const iconLibraryPresence = useMotionPresence(isOpen && iconLibraryOpen, "fast");
   const gameVersionButtonRef = useRef<HTMLButtonElement>(null);
-  const gameVersionPopoverRef = useRef<HTMLDivElement>(null);
+  const gameVersionSearchRef = useRef<HTMLInputElement>(null);
+  const gameVersionOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const gameVersionListboxId = useId();
   const iconInputRef = useRef<HTMLInputElement>(null);
   const iconPreviewButtonRef = useRef<HTMLButtonElement>(null);
   const nameEditedRef = useRef(false);
@@ -108,7 +122,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
 
   useEffect(() => {
     if (!iconLibraryOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
       setIconLibraryOpen(false);
@@ -119,50 +133,6 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [iconLibraryOpen]);
-
-  useLayoutEffect(() => {
-    if (!isOpen || !gameVersionOpen) return;
-    const updatePosition = () => {
-      const bounds = gameVersionButtonRef.current?.getBoundingClientRect();
-      if (!bounds) return;
-      const maxHeight = Math.max(180, Math.min(360, window.innerHeight - 24));
-      const spaceBelow = window.innerHeight - bounds.bottom;
-      const top = spaceBelow >= maxHeight + 8 || bounds.top < maxHeight + 8
-        ? Math.min(bounds.bottom + 6, window.innerHeight - maxHeight - 8)
-        : Math.max(8, bounds.top - maxHeight - 6);
-      setGameVersionPosition({
-        left: Math.max(8, Math.min(bounds.left, window.innerWidth - bounds.width - 8)),
-        top,
-        width: bounds.width,
-        maxHeight,
-      });
-    };
-    updatePosition();
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
-    return () => {
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
-    };
-  }, [gameVersionOpen, isOpen]);
-
-  useEffect(() => {
-    if (!gameVersionOpen) return;
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!(event.target instanceof Node)) return;
-      if (gameVersionButtonRef.current?.contains(event.target) || gameVersionPopoverRef.current?.contains(event.target)) return;
-      setGameVersionOpen(false);
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setGameVersionOpen(false);
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [gameVersionOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -329,6 +299,64 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
     setVersion(nextVersion);
     setGameVersionOpen(false);
     setGameVersionSearch("");
+    setActiveGameVersionIndex(-1);
+    gameVersionButtonRef.current?.focus();
+  };
+
+  const focusGameVersionOption = (index: number) => {
+    if (index < 0) return;
+    setActiveGameVersionIndex(index);
+    window.requestAnimationFrame(() => gameVersionOptionRefs.current[index]?.focus());
+  };
+
+  const handleGameVersionSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (filteredVersions.length === 0) return;
+      event.preventDefault();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const selectedIndex = filteredVersions.findIndex((item) => item.id === version);
+        setActiveGameVersionIndex(selectedIndex >= 0
+        ? selectedIndex
+        : direction > 0 ? 0 : filteredVersions.length - 1);
+      return;
+    }
+    if (event.key === "Enter" && activeGameVersionIndex >= 0) {
+      event.preventDefault();
+      selectGameVersion(filteredVersions[activeGameVersionIndex].id);
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setGameVersionOpen(false);
+      setActiveGameVersionIndex(-1);
+      gameVersionButtonRef.current?.focus();
+    }
+  };
+
+  const handleGameVersionOptionKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setGameVersionOpen(false);
+      setActiveGameVersionIndex(-1);
+      gameVersionButtonRef.current?.focus();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      focusGameVersionOption(getNextEnabledOptionIndex(filteredVersions, index, event.key === "ArrowDown" ? 1 : -1));
+      return;
+    }
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      focusGameVersionOption(getNextEnabledOptionIndex(filteredVersions, event.key === "Home" ? -1 : 0, event.key === "Home" ? 1 : -1));
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      selectGameVersion(filteredVersions[index].id);
+    }
   };
 
   const openIconLibrary = () => {
@@ -457,6 +485,13 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
                 aria-expanded={gameVersionOpen}
                 disabled={loadingVersions || selectableVersions.length === 0}
                 onClick={() => setGameVersionOpen((open) => !open)}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setGameVersionOpen(true);
+                    window.requestAnimationFrame(() => gameVersionSearchRef.current?.focus());
+                  }
+                }}
               >
                 <span>{selectedVersionLabel}</span>
                 <ChevronDown size={17} aria-hidden="true" />
@@ -476,22 +511,46 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
           </div>
         </div>
 
-        {gameVersionOpen ? createPortal(
-          <div
-            ref={gameVersionPopoverRef}
-            className="create-version-popover"
-            role="dialog"
-            aria-label="Minecraft versions"
-            style={{ left: gameVersionPosition.left, top: gameVersionPosition.top, width: gameVersionPosition.width, maxHeight: gameVersionPosition.maxHeight }}
-            onPointerDown={(event) => event.stopPropagation()}
-          >
+        <AnchoredPopover
+          anchorRef={gameVersionButtonRef}
+          open={isOpen && gameVersionOpen}
+          onClose={() => setGameVersionOpen(false)}
+          onEscape={() => { setGameVersionOpen(false); gameVersionButtonRef.current?.focus(); }}
+          matchAnchorWidth
+          role="dialog"
+          ariaLabel="Minecraft versions"
+          className="create-version-popover"
+        >
             <label className="create-version-search">
               <Search size={16} aria-hidden="true" />
-              <input value={gameVersionSearch} onChange={(event) => setGameVersionSearch(event.target.value)} placeholder="Search versions" aria-label="Search Minecraft versions" />
+              <input
+                ref={gameVersionSearchRef}
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={gameVersionOpen && filteredVersions.length > 0}
+                aria-controls={gameVersionListboxId}
+                aria-activedescendant={activeGameVersionIndex >= 0 ? `${gameVersionListboxId}-option-${activeGameVersionIndex}` : undefined}
+                value={gameVersionSearch}
+                onChange={(event) => { setGameVersionSearch(event.target.value); setActiveGameVersionIndex(-1); }}
+                onKeyDown={handleGameVersionSearchKeyDown}
+                placeholder="Search versions"
+                aria-label="Search Minecraft versions"
+              />
             </label>
-            <div className="create-version-list" role="listbox" aria-label="Minecraft versions">
+            <div id={gameVersionListboxId} className="create-version-list" role="listbox" aria-label="Minecraft versions">
               {loadingVersions ? <p className="create-version-empty">Loading compatible versions...</p> : filteredVersions.length > 0 ? filteredVersions.map((item) => (
-                <button key={item.id} type="button" className={`create-version-option ${item.id === version ? "selected" : ""}`.trim()} role="option" aria-selected={item.id === version} onClick={() => selectGameVersion(item.id)}>
+                <button
+                  key={item.id}
+                  ref={(element) => { gameVersionOptionRefs.current[filteredVersions.indexOf(item)] = element; }}
+                  id={`${gameVersionListboxId}-option-${filteredVersions.indexOf(item)}`}
+                  type="button"
+                  className={`create-version-option ${item.id === version ? "selected" : ""} ${activeGameVersionIndex === filteredVersions.indexOf(item) ? "active" : ""}`.trim()}
+                  role="option"
+                  aria-selected={item.id === version}
+                  onFocus={() => setActiveGameVersionIndex(filteredVersions.indexOf(item))}
+                  onKeyDown={(event) => handleGameVersionOptionKeyDown(event, filteredVersions.indexOf(item))}
+                  onClick={() => selectGameVersion(item.id)}
+                >
                   <span>{item.id}<small>{item.versionType === "release" ? "Release" : "Snapshot"}</small></span>
                   {item.id === version ? <Check size={17} aria-hidden="true" /> : null}
                 </button>
@@ -500,9 +559,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
             <button type="button" className="create-version-all" disabled={loadingVersions} onClick={() => setIncludeSnapshots((current) => !current)}>
               {includeSnapshots ? "Show release versions" : "Show all versions"}
             </button>
-          </div>,
-          document.body,
-        ) : null}
+        </AnchoredPopover>
 
         {requiredJavaMajor !== null ? <p className={`create-java-status ${javaResolutionStatus}`} role="status">
           Java {requiredJavaMajor} — {javaResolutionStatus === "ready" ? "Ready" : javaResolutionStatus === "installing" ? "Installing..." : javaResolutionStatus === "failed" ? "Installation failed" : javaResolutionStatus === "checking" ? "Checking..." : "Checking when you create"}
@@ -513,7 +570,12 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
           {moreOptionsOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           More Options
         </button>
-        {moreOptionsOpen ? <div className="create-instance-advanced-options">
+        {moreOptionsPresence.isPresent ? <div
+          className="create-instance-advanced-options fable-motion-presence fable-motion-expandable"
+          data-motion-phase={moreOptionsPresence.phase}
+          aria-hidden={moreOptionsPresence.isInert || undefined}
+          inert={moreOptionsPresence.isInert}
+        >
           {loader !== "vanilla" ? <div className="create-field">
             <span>Loader version</span>
             <div className="create-loader-version-options" role="group" aria-label="Loader version preference">
@@ -527,9 +589,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
                 {loaderVersionMode === "other" ? <Check size={15} /> : null} Other
               </button>
             </div>
-            {loaderVersionMode === "other" ? <select className="create-other-version" value={loaderVersion} onChange={(event) => setLoaderVersion(event.target.value)} disabled={loaderVersionsLoading || loaderVersions.length === 0} aria-label={`${loader} version`}>
-              {loaderVersions.map((loaderInfo) => <option key={loaderInfo.version} value={loaderInfo.version}>{loaderInfo.version}{loaderInfo.stable ? " · Stable" : " · Beta"}</option>)}
-            </select> : <span className="create-selected-loader-version">{loaderVersionsLoading ? "Loading compatible versions..." : loaderVersion || (loaderVersions.length === 0 ? "No compatible versions" : "")}</span>}
+            {loaderVersionMode === "other" ? <AnchoredSelect className="create-other-version" ariaLabel={`${loader} version`} value={loaderVersion} onValueChange={setLoaderVersion} disabled={loaderVersionsLoading || loaderVersions.length === 0} placeholder={loaderVersionsLoading ? "Loading compatible versions…" : "No compatible versions"} options={loaderVersions.map((loaderInfo) => ({ value: loaderInfo.version, label: `${loaderInfo.version}${loaderInfo.stable ? " · Stable" : " · Beta"}` }))} /> : <span className="create-selected-loader-version">{loaderVersionsLoading ? "Loading compatible versions..." : loaderVersion || (loaderVersions.length === 0 ? "No compatible versions" : "")}</span>}
           </div> : null}
           <div className="memory-fields">
             <label><span>Minimum RAM (MB)</span><input type="number" min="512" step="256" value={memoryMin} onChange={(event) => setMemoryMin(Number(event.target.value))} required /></label>
@@ -554,8 +614,8 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
         </div>
       </form>
     </Modal>
-    {isOpen && iconLibraryOpen ? createPortal(
-      <Modal isOpen title="Choose Instance Icon" onClose={closeIconLibrary} className="instance-icon-library">
+    {iconLibraryPresence.isPresent ? createPortal(
+      <Modal isOpen={isOpen && iconLibraryOpen} title="Choose Instance Icon" onClose={closeIconLibrary} className="instance-icon-library">
         <div className="instance-icon-library-content">
           <label className="instance-icon-search">
             <Search size={16} aria-hidden="true" />
@@ -684,11 +744,11 @@ export function InstanceActionsDialog({ instance, initialMode, onClose, onRename
               <p className="instance-form-note">Minecraft {instance?.minecraftVersion} · Vanilla</p>
               <label>
                 <span>Java runtime</span>
-                <select value={javaPath} onChange={(event) => setJavaPath(event.target.value)}>
-                  <option value="">Automatic selection</option>
-                  {javaPath && !javaRuntimes.some((runtime) => runtime.path === javaPath) ? <option value={javaPath}>Unavailable · {javaPath}</option> : null}
-                  {javaRuntimes.map((runtime) => <option key={runtime.path} value={runtime.path}>Java {runtime.majorVersion} · {runtime.vendor}</option>)}
-                </select>
+                <AnchoredSelect ariaLabel="Java runtime" value={javaPath} onValueChange={setJavaPath} options={[
+                  { value: "", label: "Automatic selection" },
+                  ...(javaPath && !javaRuntimes.some((runtime) => runtime.path === javaPath) ? [{ value: javaPath, label: `Unavailable · ${javaPath}` }] : []),
+                  ...javaRuntimes.map((runtime) => ({ value: runtime.path, label: `Java ${runtime.majorVersion} · ${runtime.vendor}` })),
+                ]} />
               </label>
               <div className="memory-fields">
                 <label><span>Minimum RAM (MB)</span><input type="number" min="512" step="256" value={memoryMin} onChange={(event) => setMemoryMin(Number(event.target.value))} required /></label>

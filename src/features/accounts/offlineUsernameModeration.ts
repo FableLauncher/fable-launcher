@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import blockedTerms from "./offline-username-blocklist.json" with { type: "json" };
 
 // Keep the blocked terms in the shared JSON file; the Rust validator reads the same source.

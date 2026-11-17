@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 export const SAVED_SKINS_EXPANDED_KEY = "fable-saved-skins-expanded";
 export const DEFAULT_SKINS_EXPANDED_KEY = "fable-default-skins-expanded";
 

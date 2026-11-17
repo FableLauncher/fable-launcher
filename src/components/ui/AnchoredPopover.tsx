@@ -1,47 +1,66 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
+import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
+import { useLayoutEffect, useRef, useState, type AriaRole, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { useMotionPresence } from "../../features/motion/useMotionPresence";
 
 interface AnchoredPopoverProps {
   anchorRef: RefObject<HTMLElement | null>;
   open: boolean;
   onClose: () => void;
+  onEscape?: () => void;
   className?: string;
   align?: "start" | "end";
+  matchAnchorWidth?: boolean;
+  role?: AriaRole;
+  ariaLabel?: string;
   children: ReactNode;
 }
 
-export function AnchoredPopover({ anchorRef, open, onClose, className = "", align = "start", children }: AnchoredPopoverProps) {
+export function AnchoredPopover({ anchorRef, open, onClose, onEscape, className = "", align = "start", matchAnchorWidth = false, role, ariaLabel, children }: AnchoredPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  const [position, setPosition] = useState({ left: 8, top: 8, maxHeight: 400 });
+  const onEscapeRef = useRef(onEscape);
+  const [position, setPosition] = useState({ left: 0, top: 0 });
+  const [positioned, setPositioned] = useState(false);
+  const presence = useMotionPresence(open, "fast");
   onCloseRef.current = onClose;
+  onEscapeRef.current = onEscape;
 
   useLayoutEffect(() => {
-    if (!open) return;
+    const anchor = anchorRef.current;
+    const popover = popoverRef.current;
+    if (!open || !presence.isPresent || !anchor || !popover) return;
+
+    let active = true;
+    setPositioned(false);
+    if (!matchAnchorWidth) popover.style.removeProperty("width");
     const updatePosition = () => {
-      const anchor = anchorRef.current?.getBoundingClientRect();
-      const popover = popoverRef.current;
-      if (!anchor || !popover) return;
-      const margin = 8;
-      const width = popover.offsetWidth;
-      const height = Math.min(popover.scrollHeight, window.innerHeight - margin * 2);
-      const below = window.innerHeight - anchor.bottom - margin;
-      const top = below >= height + 6 || anchor.top < height + margin + 6
-        ? Math.min(anchor.bottom + 6, window.innerHeight - height - margin)
-        : Math.max(margin, anchor.top - height - 6);
-      const desiredLeft = align === "end" ? anchor.right - width : anchor.left;
-      const nextPosition = {
-        left: Math.max(margin, Math.min(desiredLeft, window.innerWidth - width - margin)),
-        top,
-        maxHeight: window.innerHeight - margin * 2,
-      };
-      setPosition((current) => current.left === nextPosition.left && current.top === nextPosition.top && current.maxHeight === nextPosition.maxHeight ? current : nextPosition);
+      void computePosition(anchor, popover, {
+        strategy: "fixed",
+        placement: align === "end" ? "bottom-end" : "bottom-start",
+        middleware: [
+          offset(6),
+          flip({ padding: 8 }),
+          shift({ padding: 8 }),
+          size({
+            padding: 8,
+            apply({ availableHeight, availableWidth, elements, rects }) {
+              elements.floating.style.maxHeight = `${Math.max(0, availableHeight)}px`;
+              elements.floating.style.maxWidth = `${Math.max(0, availableWidth)}px`;
+              if (matchAnchorWidth) elements.floating.style.width = `${rects.reference.width}px`;
+            },
+          }),
+        ],
+      }).then(({ x, y }) => {
+        if (!active) return;
+        setPosition({ left: x, top: y });
+        setPositioned(true);
+      });
     };
-    updatePosition();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updatePosition);
-    if (popoverRef.current) observer?.observe(popoverRef.current);
-    window.addEventListener("resize", updatePosition);
-    window.addEventListener("scroll", updatePosition, true);
+    const stopAutoUpdate = autoUpdate(anchor, popover, updatePosition);
     const handlePointerDown = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
       if (anchorRef.current?.contains(event.target) || popoverRef.current?.contains(event.target)) return;
@@ -50,26 +69,31 @@ export function AnchoredPopover({ anchorRef, open, onClose, className = "", alig
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.stopPropagation();
-        onCloseRef.current();
+        if (onEscapeRef.current) onEscapeRef.current();
+        else onCloseRef.current();
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      observer?.disconnect();
-      window.removeEventListener("resize", updatePosition);
-      window.removeEventListener("scroll", updatePosition, true);
+      active = false;
+      stopAutoUpdate();
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [align, anchorRef, open]);
+  }, [align, anchorRef, matchAnchorWidth, open, presence.isPresent]);
 
-  if (!open) return null;
+  if (!presence.isPresent) return null;
   return createPortal(
     <div
       ref={popoverRef}
-      className={`anchored-popover ${className}`.trim()}
-      style={{ left: position.left, top: position.top, maxHeight: position.maxHeight }}
+      className={`anchored-popover fable-dropdown-surface fable-motion-presence fable-motion-menu ${className}`.trim()}
+      data-motion-phase={presence.phase}
+      role={role}
+      aria-label={ariaLabel}
+      aria-hidden={presence.isInert || !positioned || undefined}
+      inert={presence.isInert || !positioned}
+      style={{ left: position.left, top: position.top, visibility: positioned ? undefined : "hidden" }}
     >
       {children}
     </div>,

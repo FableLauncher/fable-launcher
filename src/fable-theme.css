@@ -1,3 +1,8 @@
+/*
+ * Copyright 2026 Wisp Studios
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 :root {
   --background: #000000;
   --surface-void: #101010;
@@ -63,7 +68,7 @@
   --type-placeholder: 0.875rem;
   --shadow-menu: 0 16px 34px rgba(0, 0, 0, 0.4);
   --shadow-dialog: 0 22px 55px rgba(0, 0, 0, 0.48);
-  --transition-control: 150ms ease;
+  --transition-control: var(--fable-motion-duration-fast) var(--fable-motion-easing-standard);
   --void-black: #101010;
   --navy-black: #000000;
   --surface-main: #000000;
@@ -292,14 +297,17 @@
   opacity: 0;
   visibility: hidden;
   transform: translate(2px, -50%);
-  transition: opacity 120ms ease 180ms, transform 120ms ease 180ms, visibility 0s linear 300ms;
+  transition:
+    opacity var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) var(--fable-motion-duration-normal),
+    transform var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) var(--fable-motion-duration-normal),
+    visibility 0s linear calc(var(--fable-motion-duration-normal) + var(--fable-motion-duration-fast));
 }
 
 .app-shell .sidebar :is(.nav-button, .profile-avatar, .notification-center-trigger)[data-tooltip]:is(:hover, :focus-visible)::after {
   opacity: 1;
   visibility: visible;
   transform: translate(0, -50%);
-  transition-delay: 180ms, 180ms, 0s;
+  transition-delay: var(--fable-motion-duration-normal), var(--fable-motion-duration-normal), 0s;
 }
 
 .app-shell .sidebar .profile-avatar.open[data-tooltip]::after {
@@ -838,19 +846,11 @@
   .app-shell {
     --sidebar-width: 82px;
   }
-
-  .app-shell[data-page="home"] .app-workspace {
-    grid-template-columns: 82px minmax(0, 1fr) 280px;
-  }
 }
 
 @media (max-width: 960px) {
   .app-shell {
     --sidebar-width: 72px;
-  }
-
-  .app-shell[data-page="home"] .app-workspace {
-    grid-template-columns: 72px minmax(0, 1fr);
   }
 
   .app-shell .sidebar-notifications .notification-panel {
@@ -861,10 +861,6 @@
 @media (max-width: 620px) {
   .app-shell {
     --sidebar-width: 54px;
-  }
-
-  .app-shell[data-page="home"] .app-workspace {
-    grid-template-columns: 54px minmax(0, 1fr);
   }
 
   .app-shell .sidebar-notifications .notification-panel {
@@ -1050,7 +1046,7 @@
   color: var(--accent-hover);
 }
 
-.app-shell .instance-content-row-menu {
+:root .anchored-popover .instance-content-row-menu {
   border-color: var(--border-strong);
   border-radius: 8px;
   background: var(--surface-void);
@@ -1245,23 +1241,33 @@
 }
 
 .app-shell .instance-detail-page {
-  border-color: #292929;
+  border-color: var(--border);
   border-radius: 12px;
-  background: #141414;
+  background: var(--surface-main);
 }
 
-.app-shell .instance-detail-page .instance-detail-overview,
 .app-shell .instance-detail-page .instance-files-section,
-.app-shell .instance-detail-page .instance-detail-subpage,
-.app-shell .instance-detail-page .instance-logs-page,
-.app-shell .instance-detail-page .instance-file-list {
-  border-color: #292929;
-  background: #141414;
+.app-shell .instance-detail-page .instance-detail-subpage:not(.instance-worlds-section) {
+  border-color: var(--border);
+  background: var(--surface-main);
 }
 
 .app-shell .instance-detail-page .instance-detail-panel {
   border-color: #292929;
   background: #000000;
+}
+
+.app-shell[data-page="instances"] .instance-detail-panel > :is(.instance-content-workspace, .instance-files-section, .instance-detail-subpage) {
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
+}
+
+.app-shell[data-page="instances"] .instance-detail-page .instance-content-row,
+.app-shell[data-page="instances"] .instance-detail-page .instance-content-state {
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
+}
+
+.app-shell[data-page="instances"] .instance-detail-page :is(.instance-files-table tbody tr, .instance-world-row, .instance-detail-state) {
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
 }
 
 .app-shell .instance-detail-page .instance-content-list,
@@ -1291,11 +1297,11 @@
   }
 }
 
-.app-shell .instance-content-row-menu button {
+:root .anchored-popover .instance-content-row-menu button {
   color: #dbe4ec;
 }
 
-.app-shell .instance-content-row-menu button:hover:not(:disabled) {
+:root .anchored-popover .instance-content-row-menu button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent-hover);
 }
@@ -1769,7 +1775,7 @@
 }
 
 .app-shell .create-instance-advanced-options,
-.app-shell .instance-content-row-menu,
+:root .anchored-popover .instance-content-row-menu,
 .app-shell .dropdown-menu,
 .app-shell .instance-content-filter-menu,
 .account-popover {
@@ -2102,6 +2108,12 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--library-card-min-width)), var(--library-card-max-width)));
   gap: var(--space-3);
   margin-top: var(--space-4);
+}
+
+.app-shell[data-page="instances"] .library-instance-grid > .library-instance-card,
+.app-shell[data-page="instances"] .instance-grid > .instance-card,
+.app-shell[data-page="instances"] .instance-list > .instance-row {
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
 }
 
 .app-shell .library-instance-card {
@@ -2575,7 +2587,7 @@
 }
 
 .app-shell .instance-content-filter-menu,
-.app-shell .instance-content-row-menu {
+:root .anchored-popover .instance-content-row-menu {
   border-color: var(--border);
   border-radius: var(--radius-card);
   background: var(--surface-void);
@@ -2742,7 +2754,7 @@
   background: var(--switch-on-thumb);
 }
 
-.app-shell .instance-content-row-menu button {
+:root .anchored-popover .instance-content-row-menu button {
   min-height: 38px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
@@ -2750,18 +2762,18 @@
   transition: color var(--transition-control), background-color var(--transition-control);
 }
 
-.app-shell .instance-content-row-menu button:hover:not(:disabled),
-.app-shell .instance-content-row-menu button:focus-visible {
+:root .anchored-popover .instance-content-row-menu button:hover:not(:disabled),
+:root .anchored-popover .instance-content-row-menu button:focus-visible {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
 
-.app-shell .instance-content-row-menu button.danger {
+:root .anchored-popover .instance-content-row-menu button.danger {
   color: var(--error);
 }
 
-.app-shell .instance-content-row-menu button.danger:hover:not(:disabled),
-.app-shell .instance-content-row-menu button.danger:focus-visible {
+:root .anchored-popover .instance-content-row-menu button.danger:hover:not(:disabled),
+:root .anchored-popover .instance-content-row-menu button.danger:focus-visible {
   background: rgba(239, 100, 107, 0.1);
   color: #ff858a;
 }
@@ -3327,6 +3339,26 @@
   font-size: var(--type-body);
 }
 
+.app-shell[data-page="instances"] .instance-export-tree-content > .instance-export-tree-row {
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
+}
+
+.app-shell .instance-export-tree-children {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--fable-motion-duration-fast) var(--fable-motion-easing-standard);
+}
+
+.app-shell .instance-export-tree-children[data-motion-phase="entering"],
+.app-shell .instance-export-tree-children[data-motion-phase="exiting"] {
+  grid-template-rows: 0fr;
+}
+
+.app-shell .instance-export-tree-children-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .app-shell .instance-export-tree-row > input {
   width: 15px;
   height: 15px;
@@ -3715,7 +3747,7 @@
   background: #101010;
 }
 
-.app-shell .account-popover-footer {
+:root .account-popover-footer {
   border-color: #1e1e1e;
   background: #101010;
 }
@@ -3889,7 +3921,7 @@
   color: #b5b5b5;
   font-size: 13px;
   white-space: nowrap;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background-color var(--transition-control), border-color var(--transition-control), color var(--transition-control);
 }
 
 .app-shell[data-page="browse"] .browse-toolbar .tab-button:hover {
@@ -4020,6 +4052,13 @@
   align-items: stretch;
   gap: 12px;
   margin: 0;
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
+}
+
+.app-shell[data-page="browse"] .browse-search-status,
+.app-shell[data-page="browse"] .empty-state,
+.app-shell[data-page="browse"] .browse-latest-message {
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
 }
 
 .app-shell[data-page="browse"] .browse-latest-grid {
@@ -5834,9 +5873,8 @@
   color: #84919d;
 }
 
-.app-shell[data-page="home"] .app-workspace,
 .app-shell .app-workspace {
-  grid-template-columns: 68px minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -6289,8 +6327,7 @@
     display: none;
   }
 
-  .app-shell .app-workspace,
-  .app-shell[data-page="home"] .app-workspace {
+  .app-shell .app-workspace {
     grid-template-columns: 54px minmax(0, 1fr);
     gap: 8px;
   }
@@ -6489,8 +6526,8 @@
   margin: 0 7px 5px 34px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 7px;
-  background: #1b1d20;
+  border-radius: var(--radius-card);
+  background: var(--surface-void);
 }
 
 .instance-group-submenu > button {
@@ -7387,9 +7424,9 @@
 .app-shell .instance-manage-card {
   min-width: 0;
   padding: 12px;
-  border: 1px solid rgba(194, 202, 214, 0.12);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: #15181b;
+  background: var(--surface-main);
 }
 
 .app-shell .instance-overview-card h3,
@@ -7410,7 +7447,7 @@
   align-items: center;
   gap: 7px;
   min-height: 34px;
-  border-top: 1px solid rgba(194, 202, 214, 0.07);
+  border-top: 1px solid var(--border);
 }
 
 .app-shell .instance-overview-card dt {
@@ -7450,7 +7487,7 @@
 }
 
 .app-shell .instance-overview-card dd > button:hover {
-  background: #252a30;
+  background: var(--surface-hover);
   color: var(--accent);
 }
 
@@ -7476,9 +7513,9 @@
   gap: 9px;
   margin-top: 5px;
   padding: 0 9px;
-  border: 1px solid rgba(194, 202, 214, 0.045);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: #202429;
+  background: var(--surface-void);
   color: #c7cfd8;
   text-align: left;
   font-size: 0.72rem;
@@ -7491,7 +7528,7 @@
 }
 
 .app-shell .instance-manage-card > button:hover:not(:disabled) {
-  background: #292f36;
+  background: var(--surface-hover);
   color: #f0f4f8;
 }
 
@@ -8059,9 +8096,9 @@
 .app-shell .instance-overview-card,
 .app-shell .instance-manage-card {
   padding: 14px 13px;
-  border: 1px solid rgba(190, 190, 190, 0.12);
+  border: 1px solid var(--border);
   border-radius: 11px;
-  background: #181818;
+  background: var(--surface-main);
 }
 
 .app-shell .instance-overview-card h3,
@@ -8076,7 +8113,7 @@
   grid-template-columns: minmax(84px, 0.82fr) minmax(0, 1.18fr);
   gap: 8px;
   min-height: 36px;
-  border-top-color: rgba(190, 190, 190, 0.1);
+  border-top-color: var(--border);
 }
 
 .app-shell .instance-overview-card dt {
@@ -8110,9 +8147,9 @@
   gap: 11px;
   margin-top: 7px;
   padding-inline: 11px;
-  border-color: rgba(190, 190, 190, 0.06);
+  border-color: var(--border);
   border-radius: 8px;
-  background: #222222;
+  background: var(--surface-void);
   color: #e0e5eb;
   font-size: 0.78rem;
 }
@@ -8124,7 +8161,7 @@
 }
 
 .app-shell .instance-manage-card > button:hover:not(:disabled) {
-  background: #2a2a2a;
+  background: var(--surface-hover);
 }
 
 .app-shell .instance-manage-card > button.danger,
@@ -9598,6 +9635,114 @@
   font-size: 10px;
 }
 
+.app-shell[data-page] .topbar-account-secondary {
+  position: relative;
+  min-width: 0;
+  min-height: 1.25em;
+  display: grid;
+  align-items: center;
+}
+
+.app-shell[data-page] .topbar-account-secondary > span {
+  grid-area: 1 / 1;
+  min-width: 0;
+  transition:
+    opacity var(--fable-motion-duration-fast) var(--fable-motion-easing-standard),
+    transform var(--fable-motion-transform-duration-fast) var(--fable-motion-easing-standard);
+}
+
+.app-shell[data-page] .topbar-account-indicator {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  color: #84919d;
+}
+
+.app-shell[data-page] .topbar-account-indicator > svg {
+  position: absolute;
+  inset: 0;
+  width: 13px;
+  height: 13px;
+  transition: opacity var(--fable-motion-duration-fast) var(--fable-motion-easing-standard);
+}
+
+@keyframes profile-switch-spin {
+  to { transform: rotate(360deg); }
+}
+
+.profile-switch-overlay {
+  position: fixed;
+  z-index: 1700;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.68);
+  opacity: 0;
+  backdrop-filter: blur(0);
+  -webkit-backdrop-filter: blur(0);
+  transition:
+    opacity var(--fable-motion-duration-normal) var(--fable-motion-easing-standard),
+    backdrop-filter var(--fable-motion-duration-normal) var(--fable-motion-easing-standard),
+    -webkit-backdrop-filter var(--fable-motion-duration-normal) var(--fable-motion-easing-standard);
+}
+
+.profile-switch-overlay[data-motion-phase="entered"] {
+  opacity: 1;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.profile-switch-overlay[data-motion-phase="entering"],
+.profile-switch-overlay[data-motion-phase="exiting"] {
+  opacity: 0;
+  backdrop-filter: blur(0);
+  -webkit-backdrop-filter: blur(0);
+}
+
+.profile-switch-loading {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.profile-switch-spinner {
+  color: var(--primary-button);
+  animation: profile-switch-spin var(--fable-motion-duration-spinner) linear infinite;
+}
+
+.profile-switch-overlay[data-reduced-motion="true"],
+.profile-switch-overlay[data-animation-intensity="reduced"] {
+  --fable-motion-duration-normal: 120ms;
+  --fable-motion-transform-duration-normal: 0ms;
+}
+
+.profile-switch-overlay[data-reduced-motion="true"] .profile-switch-spinner,
+.profile-switch-overlay[data-animation-intensity="reduced"] .profile-switch-spinner,
+.profile-switch-overlay[data-animation-intensity="off"] .profile-switch-spinner {
+  animation: none;
+}
+
+.profile-switch-overlay[data-animation-intensity="off"] {
+  --fable-motion-duration-normal: 0ms;
+  --fable-motion-transform-duration-normal: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-switch-overlay {
+    --fable-motion-duration-normal: 120ms;
+    --fable-motion-transform-duration-normal: 0ms;
+  }
+
+  .profile-switch-spinner {
+    animation: none;
+  }
+}
+
 .app-shell[data-page] .window-controls {
   flex: 0 0 auto;
   gap: 3px;
@@ -9651,7 +9796,7 @@
 
 .app-shell[data-page] .app-workspace {
   box-sizing: border-box;
-  grid-template-columns: 100px minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   width: 100%;
   min-width: 0;
   gap: 10px;
@@ -9659,12 +9804,15 @@
 }
 
 .app-shell[data-page] .sidebar {
-  position: relative;
-  z-index: 30;
   width: 100%;
   min-width: 0;
-  min-height: 0;
+  padding: 6px;
   display: flex;
+
+:root .anchored-popover.fable-dropdown-surface.global-settings-search-popover {
+  width: min(390px, calc(100vw - 16px));
+  padding: 0;
+}
   align-items: center;
   flex-direction: column;
   padding: 14px 0 10px;
@@ -9773,7 +9921,7 @@
   min-width: 0;
   min-height: 100%;
   margin: 0;
-  padding: 32px 18px 30px;
+  padding: 32px 15px 30px;
 }
 
 .app-shell[data-page] .home-main-column {
@@ -9797,17 +9945,17 @@
 }
 
 .app-shell[data-page] .home-welcome {
-  margin: 0 0 14px;
+  margin: 0 0 3px;
   text-align: left;
 }
 
 .app-shell[data-page] .home-welcome h1 {
   margin: 0;
   color: #f0f0f0;
-  font-size: 34px;
+  font-size: 30px;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.18;
+  letter-spacing: 0;
+  line-height: 1.15;
 }
 
 .app-shell[data-page] .home-welcome h1 span {
@@ -9817,7 +9965,7 @@
 .app-shell[data-page] .home-welcome > p {
   margin: 4px 0 0;
   color: #a2a2a2;
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.4;
 }
 
@@ -10153,7 +10301,7 @@
   animation: none;
 }
 
-.app-shell[data-page] .account-popover {
+:root .account-popover {
   z-index: 1300;
   box-sizing: border-box;
   max-height: calc(100dvh - 8px);
@@ -10490,6 +10638,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .app-shell[data-page="home"] .featured-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  }
+
   .app-shell[data-page] .quick-actions-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -10568,8 +10720,16 @@
     gap: 9px;
   }
 
+  .app-shell[data-page="home"] .featured-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  }
+
   .app-shell[data-page] .featured-art {
     aspect-ratio: 1.38;
+  }
+
+  .app-shell[data-page="home"] .featured-art {
+    aspect-ratio: 1.5;
   }
 
   .app-shell[data-page] .featured-icon {
@@ -10591,7 +10751,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell[data-page] .account-popover {
+  :root .account-popover {
     animation: none;
   }
 
@@ -10610,7 +10770,7 @@
   animation: none;
 }
 
-.app-shell[data-reduced-motion="true"] .account-popover {
+:root[data-reduced-motion="true"] .account-popover {
   animation: none;
 }
 
@@ -10773,7 +10933,6 @@
 }
 
 .global-settings-backdrop.is-closing {
-  pointer-events: none;
   animation: global-settings-backdrop-out 150ms ease-in both;
 }
 
@@ -11031,6 +11190,7 @@
   overscroll-behavior: contain;
   padding: 22px 28px 28px 24px;
   scrollbar-gutter: stable;
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
 }
 
 .global-settings-section,
@@ -11900,6 +12060,11 @@
   }
 }
 
+:root[data-reduced-motion="true"] .global-settings-backdrop,
+:root[data-reduced-motion="true"] .global-settings-dialog {
+  animation: none !important;
+}
+
 :root[data-animation-intensity="reduced"] .global-settings-backdrop {
   animation-duration: 90ms;
 }
@@ -12608,10 +12773,17 @@
   flex-direction: column;
   gap: 10px;
   padding: 15px;
-  overflow: auto;
+  overflow: hidden;
+  background: #0a0a0a;
+}
+
+.app-shell .skin-collections-scroll {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   scrollbar-color: #444 #151515;
   scrollbar-width: thin;
-  background: #0a0a0a;
 }
 
 .app-shell .skin-library-tools {
@@ -12697,7 +12869,9 @@
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 180ms ease, opacity 140ms ease;
+  transition:
+    grid-template-rows var(--fable-motion-duration-normal) var(--fable-motion-easing-standard),
+    opacity var(--fable-motion-duration-fast) var(--fable-motion-easing-standard);
 }
 
 .app-shell .skin-section-content.expanded {
@@ -12831,17 +13005,12 @@
 
 .app-shell .skin-card-grid {
   min-height: 0;
-  flex: 1 1 auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr));
   align-content: start;
   gap: 10px;
-  max-height: min(42vh, 360px);
-  min-height: 100px;
   padding: 2px;
-  overflow: auto;
-  scrollbar-color: #444 #151515;
-  scrollbar-width: thin;
+  overflow: visible;
 }
 
 .app-shell .skin-library-loading {
@@ -12860,7 +13029,7 @@
   border-radius: 9px;
   background: #101010;
   color: var(--text-primary);
-  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+  transition: border-color var(--transition-control), background-color var(--transition-control), transform var(--transition-control);
 }
 
 .app-shell .skin-card:hover {
@@ -12998,16 +13167,14 @@
 }
 
 .skin-model-edit-popover {
-  position: fixed;
-  z-index: 1600;
   width: 164px;
   display: grid;
   gap: 3px;
   padding: 7px;
-  border: 1px solid #393939;
-  border-radius: 8px;
-  background: #202020;
-  box-shadow: 0 12px 30px rgb(0 0 0 / 48%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-void);
+  box-shadow: var(--shadow-menu);
 }
 
 .skin-model-edit-title {
@@ -13018,14 +13185,14 @@
 }
 
 .skin-model-edit-popover button {
-  min-height: 31px;
-  padding: 0 7px;
+  min-height: 34px;
+  padding: 6px 9px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-primary);
+  color: var(--text-secondary);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: var(--type-secondary);
   text-align: left;
   cursor: pointer;
 }
@@ -13033,12 +13200,13 @@
 .skin-model-edit-popover button:hover,
 .skin-model-edit-popover button:focus-visible {
   outline: none;
-  background: #303030;
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 .skin-model-edit-popover button.active {
-  background: color-mix(in srgb, var(--primary-button) 18%, #202020);
-  color: #58d98a;
+  background: var(--surface-active);
+  color: var(--success);
 }
 
 .app-shell .skin-card-menu {
@@ -13057,30 +13225,28 @@
 }
 
 .skin-card-menu-portal {
-  position: fixed;
-  z-index: 1600;
   box-sizing: border-box;
   width: 160px;
   display: grid;
   gap: 4px;
   padding: 8px;
-  border: 1px solid #393939;
-  border-radius: 10px;
-  background: #202020;
-  box-shadow: 0 12px 30px rgb(0 0 0 / 48%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-void);
+  box-shadow: var(--shadow-menu);
 }
 
 .skin-card-menu-portal button {
   width: 100%;
-  min-height: 32px;
-  padding: 0 8px;
+  min-height: 34px;
+  padding: 6px 9px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #f1f1f1;
+  color: var(--text-secondary);
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: var(--type-secondary);
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
@@ -13088,8 +13254,8 @@
 .skin-card-menu-portal button:hover,
 .skin-card-menu-portal button:focus-visible {
   outline: none;
-  background: #303030;
-  color: #fff;
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 .app-shell .skin-card-menu button {
@@ -13823,6 +13989,11 @@
     grid-template-rows: minmax(330px, 44vh) minmax(500px, auto);
   }
 
+  .app-shell .skins-library-column {
+    height: min(70vh, 640px);
+    min-height: 500px;
+  }
+
   .app-shell .skin-phase-placeholder {
     min-height: 360px;
   }
@@ -14250,6 +14421,380 @@
 
 .app-shell .skin-preview-panel-browse .skin-preview-canvas {
   pointer-events: auto;
+}
+
+:root :is(.anchored-popover.fable-dropdown-surface, .account-popover) {
+  z-index: 1300;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-void);
+  box-shadow: var(--shadow-menu);
+  color: var(--text-primary);
+}
+
+:root .anchored-popover.fable-dropdown-surface :where(
+  button[role^="menuitem"],
+  button[role="option"],
+  button.dropdown-item,
+  button.create-version-all
+) {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--type-secondary);
+  font-weight: 500;
+  line-height: 1.35;
+  transition: background-color var(--transition-control), color var(--transition-control);
+}
+
+:root .anchored-popover.fable-dropdown-surface :where(
+  button[role^="menuitem"],
+  button[role="option"],
+  button.dropdown-item,
+  button.create-version-all
+):not(:disabled):is(:hover, :focus-visible) {
+  outline: none;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+:root .anchored-popover.fable-dropdown-surface :where(
+  button[aria-selected="true"],
+  button[aria-checked="true"],
+  button.selected,
+  button.active
+) {
+  background: var(--surface-active);
+  color: var(--text-primary);
+}
+
+:root .anchored-popover.fable-dropdown-surface :where(button.danger) {
+  color: var(--error);
+}
+
+:root .anchored-popover.fable-dropdown-surface :where(button.danger):not(:disabled):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--error) 14%, transparent);
+  color: var(--error);
+}
+
+:root .anchored-popover.fable-dropdown-surface :where(button:disabled) {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+:root .fable-select-trigger {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-void);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--transition-control), background-color var(--transition-control), color var(--transition-control);
+}
+
+:root .fable-select-trigger:hover:not(:disabled),
+:root .fable-select-trigger[aria-expanded="true"] {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+}
+
+:root .fable-select-trigger:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+:root .fable-select-trigger:disabled {
+  border-color: var(--button-disabled-border);
+  background: var(--button-disabled-background);
+  color: var(--button-disabled-foreground);
+  cursor: not-allowed;
+}
+
+:root .fable-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root .anchored-popover.fable-select-popover .fable-select-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+
+:root .anchored-popover.fable-select-popover {
+  padding: 0;
+}
+
+:root .anchored-popover.fable-select-popover .fable-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  text-align: left;
+}
+
+:root .anchored-popover.fable-select-popover .fable-select-option-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:root .anchored-popover.fable-select-popover .fable-select-option-copy > :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root .anchored-popover.fable-select-popover .fable-select-option-copy small {
+  color: var(--text-muted);
+  font-size: var(--type-caption);
+}
+
+:root .anchored-popover.fable-select-popover .fable-select-option > svg {
+  flex: 0 0 auto;
+  color: var(--success);
+}
+
+.app-shell .instance-detail-page .instance-detail-icon {
+  aspect-ratio: 1 / 1;
+}
+
+.app-shell .instance-detail-page .instance-detail-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
+:root .fable-combobox-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-void);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-secondary);
+}
+
+:root .fable-combobox-input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+:root .anchored-popover.fable-combobox-popover {
+  padding: 0;
+}
+
+:root .anchored-popover.fable-combobox-popover .fable-combobox-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+
+:root .anchored-popover.fable-combobox-popover .fable-combobox-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  text-align: left;
+}
+
+:root .anchored-popover.fable-combobox-popover .fable-combobox-option.active {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.app-shell .browse-source-trigger {
+  min-width: 154px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-void);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--type-metadata);
+  cursor: pointer;
+}
+
+.app-shell .browse-source-trigger:hover,
+.app-shell .browse-source-trigger[aria-expanded="true"] {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+}
+
+.app-shell .browse-source-trigger:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.app-shell .browse-source-trigger > span {
+  flex: 1 1 auto;
+  text-align: left;
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-provider-popover {
+  width: 248px;
+  padding: 0;
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-provider-popover .browse-provider-options {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-provider-popover .browse-provider-logo {
+  width: 32px;
+  height: 26px;
+  flex: 0 0 32px;
+  object-fit: contain;
+  object-position: center;
+}
+
+:root .anchored-popover.fable-dropdown-surface .browse-provider-option {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: #171717;
+}
+
+:root .anchored-popover.fable-dropdown-surface .browse-provider-option:not(:disabled):is(:hover, :focus-visible) {
+  border-color: var(--border-hover);
+  background: var(--surface-hover);
+}
+
+:root .anchored-popover.fable-dropdown-surface .browse-provider-option.selected {
+  border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+  background: color-mix(in srgb, var(--success) 8%, #171717);
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-provider-popover .browse-provider-option:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-provider-popover .browse-provider-option-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  color: var(--text-primary);
+  font-size: var(--type-secondary);
+  font-weight: 600;
+  text-align: left;
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-provider-popover .browse-provider-badge {
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: var(--type-caption);
+  white-space: nowrap;
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-provider-popover .browse-provider-badge.available {
+  border-color: color-mix(in srgb, var(--success) 32%, transparent);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  color: var(--success);
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-provider-popover .browse-provider-badge.coming-soon {
+  border-color: var(--border);
+  background: var(--surface-active);
+  color: var(--text-secondary);
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-version-popover {
+  padding: 0;
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-version-popover .fable-combobox-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 240px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+}
+
+:root .anchored-popover.fable-dropdown-surface.browse-version-popover .fable-combobox-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+
+:root .anchored-popover.instance-content-context-popover .instance-content-row-menu {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+}
+
+:root .account-popover {
+  max-height: calc(100dvh - 16px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 5px;
+}
+
+:root .account-popover-account-row.selected {
+  border-color: color-mix(in srgb, var(--success-green) 24%, var(--border));
+  background: var(--surface-active);
+}
+
+:root .account-popover-account:disabled {
+  opacity: 1;
+  color: var(--text-secondary);
+  cursor: default;
 }
 
 .app-shell .skin-preview-panel-browse .skin-preview-footer {

@@ -1,6 +1,10 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown, ChevronRight, ClipboardCopy, Copy, Download, Ellipsis, FileText, FolderOpen, FolderPlus, Pencil, Trash2, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useMotionPresence } from "../../features/motion/useMotionPresence";
 import { AnchoredPopover } from "../ui/AnchoredPopover";
 import type { LibraryGroup } from "../../types/instance";
 
@@ -27,6 +31,7 @@ const actionItems: { id: InstanceAction; label: string; icon: LucideIcon; danger
 export function InstanceActionMenu({ instanceName, disabled = false, onAction, libraryMenu = false, groups = [], groupIds = [], onGroupToggle }: InstanceActionMenuProps) {
   const [open, setOpen] = useState(false);
   const [groupSubmenuOpen, setGroupSubmenuOpen] = useState(false);
+  const groupSubmenuPresence = useMotionPresence(groupSubmenuOpen, "fast");
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const closeMenu = () => { setOpen(false); setGroupSubmenuOpen(false); };
@@ -103,7 +108,7 @@ export function InstanceActionMenu({ instanceName, disabled = false, onAction, l
           <button type="button" role="menuitem" onClick={() => runAction("copy-path")}><ClipboardCopy size={22} />Copy path</button>
           <button type="button" role="menuitem" className="has-submenu" onClick={() => runAction("edit-icon")}><Pencil size={22} />Edit icon<ChevronRight size={20} className="instance-context-trailing" /></button>
           <button type="button" role="menuitem" className="has-submenu" aria-expanded={groupSubmenuOpen} onClick={() => setGroupSubmenuOpen((value) => !value)}><FolderPlus size={22} />Add to group{groupSubmenuOpen ? <ChevronDown size={18} className="instance-context-trailing" /> : <ChevronRight size={18} className="instance-context-trailing" />}</button>
-          {groupSubmenuOpen ? <div className="instance-group-submenu" role="group" aria-label="Add instance to group">
+          {groupSubmenuPresence.isPresent ? <div className="instance-group-submenu fable-motion-presence fable-motion-expandable" data-motion-phase={groupSubmenuPresence.phase} aria-hidden={groupSubmenuPresence.isInert || undefined} inert={groupSubmenuPresence.isInert} role="group" aria-label="Add instance to group">
             {groups.length ? groups.map((group) => {
               const included = groupIds.includes(group.id);
               return <button key={group.id} type="button" role="menuitemcheckbox" aria-checked={included} className={included ? "selected" : ""} onClick={(event) => { event.stopPropagation(); onGroupToggle?.(group.id, !included); }}>

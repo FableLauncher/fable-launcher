@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { PageContainer } from "../components/layout/PageContainer";
 import { ComingSoonPanel } from "../components/layout/ComingSoonPanel";
 import { ServerCog } from "lucide-react";

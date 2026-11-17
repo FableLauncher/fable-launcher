@@ -1,3 +1,8 @@
+/*
+ * Copyright 2026 Wisp Studios
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 :root {
   --bg: #000000;
   --bg-alt: #000000;
@@ -2265,6 +2270,7 @@ select {
   min-height: 0;
   overflow: auto;
   padding: 20px 28px 28px;
+  animation: fable-content-enter var(--fable-motion-duration-normal) var(--fable-motion-easing-standard) both;
 }
 
 .project-detail-layout {
@@ -2982,6 +2988,7 @@ select {
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--text-muted);
+  transition: color var(--transition-control), background-color var(--transition-control), border-color var(--transition-control);
 }
 
 .project-details-tabs button.active {
@@ -2994,6 +3001,11 @@ select {
   gap: 10px;
   min-width: 0;
   color: var(--text-muted);
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
+}
+
+.project-details-state {
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
 }
 
 .project-details-content h4 {
@@ -8696,10 +8708,6 @@ body {
   min-height: 0;
 }
 
-.app-shell[data-page="home"] .app-workspace {
-  grid-template-columns: 104px minmax(0, 1fr) var(--right-rail-width);
-}
-
 .app-shell .activity-rail {
   display: flex;
   min-width: 0;
@@ -8795,11 +8803,6 @@ body {
   .app-shell .app-workspace {
     grid-template-columns: 82px minmax(0, 1fr);
     gap: 10px;
-  }
-
-  .app-shell[data-page="home"] .app-workspace {
-    --right-rail-width: 280px;
-    grid-template-columns: 82px minmax(0, 1fr) var(--right-rail-width);
   }
 
   .app-shell .main-content {
@@ -9075,17 +9078,15 @@ body {
 }
 
 .create-version-popover {
-  position: fixed;
-  z-index: 1300;
   display: flex;
   flex-direction: column;
   min-width: 260px;
   overflow: hidden;
-  border: 1px solid rgba(231, 220, 202, 0.16);
-  border-radius: 10px;
-  background: #211f1c;
-  color: #e9e3da;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.58);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-void);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-menu);
 }
 
 .create-version-search {
@@ -9094,8 +9095,8 @@ body {
   gap: 9px;
   min-height: 42px;
   padding: 0 12px;
-  border-bottom: 1px solid rgba(231, 220, 202, 0.11);
-  color: #b6aa98;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
 }
 
 .create-version-search input {
@@ -9104,12 +9105,12 @@ body {
   border: 0;
   outline: 0;
   background: transparent;
-  color: #f0ebe3;
+  color: var(--text-primary);
   font: inherit;
 }
 
 .create-version-search input::placeholder {
-  color: #a69e92;
+  color: var(--text-muted);
 }
 
 .create-version-list {
@@ -9132,7 +9133,7 @@ body {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: #ded7cd;
+  color: var(--text-secondary);
   text-align: left;
   font-size: 0.89rem;
 }
@@ -9144,25 +9145,25 @@ body {
 }
 
 .create-version-option small {
-  color: #a99f91;
+  color: var(--text-muted);
   font-size: 0.68rem;
   font-weight: 450;
 }
 
 .create-version-option:hover {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  background: var(--surface-hover);
 }
 
 .create-version-option.selected {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--amber-bright);
+  background: var(--surface-active);
+  color: var(--text-primary);
   font-weight: 680;
 }
 
 .create-version-empty {
   margin: 0;
   padding: 18px 12px;
-  color: #b8b0a5;
+  color: var(--text-secondary);
   text-align: center;
   font-size: 0.82rem;
 }
@@ -10867,6 +10868,7 @@ body {
   border-radius: 12px;
   background: var(--home-surface-card);
   transition: border-color 140ms ease, background 140ms ease;
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
 }
 
 .app-shell[data-page="home"] .featured-card:hover {
@@ -11268,7 +11270,7 @@ body {
 
 .app-shell[data-page="home"] .featured-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 12px;
 }
 
@@ -11294,7 +11296,9 @@ body {
 .app-shell[data-page="home"] .featured-art {
   position: relative;
   flex: 0 0 auto;
-  height: clamp(128px, 13vw, 170px);
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.5;
   overflow: hidden;
   border: 0;
   background: #0d1c2a;
@@ -11598,6 +11602,7 @@ body {
   margin: 12vh auto 0;
   color: var(--text-muted);
   text-align: center;
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
 }
 
 .installation-queue-empty svg {
@@ -11635,6 +11640,7 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--panel-strong);
+  animation: fable-content-enter var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
 }
 
 .installation-queue-thumbnail {
@@ -11693,6 +11699,7 @@ body {
   border-radius: 999px;
   color: var(--text-muted);
   font-size: 11px;
+  transition: color var(--transition-control), border-color var(--transition-control), background-color var(--transition-control);
 }
 
 .installation-queue-status.status-completed {
@@ -11724,7 +11731,7 @@ body {
 .installation-queue-progress > div {
   height: 100%;
   background: var(--accent, #e5a75e);
-  transition: width 180ms ease;
+  transition: width var(--fable-motion-duration-normal) var(--fable-motion-easing-standard);
 }
 
 .installation-queue-progress span {
@@ -12131,7 +12138,9 @@ body {
 .app-shell[data-page="home"] .featured-modpack-skeleton,
 .app-shell[data-page="home"] .featured-modpack-empty {
   position: relative;
-  min-height: 268px;
+  aspect-ratio: 4.35 / 1;
+  min-height: 280px;
+  max-height: 320px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
@@ -12165,12 +12174,12 @@ body {
 .app-shell[data-page="home"] .featured-modpack-content {
   display: flex;
   width: min(620px, 68%);
-  min-height: 268px;
+  min-height: 280px;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
   padding: 25px 28px 34px;
-  animation: featured-modpack-enter 180ms ease-out both;
+  animation: featured-modpack-enter var(--fable-motion-duration-normal) var(--fable-motion-easing-standard) both;
 }
 
 .app-shell[data-page="home"] .featured-modpack-label {
@@ -12314,8 +12323,8 @@ body {
 }
 
 @keyframes featured-modpack-enter {
-  from { opacity: 0.55; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0.55; transform: translate3d(0, var(--fable-motion-distance-small), 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 @keyframes featured-modpack-loading {
@@ -12340,11 +12349,41 @@ body {
   }
 }
 
-@media (max-width: 620px) {
+@media (max-width: 1365px) and (min-width: 761px) {
   .app-shell[data-page="home"] .featured-modpack-carousel,
   .app-shell[data-page="home"] .featured-modpack-skeleton,
   .app-shell[data-page="home"] .featured-modpack-empty {
+    aspect-ratio: auto;
+    min-height: 220px;
+    max-height: none;
+  }
+
+  .app-shell[data-page="home"] .featured-modpack-content {
+    min-height: 220px;
+    padding: 16px 22px 42px;
+  }
+
+  .app-shell[data-page="home"] .featured-modpack-content h2 {
+    font-size: 22px;
+  }
+
+  .app-shell[data-page="home"] .featured-modpack-content p {
+    font-size: 12px;
+  }
+
+  .app-shell[data-page="home"] .featured-modpack-explore {
+    min-height: 34px;
+    margin-top: 12px;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-shell[data-page="home"] .featured-modpack-carousel,
+  .app-shell[data-page="home"] .featured-modpack-skeleton,
+  .app-shell[data-page="home"] .featured-modpack-empty {
+    aspect-ratio: auto;
     min-height: 250px;
+    max-height: none;
   }
 
   .app-shell[data-page="home"] .featured-modpack-content {

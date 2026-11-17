@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useLayoutEffect } from "react";
 import { Button } from "../ui/Button";
 import fableLogoUrl from "../../assets/fable-logo.jpeg";

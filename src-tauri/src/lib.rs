@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 use tauri::Manager;
 
@@ -5,6 +8,7 @@ mod auth;
 mod discord_presence;
 mod downloads;
 pub mod github_updater;
+mod gpu;
 pub mod install_mutex;
 mod instances;
 mod java;
@@ -29,6 +33,11 @@ async fn get_java_runtimes(app: tauri::AppHandle) -> Result<Vec<java::JavaRuntim
     tauri::async_runtime::spawn_blocking(move || java::get_java_runtimes(&app))
         .await
         .map_err(|error| format!("Java discovery task failed: {error}"))
+}
+
+#[tauri::command]
+fn get_gpu_adapters() -> Result<Vec<gpu::GpuAdapterInfo>, String> {
+    gpu::enumerate_gpu_adapters()
 }
 
 #[tauri::command]
@@ -312,6 +321,7 @@ pub fn run() {
             system::get_disk_space,
             system::get_application_info,
             system::get_application_info,
+            get_gpu_adapters,
             skins::list_skins,
             skins::pick_skin_file,
             skins::prepare_skin_import_path,

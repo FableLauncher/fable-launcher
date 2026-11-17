@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use super::{storage, InstanceStatus};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};

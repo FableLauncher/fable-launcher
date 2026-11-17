@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use super::installer::{cache_directory, library_is_allowed, safe_relative_path};
 use super::process;
 use super::version::{safe_version_identifier, VersionMetadata};

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -12,6 +15,7 @@ import { InstanceContentView, type InstanceContentCategory, type InstanceContent
 import { Modal } from "../components/ui/Modal";
 import { getInstanceIconUrl } from "../features/instanceIcons";
 import { buildExportTree, estimateExportSize, formatExportSize, getExportSelectionStats, isValidPackVersion, safePackFileName, setExportNodeSelection, validateExportPackName, type ExportFileEntry, type ExportSelectionStats, type ExportTreeNode } from "../features/instanceExport";
+import { useMotionPresence } from "../features/motion/useMotionPresence";
 import { loaderLabels, type BrowseCategory, type CompatibleContentVersion, type ContentInstallResult, type ContentUpdateCheck, type Instance, type InstanceFileEntry, type InstalledContent, type MinecraftLaunchState } from "../types/instance";
 
 type DetailSection = "Content" | "Files" | "Worlds" | "Logs" | "Share";
@@ -81,6 +85,31 @@ function formatModifiedDate(modifiedAt: number | null) {
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+function ExportTreeChildren({ node, depth, selectionStats, expandedPaths, onToggleSelected, onToggleExpanded }: ExportTreeRowProps) {
+  const expanded = expandedPaths.has(node.path);
+  const childrenPresence = useMotionPresence(expanded, "fast");
+  if (!childrenPresence.isPresent) return null;
+
+  return <div
+    className="instance-export-tree-children fable-motion-presence fable-motion-expandable"
+    data-motion-phase={childrenPresence.phase}
+    aria-hidden={childrenPresence.isInert || undefined}
+    inert={childrenPresence.isInert}
+  >
+    <div className="instance-export-tree-children-inner">
+      {node.children.map((child) => <ExportTreeRow
+        key={child.path}
+        node={child}
+        depth={depth + 1}
+        selectionStats={selectionStats}
+        expandedPaths={expandedPaths}
+        onToggleSelected={onToggleSelected}
+        onToggleExpanded={onToggleExpanded}
+      />)}
+    </div>
+  </div>;
+}
+
 function ExportTreeRow({ node, depth, selectionStats, expandedPaths, onToggleSelected, onToggleExpanded }: ExportTreeRowProps) {
   const stats = selectionStats.get(node.path);
   const expanded = expandedPaths.has(node.path);
@@ -107,15 +136,14 @@ function ExportTreeRow({ node, depth, selectionStats, expandedPaths, onToggleSel
       {node.isDirectory && node.fileCount > 0 ? <small className="instance-export-tree-count">{stats?.selectedFileCount ?? 0}/{node.fileCount}</small> : null}
       <small className="instance-export-tree-size">{formatExportSize(node.sizeBytes)}</small>
     </div>
-    {expanded ? node.children.map((child) => <ExportTreeRow
-      key={child.path}
-      node={child}
+    {hasChildren ? <ExportTreeChildren
+      node={node}
       depth={depth + 1}
       selectionStats={selectionStats}
       expandedPaths={expandedPaths}
       onToggleSelected={onToggleSelected}
       onToggleExpanded={onToggleExpanded}
-    />) : null}
+    /> : null}
   </>;
 }
 

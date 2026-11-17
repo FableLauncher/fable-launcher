@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 const builtInIconFiles = import.meta.glob<string>("../assets/instance-icons/*.png", {
   eager: true,
   query: "?url",

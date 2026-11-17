@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -51,10 +54,15 @@ import { compatibleVersionForInstance, type InstallableContentType } from "./fea
 import { InstallationQueueManager, type InstallationQueueJob } from "./features/content/installationQueue";
 import type { InstanceAction } from "./components/instances/InstanceActionMenu";
 import { isUsableAccount } from "./features/accounts/validation";
+import { createProfileSwitchRunner, PROFILE_SWITCH_MINIMUM_VISIBLE_MS } from "./features/accounts/profileSwitch";
+import { ProfileSwitchOverlay } from "./components/layout/ProfileSwitchOverlay";
+import { useMotionPresence } from "./features/motion/useMotionPresence";
 import { checkForInnoUpdates, getInnoUpdateState, startInnoUpdate, type InnoUpdateProgress } from "./features/updates/inno";
 import type { AccountState, BrowseCategory, ContentInstallResult, ContentUpdateCheck, CreateInstanceSettings, Instance, InstanceOrganization, InstanceSettingsUpdate, LauncherConfig, LibraryGroup, MinecraftExited, MinecraftInstallProgress, MinecraftLaunchState, MinecraftOutput, OfflineProfile } from "./types/instance";
+import { transitionView } from "./features/motion/viewTransitions.ts";
 import "./App.css";
 import "./fable-theme.css";
+import "./features/motion/foundation.css";
 
 type InstanceActionMode = "settings" | "rename" | "delete" | "duplicate";
 
@@ -357,9 +365,19 @@ function LauncherApp({
   const [offlineProfileOpen, setOfflineProfileOpen] = useState(false);
   const [offlineProfileEditingId, setOfflineProfileEditingId] = useState<string | null>(null);
   const [accountState, setAccountState] = useState<AccountState>(bootstrap.accountState);
+  const [profileSwitchPending, setProfileSwitchPending] = useState(false);
+  const profileSwitchPresence = useMotionPresence(profileSwitchPending, "normal");
   const [accountStateError, setAccountStateError] = useState<string | null>(
     bootstrap.accountStateError ?? (!isTauri() ? "Account management is only available in the Fable Launcher desktop app." : null),
   );
+  const profileSwitchRunnerRef = useRef<ReturnType<typeof createProfileSwitchRunner> | null>(null);
+  if (!profileSwitchRunnerRef.current) {
+    profileSwitchRunnerRef.current = createProfileSwitchRunner({
+      minimumVisibleMs: PROFILE_SWITCH_MINIMUM_VISIBLE_MS,
+    });
+  }
+  const profileSwitchAbortControllerRef = useRef<AbortController | null>(null);
+  useEffect(() => () => profileSwitchAbortControllerRef.current?.abort(), []);
   const [accountRemovalId, setAccountRemovalId] = useState<string | null>(null);
   const [avatarRefreshKey, setAvatarRefreshKey] = useState(0);
   const [microsoftAuthOpen, setMicrosoftAuthOpen] = useState(false);
@@ -781,11 +799,19 @@ function LauncherApp({
     if (instance && updated + failed > 0) void createNotification(updatesCompletedNotification(instance, updated, failed));
   };
 
+  const navigateToPage = (page: NavKey, prepare?: () => void) => {
+    transitionView(() => {
+      prepare?.();
+      setActivePage(page);
+    });
+  };
+
   const browseInstanceContent = (instanceId: string, category: BrowseCategory) => {
-    setBrowseInitialCategory(category);
-    setBrowseInstanceId(instanceId);
-    setInstanceDetailId(null);
-    setActivePage("browse");
+    navigateToPage("browse", () => {
+      setBrowseInitialCategory(category);
+      setBrowseInstanceId(instanceId);
+      setInstanceDetailId(null);
+    });
   };
 
   const contentInstalled = (updated: Instance, alreadyInstalled: boolean) => {
@@ -1079,10 +1105,11 @@ function LauncherApp({
         instancesRef.current = [instance, ...instancesRef.current.filter((candidate) => candidate.id !== instance.id)];
         setInstances((current) => [instance, ...current.filter((candidate) => candidate.id !== instance.id)]);
         if (job.navigateToTarget) {
-          setSelectedInstanceId(instance.id);
-          setInstanceDetailId(null);
-          setBrowseInstanceId(null);
-          setActivePage("instances");
+          navigateToPage("instances", () => {
+            setSelectedInstanceId(instance.id);
+            setInstanceDetailId(null);
+            setBrowseInstanceId(null);
+          });
         }
         void createNotification(instanceCreatedNotification(instance));
         instancesRef.current = instancesRef.current.map((candidate) => candidate.id === instance.id ? { ...candidate, status: "installing" } : candidate);
@@ -1187,9 +1214,10 @@ function LauncherApp({
   const duplicateInstance = async (id: string, name: string, icon: string | null, copyContent: boolean, copyWorlds: boolean) => {
     const duplicate = await invoke<Instance>("duplicate_instance", { instanceId: id, name, icon, copyContent, copyWorlds });
     setInstances((current) => [duplicate, ...current]);
-    setSelectedInstanceId(duplicate.id);
-    setInstanceDetailId(duplicate.id);
-    setActivePage("instances");
+    navigateToPage("instances", () => {
+      setSelectedInstanceId(duplicate.id);
+      setInstanceDetailId(duplicate.id);
+    });
     showToast(`${duplicate.name} duplicated.`);
     return duplicate;
   };
@@ -1244,9 +1272,10 @@ function LauncherApp({
 
   const addImportedInstance = (instance: Instance) => {
     setInstances((current) => [instance, ...current]);
-    setSelectedInstanceId(instance.id);
-    setInstanceDetailId(null);
-    setActivePage("instances");
+    navigateToPage("instances", () => {
+      setSelectedInstanceId(instance.id);
+      setInstanceDetailId(null);
+    });
     void createNotification(instanceImportedNotification(instance));
   };
 
@@ -1321,17 +1350,36 @@ function LauncherApp({
   };
 
   const selectAccount = async (accountId: string) => {
+    const profileSwitchRunner = profileSwitchRunnerRef.current;
+    if (profileSwitchRunner?.isPending()) return;
+    if (accountId === accountState.activeAccountId) return;
     const requestedAccount = accountState.accounts.find((account) => account.id === accountId);
     if (!isUsableAccount(requestedAccount)) {
       pushToast("Account unavailable", "Add a valid profile or sign in again.", "error");
       return;
     }
+    const controller = new AbortController();
+    profileSwitchAbortControllerRef.current = controller;
     try {
-      const state = await invoke<AccountState>("select_account", { accountId });
-      setAccountState(state);
-      setAccountStateError(null);
+      if (!profileSwitchRunner) return;
+      const result = await profileSwitchRunner.run(async () => {
+        const state = await invoke<AccountState>("select_account", { accountId });
+        if (controller.signal.aborted) return state;
+        setAccountState(state);
+        setAccountStateError(null);
+        return state;
+      }, (pending) => {
+        if (!controller.signal.aborted) setProfileSwitchPending(pending);
+      }, controller.signal);
+      if (result.status === "busy" || result.status === "aborted") return;
     } catch (error) {
-      showToast(typeof error === "string" ? error : "Unable to select this account.");
+      if (!controller.signal.aborted) {
+        showToast(typeof error === "string" ? error : "Unable to select this account.");
+      }
+    } finally {
+      if (profileSwitchAbortControllerRef.current === controller) {
+        profileSwitchAbortControllerRef.current = null;
+      }
     }
   };
 
@@ -1355,11 +1403,12 @@ function LauncherApp({
   };
 
   const openInstanceDetail = (id: string) => {
-    setInstanceSettingsDialog(null);
-    setSelectedInstanceId(id);
-    setSelectedInstance(null);
-    setInstanceDetailId(id);
-    setActivePage("instances");
+    navigateToPage("instances", () => {
+      setInstanceSettingsDialog(null);
+      setSelectedInstanceId(id);
+      setSelectedInstance(null);
+      setInstanceDetailId(id);
+    });
   };
 
   const openInstanceIconSettings = (id: string) => {
@@ -1377,11 +1426,12 @@ function LauncherApp({
       setGlobalSettingsOpen(true);
       return;
     }
-    if (page !== "browse") setHomeBrowseProject(null);
-    setActivePage(page);
-    setInstanceDetailId(null);
-    setInstanceSettingsDialog(null);
-    setBrowseInstanceId(null);
+    navigateToPage(page, () => {
+      if (page !== "browse") setHomeBrowseProject(null);
+      setInstanceDetailId(null);
+      setInstanceSettingsDialog(null);
+      setBrowseInstanceId(null);
+    });
   };
 
   const saveLauncherSettings = async (draft: SettingsDraft) => {
@@ -1557,13 +1607,13 @@ function LauncherApp({
         return <Home
           profileName={activeProfile?.accountType === "microsoft" ? activeProfile.minecraftProfile?.name ?? activeProfile.displayName : activeProfile?.username ?? null}
           onNavigate={handleNavigate}
-          onCreate={() => setCreateInstanceOpen(true)}
           reducedMotion={launcherPreferences.reducedMotion}
           onProjectOpen={(project) => {
-            setHomeBrowseProject(project);
-            setInstanceDetailId(null);
-            setBrowseInstanceId(null);
-            setActivePage("browse");
+            navigateToPage("browse", () => {
+              setHomeBrowseProject(project);
+              setInstanceDetailId(null);
+              setBrowseInstanceId(null);
+            });
           }}
         />;
       case "instances":
@@ -1588,7 +1638,7 @@ function LauncherApp({
               onContentUpdateFailed={contentUpdateFailed}
               onUpdatesCompleted={contentUpdatesCompleted}
               onBrowseContent={(category) => browseInstanceContent(detailInstance.id, category)}
-              onBack={() => { setInstanceDetailId(null); setInstanceSettingsDialog(null); }}
+              onBack={() => transitionView(() => { setInstanceDetailId(null); setInstanceSettingsDialog(null); })}
               onLaunch={() => launchMinecraft(detailInstance.id)}
               onOpenConsole={() => void openMinecraftConsole(detailInstance.id)}
               onStop={() => void stopMinecraft(detailInstance.id)}
@@ -1630,8 +1680,11 @@ function LauncherApp({
           onCategoryChange={setBrowseInitialCategory}
           onExitInstanceContext={() => {
             if (browseInstanceId) {
-              setInstanceDetailId(browseInstanceId);
-              setActivePage("instances");
+              navigateToPage("instances", () => {
+                setInstanceDetailId(browseInstanceId);
+                setBrowseInstanceId(null);
+              });
+              return;
             }
             setBrowseInstanceId(null);
           }}
@@ -1664,9 +1717,8 @@ function LauncherApp({
         return <Home
           profileName={activeProfile?.accountType === "microsoft" ? activeProfile.minecraftProfile?.name ?? activeProfile.displayName : activeProfile?.username ?? null}
           onNavigate={handleNavigate}
-          onCreate={() => setCreateInstanceOpen(true)}
           reducedMotion={launcherPreferences.reducedMotion}
-          onProjectOpen={(project) => { setHomeBrowseProject(project); setActivePage("browse"); }}
+          onProjectOpen={(project) => navigateToPage("browse", () => setHomeBrowseProject(project))}
         />;
     }
   };
@@ -1676,8 +1728,11 @@ function LauncherApp({
     : null;
 
   return (
+    <>
     <div
       className={`app-shell${startupEntering ? " startup-launcher-enter" : ""}`}
+      inert={profileSwitchPresence.isPresent || undefined}
+      aria-hidden={profileSwitchPresence.isPresent || undefined}
       data-page={activePage}
       data-reduced-motion={launcherPreferences.reducedMotion}
       data-density={launcherPreferences.densityPreset}
@@ -1810,6 +1865,12 @@ function LauncherApp({
         onDeleteInstance={deleteInstance}
       />
     </div>
+    <ProfileSwitchOverlay
+      presence={profileSwitchPresence}
+      reducedMotion={launcherPreferences.reducedMotion}
+      animationIntensity={launcherPreferences.animationIntensity}
+    />
+    </>
   );
 }
 

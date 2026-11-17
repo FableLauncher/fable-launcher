@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use super::manifest::{get_versions, MinecraftVersion};
 use serde::{Deserialize, Serialize};
 use std::fs;

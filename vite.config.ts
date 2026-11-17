@@ -29,4 +29,28 @@ export default defineConfig(() => ({
       ignored: ["**/src-tauri/**"],
     },
   },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: "fable-app",
+                test: /[\\/]src[\\/]/,
+                minSize: 20_000,
+                maxSize: 400_000,
+                priority: 10,
+              },
+              {
+                name: "fable-vendor",
+                test: /[\\/]node_modules[\\/]/,
+                minSize: 20_000,
+                maxSize: 400_000,
+                priority: 5,
+              },
+            ],
+          },
+        },
+      },
+    },
 }));

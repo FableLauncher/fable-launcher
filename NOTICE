@@ -1,0 +1,8 @@
+Fable Launcher
+Copyright 2026 Wisp Studios
+
+Original first-party code for Fable Launcher is licensed under Apache-2.0 (the Apache License, Version 2.0). See LICENSE for the complete license text.
+
+This notice does not claim ownership of or relicense third-party dependencies, generated files, Minecraft content, official Modrinth or CurseForge assets and marks, or other externally sourced material. Those items remain subject to their respective owners' rights, terms, and license notices. Original provider asset sources are recorded in the corresponding SVG comments.
+
+Tauri/Vite template-derived scaffolding in `vite.config.ts`, `index.html`, `tsconfig.json`, `tsconfig.node.json`, `.gitignore`, `src-tauri/build.rs`, and `src-tauri/src/main.rs` is not individually attributed here pending upstream ownership verification.

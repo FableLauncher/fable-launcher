@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use crate::instances::{LoaderVersion, MinecraftLoader};
 use crate::minecraft::MinecraftVersion;
 use reqwest::StatusCode;
@@ -619,6 +622,7 @@ impl LoaderService {
         Self::compatible_versions_with_refresh(minecraft_version, loader, false).await
     }
 
+    #[cfg(test)]
     pub(crate) async fn compatible_versions_cancellable(
         minecraft_version: &str,
         loader: MinecraftLoader,

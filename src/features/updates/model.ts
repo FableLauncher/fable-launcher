@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 export type LauncherUpdateState =
   | { status: "disabled" }
   | { status: "checking" }

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { createElement, Fragment } from "react";
 import { APP_VERSION, getBetaReleaseInfo, type AppVersionConfig } from "../../config/appVersion.ts";
 

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -7,6 +10,16 @@ test("sidebar has one Downloads destination using the original Download icon", a
   assert.match(sidebar, /import\s*\{[\s\S]*?\bDownload\b[\s\S]*?\}\s*from\s*"lucide-react"/);
   assert.equal((sidebar.match(/key: "downloads" as const, label: "Downloads", icon: Download/g) ?? []).length, 1);
   assert.doesNotMatch(sidebar, /Installation Queue|"installation-queue"|ListChecks/);
+});
+
+test("sidebar navigation labels use one visual tooltip source", async () => {
+  const sidebar = await readFile(new URL("../src/components/layout/Sidebar.tsx", import.meta.url), "utf8");
+  const theme = await readFile(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  const tooltipRule = theme.match(/\.app-shell \.sidebar :is\(\.nav-button, \.profile-avatar, \.notification-center-trigger\)\[data-tooltip\]::after\s*\{([^}]+)\}/s)?.[1] ?? "";
+  assert.match(sidebar, /aria-label=\{key === "downloads"[\s\S]*?: label\}/);
+  assert.match(sidebar, /data-tooltip=\{label\}/);
+  assert.doesNotMatch(sidebar, /title=\{label\}/);
+  assert.match(tooltipRule, /var\(--fable-motion-duration-normal\)/);
 });
 
 test("Downloads route renders the unified queue view", async () => {
@@ -26,4 +39,17 @@ test("each Downloads card has one overall progress bar and no file detail", asyn
   assert.equal((page.match(/className="installation-queue-progress"/g) ?? []).length, 1);
   assert.match(page, /Overall progress \$\{progressLabel\(job\)\}/);
   assert.doesNotMatch(page, /currentFile|current_file|<progress/);
+});
+
+test("Downloads uses real progress with shared timing and animates queue state replacement", async () => {
+  const page = await readFile(new URL("../src/pages/Downloads.tsx", import.meta.url), "utf8");
+  const stylesheet = await readFile(new URL("../src/App.css", import.meta.url), "utf8");
+  const progress = stylesheet.match(/\.installation-queue-progress > div\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const job = stylesheet.match(/\.installation-queue-job\s*\{([^}]+)\}/s)?.[1] ?? "";
+  const empty = stylesheet.match(/\.installation-queue-empty\s*\{([^}]+)\}/s)?.[1] ?? "";
+
+  assert.match(page, /width: `\$\{Math\.max\(0, Math\.min\(100, job\.progress\.percentage\)\)\}%`/);
+  assert.match(progress, /transition:\s*width var\(--fable-motion-duration-normal\) var\(--fable-motion-easing-standard\)/);
+  assert.match(job, /animation:\s*fable-content-enter var\(--fable-motion-duration-fast\) var\(--fable-motion-easing-standard\) both/);
+  assert.match(empty, /animation:\s*fable-content-enter var\(--fable-motion-duration-fast\) var\(--fable-motion-easing-standard\) both/);
 });

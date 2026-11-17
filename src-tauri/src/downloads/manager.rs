@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use super::progress::ProgressReporter;
 use futures_util::{stream, StreamExt, TryStreamExt};
 use sha1::{Digest, Sha1};

@@ -1,7 +1,11 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { UserRound, X } from "lucide-react";
 import fableLogoUrl from "../../assets/fable-logo.jpeg";
+import { useMotionPresence } from "../../features/motion/useMotionPresence";
 
 interface AddAccountViewProps {
   isOpen: boolean;
@@ -22,6 +26,7 @@ export function AddAccountView({
   onOffline,
   onRetryAccounts,
 }: AddAccountViewProps) {
+  const presence = useMotionPresence(isOpen, "normal");
   const dialogRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -60,16 +65,19 @@ export function AddAccountView({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose, required, accountLoadError]);
 
-  if (!isOpen) return null;
+  if (!presence.isPresent) return null;
 
   return (
     <div
-      className={`account-selector-backdrop${required ? " required" : ""}`}
+      className={`account-selector-backdrop fable-motion-presence fable-motion-backdrop${required ? " required" : ""}`}
+      data-motion-phase={presence.phase}
+      aria-hidden={presence.isInert || undefined}
+      inert={presence.isInert}
       onClick={(event) => {
-        if (!required && event.target === event.currentTarget) onClose();
+        if (!presence.isInert && !required && event.target === event.currentTarget) onClose();
       }}
     >
-      <section ref={dialogRef} className="account-selector" role="dialog" aria-modal="true" aria-labelledby="account-selector-title" tabIndex={-1}>
+      <section ref={dialogRef} className="account-selector fable-motion-dialog" data-motion-phase={presence.phase} role="dialog" aria-modal="true" aria-labelledby="account-selector-title" tabIndex={-1}>
         {!required ? (
           <button type="button" className="account-selector-close" onClick={onClose} aria-label="Close account selection" title="Close">
             <X size={18} />

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use super::version::{
     load_metadata, metadata_cache_path, safe_version_identifier, VersionMetadata,
 };

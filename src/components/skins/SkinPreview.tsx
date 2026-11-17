@@ -1,9 +1,13 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { Pencil, RotateCw } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { getMotionDurationMs } from "../../features/motion/tokens";
 import type { SkinModel } from "../../features/skins/model";
 import type { FunctionAnimation, SkinViewer as SkinViewerType } from "skinview3d";
+import { AnchoredPopover } from "../ui/AnchoredPopover";
 
 interface SkinPreviewProps {
   textureDataUrl: string | null;
@@ -100,46 +104,37 @@ export function SkinPreview({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modelEditButtonRef = useRef<HTMLButtonElement>(null);
-  const modelEditPopoverRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<SkinViewerType | null>(null);
   const rendererModuleRef = useRef<typeof import("skinview3d") | null>(null);
   const loadSequenceRef = useRef(0);
+  const previewAnimationRef = useRef<Animation | null>(null);
   const elytraTextureRef = useRef<{ dispose: () => void } | null>(null);
   const capePreviewStateRef = useRef<CapePreviewState>("normal");
   const [viewerReady, setViewerReady] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [defaultElytraTexture, setDefaultElytraTexture] = useState<string | null>(null);
   const [capePreviewState, setCapePreviewState] = useState<CapePreviewState>("normal");
-  const [modelEditPosition, setModelEditPosition] = useState<{ top: number; left: number } | null>(null);
+  const [modelEditorOpen, setModelEditorOpen] = useState(false);
   const [modelUpdateBusy, setModelUpdateBusy] = useState(false);
   capePreviewStateRef.current = showCapeControls ? capePreviewState : "normal";
 
-  useEffect(() => {
-    if (!modelEditPosition) return;
-    const closeOutside = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)
-        || modelEditButtonRef.current?.contains(target)
-        || modelEditPopoverRef.current?.contains(target)) return;
-      setModelEditPosition(null);
-    };
-    const closeTransient = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setModelEditPosition(null);
-      modelEditButtonRef.current?.focus();
-    };
-    const closeOnLayoutChange = () => setModelEditPosition(null);
-    document.addEventListener("pointerdown", closeOutside);
-    window.addEventListener("keydown", closeTransient);
-    window.addEventListener("resize", closeOnLayoutChange);
-    window.addEventListener("scroll", closeOnLayoutChange, true);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      window.removeEventListener("keydown", closeTransient);
-      window.removeEventListener("resize", closeOnLayoutChange);
-      window.removeEventListener("scroll", closeOnLayoutChange, true);
-    };
-  }, [modelEditPosition]);
+  const animateSkinTextureChange = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    previewAnimationRef.current?.cancel();
+    previewAnimationRef.current = null;
+    const duration = getMotionDurationMs("fast");
+    if (duration === 0) return;
+    const easing = window.getComputedStyle(document.documentElement)
+      .getPropertyValue("--fable-motion-easing-standard").trim() || "ease-out";
+    const animation = canvas.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration, easing });
+    previewAnimationRef.current = animation;
+    void animation.finished.then(() => {
+      if (previewAnimationRef.current === animation) previewAnimationRef.current = null;
+    }, () => {
+      if (previewAnimationRef.current === animation) previewAnimationRef.current = null;
+    });
+  };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -196,6 +191,8 @@ export function SkinPreview({
       viewerRef.current?.dispose();
       viewerRef.current = null;
       rendererModuleRef.current = null;
+      previewAnimationRef.current?.cancel();
+      previewAnimationRef.current = null;
     };
   }, [browsePreview]);
 
@@ -207,6 +204,7 @@ export function SkinPreview({
     if (!textureDataUrl) {
       try {
         viewer.loadSkin(createNeutralPreviewSkin(), { model: "default" });
+        animateSkinTextureChange();
       } catch (error) {
         setRenderError(error instanceof Error ? error.message : "The default player preview could not load.");
       }
@@ -216,8 +214,14 @@ export function SkinPreview({
     image.onload = () => {
       if (loadSequenceRef.current !== sequence || viewer.disposed) return;
       try {
-        viewer.loadSkin(image, {
+        void Promise.resolve(viewer.loadSkin(image, {
           model: model === "auto-detect" ? "auto-detect" : model === "slim" ? "slim" : "default",
+        })).then(() => {
+          if (loadSequenceRef.current === sequence && !viewer.disposed) animateSkinTextureChange();
+        }).catch((error: unknown) => {
+          if (loadSequenceRef.current === sequence) {
+            setRenderError(error instanceof Error ? error.message : "The selected skin could not be rendered.");
+          }
         });
       } catch (error) {
         setRenderError(error instanceof Error ? error.message : "The selected skin could not be rendered.");
@@ -452,30 +456,18 @@ export function SkinPreview({
 
   const toggleModelEditor = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
-    if (modelEditPosition) {
-      setModelEditPosition(null);
-      return;
-    }
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const popoverWidth = 164;
-    const popoverHeight = 86;
-    const left = Math.max(8, Math.min(bounds.right - popoverWidth, window.innerWidth - popoverWidth - 8));
-    const below = bounds.bottom + 5;
-    const top = below + popoverHeight <= window.innerHeight - 8
-      ? below
-      : Math.max(8, bounds.top - popoverHeight - 5);
-    setModelEditPosition({ top, left });
+    setModelEditorOpen((open) => !open);
   };
 
   const changeModel = async (nextModel: "classic" | "slim") => {
     if (!onModelChange || modelUpdateBusy) return;
     if (model === nextModel) {
-      setModelEditPosition(null);
+      setModelEditorOpen(false);
       return;
     }
     setModelUpdateBusy(true);
     try {
-      if (await onModelChange(nextModel)) setModelEditPosition(null);
+      if (await onModelChange(nextModel)) setModelEditorOpen(false);
     } finally {
       setModelUpdateBusy(false);
     }
@@ -499,7 +491,7 @@ export function SkinPreview({
           type="button"
           className="skin-preview-model-edit-trigger"
           aria-label={`Edit model type for ${modelEditName}`}
-          aria-expanded={Boolean(modelEditPosition)}
+          aria-expanded={modelEditorOpen}
           title="Edit model type"
           onClick={toggleModelEditor}
         >
@@ -531,14 +523,16 @@ export function SkinPreview({
         <canvas ref={canvasRef} className="skin-preview-canvas" aria-hidden="true" />
         {renderError ? <p className="skin-preview-error" role="status">{renderError}</p> : null}
       </div>
-      {modelEditPosition && modelEditName && onModelChange ? createPortal(
-        <div
-          ref={modelEditPopoverRef}
-          className="skin-model-edit-popover"
-          role="group"
-          aria-label={`Model type for ${modelEditName}`}
-          style={{ top: modelEditPosition.top, left: modelEditPosition.left }}
-        >
+      {modelEditName && onModelChange ? <AnchoredPopover
+        anchorRef={modelEditButtonRef}
+        open={modelEditorOpen}
+        onClose={() => setModelEditorOpen(false)}
+        onEscape={() => { setModelEditorOpen(false); modelEditButtonRef.current?.focus(); }}
+        align="end"
+        className="skin-model-edit-popover"
+        role="group"
+        ariaLabel={`Model type for ${modelEditName}`}
+      >
           <span className="skin-model-edit-title">Model Type</span>
           <button type="button" className={model === "classic" ? "active" : ""} aria-pressed={model === "classic"} disabled={modelUpdateBusy} onClick={() => void changeModel("classic")}>
             Wide (Classic)
@@ -546,9 +540,7 @@ export function SkinPreview({
           <button type="button" className={model === "slim" ? "active" : ""} aria-pressed={model === "slim"} disabled={modelUpdateBusy} onClick={() => void changeModel("slim")}>
             Slim (Alex)
           </button>
-        </div>,
-        document.body,
-      ) : null}
+      </AnchoredPopover> : null}
       {browseDetails}
       <div className="skin-preview-footer">
         <span className="skin-preview-help-icon" aria-hidden="true">i</span>

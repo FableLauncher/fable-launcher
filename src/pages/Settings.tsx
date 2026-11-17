@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Bell,
@@ -21,6 +24,8 @@ import {
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { AnchoredPopover } from "../components/ui/AnchoredPopover";
+import { AnchoredSelect } from "../components/ui/AnchoredSelect";
 import { Button } from "../components/ui/Button";
 import { Toggle } from "../components/ui/Toggle";
 import { JavaManager } from "../components/settings/JavaManager";
@@ -201,6 +206,7 @@ export function Settings({
   const [draft, setDraft] = useState<SettingsDraft>(() => makeDraft(preferences));
   const [initialDraft, setInitialDraft] = useState<SettingsDraft>(() => makeDraft(preferences));
   const [search, setSearch] = useState("");
+  const [searchResultsOpen, setSearchResultsOpen] = useState(false);
   const [javaRuntimes, setJavaRuntimes] = useState<JavaRuntime[]>([]);
   const [systemMemory, setSystemMemory] = useState<SystemMemory | null>(null);
   const [storageReport, setStorageReport] = useState<StorageReport | null>(null);
@@ -225,6 +231,8 @@ export function Settings({
   const [error, setError] = useState("");
   const [resetConfirmation, setResetConfirmation] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const searchAnchorRef = useRef<HTMLLabelElement>(null);
+  const searchResultsRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -280,6 +288,10 @@ export function Settings({
     }
   };
 
+  useLayoutEffect(() => {
+    if (isOpen) setClosing(false);
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen) {
       if (wasOpenRef.current) {
@@ -292,7 +304,6 @@ export function Settings({
       wasOpenRef.current = true;
       previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
-    setClosing(false);
     setCategory("Minecraft");
     setSearch("");
     setError("");
@@ -388,7 +399,12 @@ export function Settings({
       if (closing) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        requestClose();
+        if (searchResultsOpen) {
+          setSearchResultsOpen(false);
+          searchRef.current?.focus();
+        } else {
+          requestClose();
+        }
       } else if (event.key === "/" && !(event.target instanceof HTMLInputElement)) {
         event.preventDefault();
         searchRef.current?.focus();
@@ -396,6 +412,11 @@ export function Settings({
         const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]',
         )).filter((element) => element.offsetParent !== null);
+        if (searchResultsOpen && closeRef.current) {
+          const closeIndex = focusable.indexOf(closeRef.current);
+          const resultOptions = Array.from(searchResultsRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+          if (closeIndex >= 0) focusable.splice(closeIndex + 1, 0, ...resultOptions);
+        }
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
         if (event.shiftKey && document.activeElement === first) {
@@ -409,7 +430,7 @@ export function Settings({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, closing, dirty]);
+  }, [isOpen, closing, dirty, searchResultsOpen]);
 
   useEffect(() => () => {
     if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
@@ -424,9 +445,18 @@ export function Settings({
   const close = () => {
     if (closing) return;
     setSearch("");
+    setSearchResultsOpen(false);
+    setSearchResultsOpen(false);
     setError("");
+    if (dialogRef.current?.contains(document.activeElement)) {
+      if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus();
+      else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    }
     setClosing(true);
-    const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      || preferences.reducedMotion
+      || document.documentElement.dataset.reducedMotion === "true";
+    const delay = reducedMotion
       ? 0
       : preferences.animationIntensity === "full"
         ? 150
@@ -568,21 +598,35 @@ export function Settings({
               <span className="global-settings-heading-icon"><SelectedIcon size={17} /></span>
               <div><h3>{category}</h3><p>{descriptions[category]}</p></div>
             </div>
-            <label className="global-settings-search">
+            <label ref={searchAnchorRef} className="global-settings-search">
               <Search size={15} aria-hidden="true" />
               <input
                 ref={searchRef}
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                aria-controls="global-settings-search-results"
+                aria-expanded={searchResultsOpen && Boolean(search.trim())}
+                onFocus={() => setSearchResultsOpen(Boolean(search.trim()))}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setSearch(value);
+                  setSearchResultsOpen(Boolean(value.trim()));
+                }}
                 placeholder="Search settings"
                 aria-label="Search settings"
               />
-              {search ? <button type="button" aria-label="Clear settings search" onClick={() => setSearch("")}><X size={14} /></button> : <kbd>/</kbd>}
+              {search ? <button type="button" aria-label="Clear settings search" onClick={() => { setSearch(""); setSearchResultsOpen(false); }}><X size={14} /></button> : <kbd>/</kbd>}
             </label>
             <button ref={closeRef} className="global-settings-close" type="button" aria-label="Close settings" title="Close settings" onClick={requestClose}><X size={17} /></button>
           </header>
 
-          {search ? <div className="global-settings-search-results" role="listbox" aria-label="Matching settings">
+          <AnchoredPopover
+            anchorRef={searchAnchorRef}
+            open={isOpen && searchResultsOpen && Boolean(search.trim())}
+            onClose={() => setSearchResultsOpen(false)}
+            onEscape={() => { setSearchResultsOpen(false); searchRef.current?.focus(); }}
+            className="global-settings-search-popover"
+          >
+          {search ? <div ref={searchResultsRef} id="global-settings-search-results" className="global-settings-search-results" role="listbox" aria-label="Matching settings">
             <span className="global-settings-search-caption">{searchResults.length ? `${searchResults.length} matching settings` : "No matching settings"}</span>
             {searchResults.map((result) => <button
               key={result.label}
@@ -592,6 +636,7 @@ export function Settings({
               onClick={() => { setCategory(result.category); setError(""); }}
             ><span><strong>{result.label}</strong><small>{result.category}</small></span><ChevronRight size={15} /></button>)}
           </div> : null}
+          </AnchoredPopover>
 
           <main className="global-settings-scroll" key={category}>
             {filteredSections.map(({ name }) => <div className="global-settings-section" key={name}>
@@ -599,10 +644,7 @@ export function Settings({
                 <div className="global-settings-group">
                   <h4>New instances</h4>
                   <SettingsRow title="Preferred Minecraft release" description="Used for new instances. Managed Latest Release and Latest Snapshot instances track Mojang automatically.">
-                    <select value={draft.preferredMinecraftVersion} disabled={configLoading || configLoadError || versionsLoading || versions.length === 0} onChange={(event) => setDraft((current) => ({ ...current, preferredMinecraftVersion: event.target.value }))}>
-                      <option value="">Latest available release</option>
-                      {versions.map((version) => <option key={version.id} value={version.id}>{version.id}</option>)}
-                    </select>
+                    <AnchoredSelect ariaLabel="Preferred Minecraft release" value={draft.preferredMinecraftVersion} disabled={configLoading || Boolean(configLoadError) || versionsLoading || versions.length === 0} onValueChange={(value) => setDraft((current) => ({ ...current, preferredMinecraftVersion: value }))} placeholder="Latest available release" options={versions.map((version) => ({ value: version.id, label: version.id }))} />
                   </SettingsRow>
                   <SettingsRow title="Default game directory" description="Applies only to future instances. Existing folders are not moved.">
                     <div className="global-settings-path-control">
@@ -641,9 +683,7 @@ export function Settings({
               {name === "Downloads" ? <div className="global-settings-group">
                 <h4>Download concurrency</h4>
                 <SettingsRow title="Simultaneous downloads" description="Applies to new Minecraft and Modrinth download batches.">
-                  <select value={draft.preferences.maxParallelDownloads} onChange={(event) => updatePreferences("maxParallelDownloads", Number(event.target.value))}>
-                    {[1, 2, 4, 6, 8, 12, 16].map((count) => <option key={count} value={count}>{count} at a time</option>)}
-                  </select>
+                  <AnchoredSelect ariaLabel="Simultaneous downloads" value={String(draft.preferences.maxParallelDownloads)} onValueChange={(value) => updatePreferences("maxParallelDownloads", Number(value))} options={[1, 2, 4, 6, 8, 12, 16].map((count) => ({ value: String(count), label: `${count} at a time` }))} />
                 </SettingsRow>
                 <p className="global-settings-note">Download speed limits and retry counts are not configurable. Integrity verification, retries, progress reporting, and cancellation continue to use the launcher's safe download workflow.</p>
               </div> : null}
@@ -741,25 +781,23 @@ export function Settings({
                   <div className="global-settings-range"><input type="range" min="80" max="120" step="5" value={draft.preferences.interfaceScalePercent} aria-label="Interface scale" onChange={(event) => updatePreferences("interfaceScalePercent", Number(event.target.value))} /><output>{draft.preferences.interfaceScalePercent}%</output></div>
                 </SettingsRow>
                 <SettingsRow title="Density" description="Adjusts spacing in the Library and settings panels.">
-                  <select value={draft.preferences.densityPreset} onChange={(event) => updatePreferences("densityPreset", event.target.value as LauncherPreferences["densityPreset"])}>
-                    <option value="compact">Compact</option><option value="comfortable">Comfortable</option><option value="spacious">Spacious</option>
-                  </select>
+                  <AnchoredSelect ariaLabel="Density" value={draft.preferences.densityPreset} onValueChange={(value) => updatePreferences("densityPreset", value as LauncherPreferences["densityPreset"])} options={[
+                    { value: "compact", label: "Compact" }, { value: "comfortable", label: "Comfortable" }, { value: "spacious", label: "Spacious" },
+                  ]} />
                 </SettingsRow>
                 <SettingsRow title="Library card size" description="Changes instance card width, artwork size, and how many cards fit in a row.">
-                  <select value={draft.preferences.libraryCardSize} onChange={(event) => updatePreferences("libraryCardSize", event.target.value as LauncherPreferences["libraryCardSize"])}>
-                    <option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option>
-                  </select>
+                  <AnchoredSelect ariaLabel="Library card size" value={draft.preferences.libraryCardSize} onValueChange={(value) => updatePreferences("libraryCardSize", value as LauncherPreferences["libraryCardSize"])} options={[
+                    { value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" },
+                  ]} />
                 </SettingsRow>
                 <SettingsRow title="Sidebar tooltips" description="Show labels when hovering or focusing sidebar icons.">
                   <Toggle checked={draft.preferences.showTooltips} onChange={(checked) => updatePreferences("showTooltips", checked)} label="Sidebar tooltips" />
                 </SettingsRow>
                 <SettingsRow title="Animation intensity" description="Reduced and Off both respect reduced-motion preferences.">
-                  <select value={draft.preferences.animationIntensity} onChange={(event) => {
-                    const intensity = event.target.value as LauncherPreferences["animationIntensity"];
+                  <AnchoredSelect ariaLabel="Animation intensity" value={draft.preferences.animationIntensity} onValueChange={(value) => {
+                    const intensity = value as LauncherPreferences["animationIntensity"];
                     updatePreferenceBatch({ animationIntensity: intensity, reducedMotion: intensity !== "full" });
-                  }}>
-                    <option value="full">Full</option><option value="reduced">Reduced</option><option value="off">Off</option>
-                  </select>
+                  }} options={[{ value: "full", label: "Full" }, { value: "reduced", label: "Reduced" }, { value: "off", label: "Off" }]} />
                 </SettingsRow>
               </div> : null}
 

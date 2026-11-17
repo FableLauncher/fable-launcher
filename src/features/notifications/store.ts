@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import type { LauncherNotification } from "./model";
 
 export const NOTIFICATION_RETENTION_LIMIT = 200;

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use fable_launcher_lib::manual_installation::{
     is_real_directory, normalize_windows_path, registered_manual_installation_directory,
     registered_nsis_installation_directory, same_path, same_windows_path, MANUAL_INSTALLATION_ID,

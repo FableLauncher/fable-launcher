@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 export type SkinModel = "classic" | "slim" | "auto-detect";
 export type SkinTab = "my-skins" | "capes" | "browse";
 export type SkinView = "grid" | "list";

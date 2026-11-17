@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -311,7 +314,7 @@ test("the initial updater check gates startup while manual checks keep the share
   const app = await read("../src/App.tsx");
   const model = await read("../src/features/startup/model.ts");
   const service = await read("../src/features/updates/inno.ts");
-  const native = await read("../src-tauri/src/github_updater.rs");
+  const native = (await read("../src-tauri/src/github_updater.rs")).replace(/\r\n/g, "\n");
   const helper = await read("../src-tauri/src/bin/fable-launcher-updater.rs");
   const settings = await read("../src/pages/Settings.tsx");
   const screen = await read("../src/components/layout/StartupScreen.tsx");

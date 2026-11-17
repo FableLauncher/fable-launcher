@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import type { ServerEntry } from "../types/instance";
 
 export const serverCategories = ["All", "Survival", "PvP", "Minigames", "Creative"] as const;

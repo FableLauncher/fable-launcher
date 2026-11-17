@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use super::model::{InstalledContent, Instance, InstanceStatus, MinecraftLoader};
 use super::storage;
 use crate::downloads::{

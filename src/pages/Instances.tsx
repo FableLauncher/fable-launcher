@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { ArrowDownAZ, Check, ChevronDown, Filter, FolderInput, FolderPlus, Plus, Search, X } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { InstanceBrowser } from "../components/instances/InstanceBrowser";

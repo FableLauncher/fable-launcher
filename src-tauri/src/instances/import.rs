@@ -1,9 +1,12 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use super::model::{Instance, MinecraftLoader};
 use super::storage;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 
@@ -1235,28 +1238,6 @@ pub async fn import_launcher_profiles(
     .map_err(|error| format!("Profile import task failed: {error}"))?
 }
 
-fn safe_candidate_directory(root: &Path, candidate_id: &str) -> Result<PathBuf, String> {
-    if candidate_id == "." {
-        return Ok(root.to_path_buf());
-    }
-    let relative = Path::new(candidate_id);
-    if relative.is_absolute()
-        || relative
-            .components()
-            .any(|component| !matches!(component, Component::Normal(_)))
-        || relative.components().count() != 1
-    {
-        return Err("Invalid source candidate identifier.".to_string());
-    }
-    let candidate = root.join(relative);
-    let metadata = fs::symlink_metadata(&candidate)
-        .map_err(|_| "The selected source profile is unavailable.".to_string())?;
-    if metadata.file_type().is_symlink() || !metadata.is_dir() {
-        return Err("The selected source profile is not a regular directory.".to_string());
-    }
-    Ok(candidate)
-}
-
 fn copy_game_files(source: &Path, destination: &Path) -> Result<(), String> {
     let (count, total) = scan_supported_files(source)?;
     if count == 0 {
@@ -1362,116 +1343,6 @@ fn copy_regular_file(
 
 fn unique_name(app: &AppHandle, proposed: &str) -> Result<String, String> {
     storage::unique_instance_name(app, proposed)
-}
-
-#[tauri::command]
-pub async fn import_library_candidate(
-    app: AppHandle,
-    source: ImportSource,
-    source_root: String,
-    candidate_id: String,
-    instance_name: Option<String>,
-) -> Result<Instance, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let (root, candidates, _) = discover_internal(source, &source_root)?;
-        let candidate = candidates
-            .into_iter()
-            .find(|candidate| candidate.public.candidate_id == candidate_id)
-            .ok_or_else(|| "The selected profile is no longer available.".to_string())?;
-        if !candidate.public.importable {
-            return Err(candidate
-                .public
-                .reason
-                .unwrap_or_else(|| "This profile cannot be imported.".to_string()));
-        }
-        let source_directory = if source == ImportSource::Official {
-            root.clone()
-        } else {
-            safe_candidate_directory(&root, &candidate_id)?
-        };
-        let game_root = candidate
-            .game_root
-            .ok_or_else(|| "The source game directory is unavailable.".to_string())?;
-        if !game_root.starts_with(&root) {
-            return Err(
-                "The profile game directory is outside the selected source root.".to_string(),
-            );
-        }
-        let name = unique_name(
-            &app,
-            instance_name.as_deref().unwrap_or(&candidate.public.name),
-        )?;
-        let loader = candidate
-            .loader
-            .ok_or_else(|| "The profile loader is unsupported.".to_string())?;
-        let minecraft_version = candidate
-            .public
-            .minecraft_version
-            .ok_or_else(|| "Minecraft version metadata is unavailable.".to_string())?;
-        let loader_version = candidate.public.loader_version.clone();
-        let expected_version_id = match source {
-            ImportSource::Official => Some(format!("profile:{candidate_id}")),
-            _ => None,
-        };
-        if expected_version_id.is_some() && !candidate_id.starts_with("profile:") {
-            return Err("Invalid official launcher profile identifier.".to_string());
-        }
-        let config = crate::settings::read_launcher_config(&app)?;
-        let system_memory = crate::system::get_system_memory();
-        let total_memory_mb = (system_memory.total_bytes / (1024 * 1024)) as u32;
-        let (memory_min, memory_max) = crate::settings::resolve_memory_defaults(
-            &config.preferences,
-            total_memory_mb,
-            system_memory.recommended_max_mb,
-        );
-        let app_data = app
-            .path()
-            .app_local_data_dir()
-            .map_err(|error| error.to_string())?;
-        let target_root = config
-            .preferences
-            .default_minecraft_directory
-            .map(PathBuf::from)
-            .unwrap_or_else(|| app_data.join("instances"));
-        fs::create_dir_all(&target_root).map_err(|error| error.to_string())?;
-        let target_root = safe_directory(&target_root)?;
-        let id = Uuid::new_v4();
-        let stage = target_root.join(format!(".fable-import-stage-{id}"));
-        let game_directory = target_root.join(format!("Imported-{id}"));
-        if stage.exists() || game_directory.exists() {
-            return Err("Unable to reserve a unique import staging directory.".to_string());
-        }
-        fs::create_dir(&stage).map_err(|error| error.to_string())?;
-        let result = (|| {
-            copy_game_files(&game_root, &stage)?;
-            fs::rename(&stage, &game_directory).map_err(|error| error.to_string())?;
-            let instance = storage::create_instance(
-                &app,
-                &name,
-                &minecraft_version,
-                loader,
-                loader_version,
-                None,
-                None,
-                memory_min,
-                memory_max,
-                Some(game_directory.to_string_lossy().into_owned()),
-                None,
-            )?;
-            Ok(instance)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_dir_all(&stage);
-            if game_directory.exists() {
-                let _ = fs::remove_dir_all(&game_directory);
-            }
-        }
-        let _ = source_directory;
-        let _ = expected_version_id;
-        result
-    })
-    .await
-    .map_err(|error| format!("Profile import task failed: {error}"))?
 }
 
 #[cfg(test)]

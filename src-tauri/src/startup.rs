@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use crate::instances::{self, Instance};
 use crate::settings::{
     self, InstanceOrganization, LauncherConfig, LauncherPreferences, LibraryGroup,

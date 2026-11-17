@@ -4,6 +4,10 @@
 
 This template should help get you started developing with Tauri, React and Typescript in Vite.
 
+## License
+
+Original first-party code for Fable Launcher is licensed under Apache-2.0; see [LICENSE](./LICENSE) and [NOTICE](./NOTICE). Third-party dependencies and assets remain under their respective licenses and attributions.
+
 ## Discord Rich Presence
 
 Fable Launcher uses the MIT-licensed [`discord-rich-presence`](https://crates.io/crates/discord-rich-presence) Rust crate to publish activities through the Discord desktop client's local IPC. Rich Presence is enabled by default in **Settings â†’ Discord** and never starts Discord or requests a bot token. Existing settings that explicitly store `discordRichPresenceEnabled: false` remain disabled.

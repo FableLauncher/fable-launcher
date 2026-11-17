@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import type { MinecraftOutput } from "../../types/instance";
 
 export const MAX_VISIBLE_CONSOLE_LINES = 500;

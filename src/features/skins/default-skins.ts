@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import alexTexture from "../../assets/Skins/Alex_(classic_texture)_JE2.png";
 import ariTexture from "../../assets/Skins/Ari_(classic_texture)_JE1.png";
 import efeTexture from "../../assets/Skins/Efe_(classic_texture)_JE1.png";

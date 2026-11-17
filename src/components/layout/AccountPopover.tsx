@@ -1,9 +1,13 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RefObject } from "react";
 import type { Account } from "../../types/instance";
 import { isUsableAccount } from "../../features/accounts/validation";
+import { useMotionPresence } from "../../features/motion/useMotionPresence";
 import { ProfileAvatar } from "./ProfileAvatar";
 
 interface AccountPopoverProps {
@@ -37,6 +41,7 @@ function AccountAvatar({ account, refreshKey }: { account: Account; refreshKey: 
 export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshKey, triggerRef, onClose, onSelectAccount, onRemoveAccount, onAddAccount }: AccountPopoverProps) {
   const [position, setPosition] = useState({ left: 8, top: 8, width: 0, maxHeight: 0 });
   const panelRef = useRef<HTMLDivElement>(null);
+  const presence = useMotionPresence(open, "fast");
   const orderedAccounts = activeAccountId
     ? [...accounts].sort((first, second) => Number(second.id === activeAccountId) - Number(first.id === activeAccountId))
     : accounts;
@@ -118,12 +123,15 @@ export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshK
     onSelectAccount(`account-select:${account.id}`);
   };
 
-  if (!open) return null;
+  if (!presence.isPresent) return null;
   return createPortal(
     <div
       ref={panelRef}
       id="account-popover"
-      className="account-popover"
+      className="account-popover fable-motion-presence fable-motion-menu"
+      data-motion-phase={presence.phase}
+      aria-hidden={presence.isInert || undefined}
+      inert={presence.isInert}
       role="dialog"
       aria-label="Account selector"
       onMouseDown={(event) => event.stopPropagation()}

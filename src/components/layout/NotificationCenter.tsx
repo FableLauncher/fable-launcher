@@ -1,8 +1,12 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from "react";
 import { Bell, Check, CheckCheck, CircleAlert, CircleCheck, CircleX, Info, Trash2, X } from "lucide-react";
 import type { LauncherNotification } from "../../features/notifications/model";
 import { notificationGroup, relativeNotificationTime } from "../../features/notifications/model";
 import { unreadBadgeLabel, unreadNotificationCount } from "../../features/notifications/store";
+import { useMotionPresence } from "../../features/motion/useMotionPresence";
 
 interface NotificationCenterProps {
   notifications: LauncherNotification[];
@@ -30,6 +34,7 @@ function timestampIso(timestamp: number) {
 export function NotificationCenter({ notifications, onMarkRead, onMarkAllRead, onDismiss, onClear, onActivate }: NotificationCenterProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const panelPresence = useMotionPresence(open, "fast");
   const unreadCount = unreadNotificationCount(notifications);
   const badgeLabel = unreadBadgeLabel(unreadCount);
   const now = Date.now();
@@ -70,7 +75,15 @@ export function NotificationCenter({ notifications, onMarkRead, onMarkAllRead, o
         <Bell size={17} />
         {badgeLabel ? <span className="notification-badge">{badgeLabel}</span> : null}
       </button>
-      {open ? <section className="notification-panel" id="notification-center-panel" role="dialog" aria-label="Notifications">
+      {panelPresence.isPresent ? <section
+        className="notification-panel fable-motion-presence fable-motion-menu"
+        id="notification-center-panel"
+        data-motion-phase={panelPresence.phase}
+        aria-hidden={panelPresence.isInert || undefined}
+        inert={panelPresence.isInert}
+        role="dialog"
+        aria-label="Notifications"
+      >
         <header className="notification-panel-header">
           <div><h2>Notifications</h2><span>{unreadCount ? `${unreadCount} unread` : "All caught up"}</span></div>
           <button type="button" className="notification-icon-button" onClick={() => setOpen(false)} aria-label="Close notifications"><X size={16} /></button>

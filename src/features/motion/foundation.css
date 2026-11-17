@@ -1,0 +1,175 @@
+/*
+ * Copyright 2026 Wisp Studios
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+:root {
+  --fable-motion-duration-instant: 80ms;
+  --fable-motion-duration-fast: 120ms;
+  --fable-motion-duration-normal: 180ms;
+  --fable-motion-duration-slow: 260ms;
+  --fable-motion-duration-spinner: 900ms;
+  --fable-motion-spinner-play-state: running;
+  --fable-motion-transform-duration-instant: var(--fable-motion-duration-instant);
+  --fable-motion-transform-duration-fast: var(--fable-motion-duration-fast);
+  --fable-motion-transform-duration-normal: var(--fable-motion-duration-normal);
+  --fable-motion-transform-duration-slow: var(--fable-motion-duration-slow);
+  --fable-motion-current-duration: var(--fable-motion-duration-normal);
+  --fable-motion-current-transform-duration: var(--fable-motion-transform-duration-normal);
+  --fable-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --fable-motion-easing-emphasized: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fable-motion-distance-small: 6px;
+  --fable-motion-distance-medium: 12px;
+  --fable-motion-distance-large: 20px;
+  --fable-motion-scale-enter: 0.98;
+  --fable-motion-scale-exit: 0.98;
+}
+
+.app-shell .main-content {
+  view-transition-name: fable-main-content;
+}
+
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none !important;
+}
+
+::view-transition-old(fable-main-content) {
+  animation: fable-page-exit var(--fable-motion-duration-fast) var(--fable-motion-easing-standard) both;
+}
+
+::view-transition-new(fable-main-content) {
+  animation: fable-page-enter var(--fable-motion-duration-normal) var(--fable-motion-easing-standard) both;
+}
+
+@keyframes fable-page-enter {
+  from { opacity: 0; transform: translate3d(0, var(--fable-motion-distance-small), 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes fable-page-exit {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.fable-motion-transition {
+  transition-property: opacity, transform;
+  transition-duration: var(--fable-motion-current-duration), var(--fable-motion-current-transform-duration);
+  transition-timing-function: var(--fable-motion-easing-standard), var(--fable-motion-easing-standard);
+}
+
+@keyframes fable-content-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--fable-motion-distance-small), 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.fable-motion-backdrop {
+  transition: opacity var(--fable-motion-current-duration) var(--fable-motion-easing-standard);
+}
+
+.fable-motion-menu,
+.fable-motion-dialog,
+.fable-motion-expandable {
+  transition:
+    opacity var(--fable-motion-current-duration) var(--fable-motion-easing-standard),
+    transform var(--fable-motion-current-transform-duration) var(--fable-motion-easing-standard);
+  transform-origin: center;
+}
+
+.fable-motion-backdrop[data-motion-phase="entering"],
+.fable-motion-backdrop[data-motion-phase="exiting"] {
+  opacity: 0;
+}
+
+.fable-motion-menu[data-motion-phase="entering"],
+.fable-motion-menu[data-motion-phase="exiting"],
+.fable-motion-dialog[data-motion-phase="entering"],
+.fable-motion-dialog[data-motion-phase="exiting"],
+.fable-motion-expandable[data-motion-phase="entering"],
+.fable-motion-expandable[data-motion-phase="exiting"] {
+  opacity: 0;
+  transform: translate3d(0, var(--fable-motion-distance-small), 0) scale(var(--fable-motion-scale-enter));
+}
+
+.fable-motion-enter {
+  opacity: 0;
+  transform: translate3d(0, var(--fable-motion-distance-small), 0) scale(var(--fable-motion-scale-enter));
+}
+
+.fable-motion-enter.is-active,
+.fable-motion-exit {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.fable-motion-exit.is-active {
+  opacity: 0;
+  transform: translate3d(0, calc(0px - var(--fable-motion-distance-small)), 0) scale(var(--fable-motion-scale-exit));
+}
+
+:root[data-reduced-motion="true"],
+:root[data-animation-intensity="reduced"] {
+  --fable-motion-duration-instant: 120ms;
+  --fable-motion-duration-fast: 120ms;
+  --fable-motion-duration-normal: 120ms;
+  --fable-motion-duration-slow: 120ms;
+  --fable-motion-transform-duration-instant: 0ms;
+  --fable-motion-transform-duration-fast: 0ms;
+  --fable-motion-transform-duration-normal: 0ms;
+  --fable-motion-transform-duration-slow: 0ms;
+  --fable-motion-current-duration: 120ms;
+  --fable-motion-current-transform-duration: 0ms;
+  --fable-motion-spinner-play-state: paused;
+  --fable-motion-distance-small: 0px;
+  --fable-motion-distance-medium: 0px;
+  --fable-motion-distance-large: 0px;
+  --fable-motion-scale-enter: 1;
+  --fable-motion-scale-exit: 1;
+}
+
+:root[data-animation-intensity="off"] {
+  --fable-motion-duration-instant: 0ms;
+  --fable-motion-duration-fast: 0ms;
+  --fable-motion-duration-normal: 0ms;
+  --fable-motion-duration-slow: 0ms;
+  --fable-motion-transform-duration-instant: 0ms;
+  --fable-motion-transform-duration-fast: 0ms;
+  --fable-motion-transform-duration-normal: 0ms;
+  --fable-motion-transform-duration-slow: 0ms;
+  --fable-motion-current-duration: 0ms;
+  --fable-motion-current-transform-duration: 0ms;
+  --fable-motion-spinner-play-state: paused;
+  --fable-motion-distance-small: 0px;
+  --fable-motion-distance-medium: 0px;
+  --fable-motion-distance-large: 0px;
+  --fable-motion-scale-enter: 1;
+  --fable-motion-scale-exit: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fable-motion-duration-instant: 120ms;
+    --fable-motion-duration-fast: 120ms;
+    --fable-motion-duration-normal: 120ms;
+    --fable-motion-duration-slow: 120ms;
+    --fable-motion-transform-duration-instant: 0ms;
+    --fable-motion-transform-duration-fast: 0ms;
+    --fable-motion-transform-duration-normal: 0ms;
+    --fable-motion-transform-duration-slow: 0ms;
+    --fable-motion-current-duration: 120ms;
+    --fable-motion-current-transform-duration: 0ms;
+    --fable-motion-spinner-play-state: paused;
+    --fable-motion-distance-small: 0px;
+    --fable-motion-distance-medium: 0px;
+    --fable-motion-distance-large: 0px;
+    --fable-motion-scale-enter: 1;
+    --fable-motion-scale-exit: 1;
+  }
+}

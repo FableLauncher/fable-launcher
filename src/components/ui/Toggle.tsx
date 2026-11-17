@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 interface ToggleProps {
   checked: boolean;
   onChange: (checked: boolean) => void;

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import {
   Compass,
   Download,
@@ -34,7 +37,6 @@ export function Sidebar({ active, onNavigate, installationQueueCount = 0 }: Side
             className={`nav-button ${active === key ? "active" : ""}`.trim()}
             onClick={() => onNavigate(key)}
             aria-label={key === "downloads" && installationQueueCount ? `${label}, ${installationQueueCount} active` : label}
-            title={label}
             data-tooltip={label}
             aria-current={active === key ? "page" : undefined}
           >

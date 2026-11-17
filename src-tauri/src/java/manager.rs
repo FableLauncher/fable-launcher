@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 use super::{detection, JavaRuntime};
 use crate::downloads::{download_files, DownloadSpec};
 use serde::{Deserialize, Serialize};

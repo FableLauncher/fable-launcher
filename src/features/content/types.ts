@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 export type ContentProjectType = "modpack" | "mod" | "resourcepack" | "shader" | "datapack" | "world";
 export type ContentProviderId = "modrinth" | "curseforge";
 

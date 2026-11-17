@@ -1,5 +1,9 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CalendarDays, Check, Download, ExternalLink, FileText, Image, Package, Tag, UserRound } from "lucide-react";
+import { AnchoredSelect } from "../ui/AnchoredSelect";
 import { Button } from "../ui/Button";
 import { PageContainer } from "../layout/PageContainer";
 import { contentProviders } from "../../features/content/providers";
@@ -144,9 +148,9 @@ export function ProjectDetails({ project: initialProject, instanceContext, onIns
 
     {!loading && !error && section === "Versions" ? <section className="project-details-content project-versions-content">
       <div className="project-version-filters" aria-label="Version filters">
-        <label><span>Loader</span><select value={versionLoaderFilter} onChange={(event) => setVersionLoaderFilter(event.target.value)}><option value="Any">Any loader</option>{availableLoaders.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-        <label><span>Minecraft Version</span><select value={versionGameFilter} onChange={(event) => setVersionGameFilter(event.target.value)}><option value="Any">Any version</option>{availableGameVersions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-        <label><span>Channel</span><select value={versionChannelFilter} onChange={(event) => setVersionChannelFilter(event.target.value as ProjectVersionChannel)}><option value="Any">Any channel</option><option value="release">Release</option><option value="beta">Beta</option><option value="alpha">Alpha</option></select></label>
+        <label><span>Loader</span><AnchoredSelect ariaLabel="Loader" value={versionLoaderFilter} onValueChange={setVersionLoaderFilter} options={[{ value: "Any", label: "Any loader" }, ...availableLoaders.map((item) => ({ value: item, label: item }))]} /></label>
+        <label><span>Minecraft Version</span><AnchoredSelect ariaLabel="Minecraft version" value={versionGameFilter} onValueChange={setVersionGameFilter} options={[{ value: "Any", label: "Any version" }, ...availableGameVersions.map((item) => ({ value: item, label: item }))]} /></label>
+        <label><span>Channel</span><AnchoredSelect ariaLabel="Channel" value={versionChannelFilter} onValueChange={(value) => setVersionChannelFilter(value as ProjectVersionChannel)} options={[{ value: "Any", label: "Any channel" }, { value: "release", label: "Release" }, { value: "beta", label: "Beta" }, { value: "alpha", label: "Alpha" }]} /></label>
         <span className="project-version-count">{visibleVersions.length} of {versions.length} versions</span>
       </div>
       {visibleVersions.length ? <div className="project-version-table-wrap"><table className="project-version-table">

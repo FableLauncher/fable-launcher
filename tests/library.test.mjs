@@ -1,4 +1,8 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   availableLibraryLoaders,
@@ -34,6 +38,34 @@ function instance(id, name, options = {}) {
 
 const noOrganization = {};
 const noGroups = [];
+
+test("newly mounted Library cards and rows enter with reduced-motion-aware compositor motion", () => {
+  const instanceCard = readFileSync(new URL("../src/components/instances/InstanceCard.tsx", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  const foundation = readFileSync(new URL("../src/features/motion/foundation.css", import.meta.url), "utf8");
+  const entryRules = theme.match(/\.app-shell\[data-page="instances"\] \.library-instance-grid > \.library-instance-card,\s*\.app-shell\[data-page="instances"\] \.instance-grid > \.instance-card,\s*\.app-shell\[data-page="instances"\] \.instance-list > \.instance-row\s*\{[^}]+\}/s)?.[0] ?? "";
+  const keyframe = foundation.match(/@keyframes fable-content-enter\s*\{([\s\S]*?)\n\}/)?.[1] ?? "";
+
+  assert.match(instanceCard, /library-instance-card/);
+  assert.match(instanceCard, /className=\{`instance-row/);
+  assert.match(entryRules, /library-instance-card/);
+  assert.match(entryRules, /instance-card/);
+  assert.match(entryRules, /instance-row/);
+  assert.match(entryRules, /animation: fable-content-enter var\(--fable-motion-duration-fast\)/);
+  assert.match(keyframe, /opacity:\s*0/);
+  assert.match(keyframe, /transform:\s*translate3d\(/);
+  assert.doesNotMatch(keyframe, /width|height|grid-template/);
+});
+
+test("nested instance-card controls do not trigger details from keyboard events", () => {
+  const instanceCard = readFileSync(new URL("../src/components/instances/InstanceCard.tsx", import.meta.url), "utf8");
+  const handlers = [...instanceCard.matchAll(/onKeyDown=\{onOpenDetails \? \(event\) => \{([\s\S]*?)\} : undefined\}/g)];
+
+  assert.equal(handlers.length, 3);
+  for (const [, handler] of handlers) {
+    assert.match(handler, /if \(event\.target !== event\.currentTarget\) return;/);
+  }
+});
 
 test("search, group, loader, version, status, and sorting combine", () => {
   const instances = [

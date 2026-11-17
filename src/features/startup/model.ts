@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import type { LauncherPreferences } from "../settings/preferences";
 import type { AccountState, Instance, InstanceOrganization, LibraryGroup } from "../../types/instance";
 

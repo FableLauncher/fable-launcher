@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { conciseInstallationError, InstallationQueueManager } from "../src/features/content/installationQueue.ts";

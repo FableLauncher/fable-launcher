@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { Box, Check, Circle, Download, Ellipsis, Gamepad2, Pin, Play, Plus, Square } from "lucide-react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { loaderLabels } from "../../types/instance";
@@ -112,6 +115,7 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
         className={`instance-row ${isSelected ? "selected" : ""}`}
         onClick={onOpenDetails ? openDetails : undefined}
         onKeyDown={onOpenDetails ? (event) => {
+          if (event.target !== event.currentTarget) return;
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             openDetails();
@@ -152,6 +156,7 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
       className={`instance-card ${isSelected ? "selected" : ""} ${onOpenDetails ? "clickable" : ""}`}
       onClick={onOpenDetails ? openDetails : undefined}
       onKeyDown={onOpenDetails ? (event) => {
+        if (event.target !== event.currentTarget) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           openDetails();

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 export function generateInstanceName(minecraftVersion: string, existingNames: Iterable<string>) {
   const names = new Set(existingNames);
   if (!names.has(minecraftVersion)) return minecraftVersion;

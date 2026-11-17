@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import type { BrowseItem } from "../types/instance";
 
 export const browseCategories = ["Modpacks", "Mods", "Resource Packs", "Shaders", "Data Packs", "Worlds"] as const;

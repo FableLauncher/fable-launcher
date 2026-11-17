@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { isValidAppVersion, readAppVersion } from "./sync-app-version.mjs";
 
 async function main() {

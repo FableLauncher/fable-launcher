@@ -1,7 +1,9 @@
-import { ArrowLeft, ArrowRight, Box, Compass, Download, ExternalLink, Plus, Shirt, UserRound } from "lucide-react";
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
+import { ArrowLeft, ArrowRight, Box, Download, ExternalLink, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageContainer } from "../components/layout/PageContainer";
-import { QuickActions } from "../components/home/QuickActions";
 import type { NavKey } from "../components/layout/Sidebar";
 import { contentProviders } from "../features/content/providers";
 import { formatCompactCount } from "../features/content/format";
@@ -24,7 +26,6 @@ interface TopDownloadProject {
 interface HomeProps {
   profileName: string | null;
   onNavigate: (page: NavKey) => void;
-  onCreate: () => void;
   onProjectOpen: (project: ContentProject) => void;
   reducedMotion: boolean;
 }
@@ -38,7 +39,7 @@ function greeting() {
   return hour < 12 ? "Good Morning" : hour < 17 ? "Good Afternoon" : "Good Evening";
 }
 
-export function Home({ profileName, onNavigate, onCreate, onProjectOpen, reducedMotion }: HomeProps) {
+export function Home({ profileName, onNavigate, onProjectOpen, reducedMotion }: HomeProps) {
   const [topDownloadProjects, setTopDownloadProjects] = useState<TopDownloadProject[]>([]);
   const [topDownloadsLoading, setTopDownloadsLoading] = useState(true);
   const [topDownloadsError, setTopDownloadsError] = useState<string | null>(null);
@@ -147,12 +148,6 @@ export function Home({ profileName, onNavigate, onCreate, onProjectOpen, reduced
     setHomeContentReload((value) => value + 1);
   };
 
-  const actions = [
-    { id: "create-instance", title: "Create New Instance", description: "Start a fresh setup", icon: Plus, onClick: onCreate },
-    { id: "browse-modpacks", title: "Explore Modpacks", description: "Browse popular packs", icon: Compass, onClick: () => onNavigate("browse") },
-    { id: "change-skin", title: "Change Your Skin", description: "Manage your Minecraft skins", icon: Shirt, onClick: () => onNavigate("skins") },
-  ];
-
   return (
     <PageContainer className="home-page">
       <div className="home-layout">
@@ -161,10 +156,6 @@ export function Home({ profileName, onNavigate, onCreate, onProjectOpen, reduced
             <h1>{greeting()}, <span>{profileName || "Player"}</span></h1>
             <p>What would you like to do today?</p>
           </header>
-
-          <section className="home-quick-actions" aria-label="Quick actions">
-            <QuickActions actions={actions} />
-          </section>
 
           <section className="featured-modpack-section" aria-label="Featured Modrinth modpacks">
             {featuredProjects.length > 0 && activeFeatured ? (

@@ -1,3 +1,6 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from "react";
 import { Check, Download, ExternalLink, Grid3X3, List, Search, UserRound } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -10,9 +13,13 @@ import { contentProviders } from "../features/content/providers";
 import { compatibleVersionForInstance, type InstallableContentType } from "../features/content/compatibility";
 import { browseCategoryToProjectType, ContentProjectSearchController, emptyContentProjectSearchState, getSearchResultsHeading, installedProjectInstances, MIN_CONTENT_SEARCH_LENGTH, type ContentProjectSearchState } from "../features/content/search";
 import { sortLatestUpdatedProjects } from "../features/content/latestUpdated";
+import { transitionView } from "../features/motion/viewTransitions.ts";
 import { ProjectDetails } from "../components/content/ProjectDetails";
+import { ContentProviderSelect } from "../components/content/ContentProviderSelect";
 import { InstanceIconImage } from "../components/instances/InstanceIconImage";
 import { Modal } from "../components/ui/Modal";
+import { AnchoredCombobox } from "../components/ui/AnchoredCombobox";
+import { AnchoredSelect } from "../components/ui/AnchoredSelect";
 import type { InstallationQueueJob, InstallationQueueStatus } from "../features/content/installationQueue";
 import type { ContentCategory, ContentProject, ContentProviderId, ContentVersion } from "../features/content/types";
 import type { Instance, InstanceFileEntry, MinecraftVersion } from "../types/instance";
@@ -50,17 +57,6 @@ function readBrowseLayoutPreference(): "list" | "grid" {
   } catch {
     return "list";
   }
-}
-
-function ModrinthMark() {
-  return (
-    <svg className="modrinth-mark" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="5.5" />
-      <circle cx="12" cy="12" r="2" />
-      <path d="M12 3v4M21 12h-4" />
-    </svg>
-  );
 }
 
 function compactInstallationStatus(status: InstallationQueueStatus) {
@@ -222,12 +218,14 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
   }, [provider, projectType]);
 
   const openProject = (project: ContentProject) => {
-    setActiveProject(project);
+    transitionView(() => setActiveProject(project));
   };
 
   const closeProject = () => {
-    setActiveProject(null);
-    onInitialProjectClose();
+    transitionView(() => {
+      setActiveProject(null);
+      onInitialProjectClose();
+    });
   };
 
   const installModpack = async (project: ContentProject) => {
@@ -503,16 +501,7 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
           {instanceContext ? <p className="page-kicker">Installing to: {instanceContext.name} · {instanceContext.minecraftVersion} · {instanceContext.loader}</p> : null}
         </div>
         <div className="browse-header-actions">
-          <label className="browse-source">
-            <span>Source</span>
-            <span className="browse-source-select">
-              {providerId === "modrinth" ? <ModrinthMark /> : null}
-              <select value={providerId} onChange={(event) => setProviderId(event.target.value as ContentProviderId)} aria-label="Content source">
-                <option key="modrinth" value="modrinth">Modrinth</option>
-                <option key="curseforge" value="curseforge" disabled>CurseForge · Coming Soon</option>
-              </select>
-            </span>
-          </label>
+          <ContentProviderSelect value={providerId} onValueChange={setProviderId} />
           {instanceContext ? <button type="button" className="text-button" onClick={onExitInstanceContext}>Back to instance</button> : null}
         </div>
       </div>
@@ -545,19 +534,19 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
       </div>
 
       <div className="browse-filters">
-        <label><span>Minecraft version</span><input list="browse-minecraft-versions" value={gameVersion} onChange={(event) => setGameVersion(event.target.value)} placeholder="Any version" /><datalist id="browse-minecraft-versions">{minecraftVersions.map((version) => <option key={version} value={version} />)}</datalist></label>
-        {projectType === "mod" || projectType === "modpack" ? <label><span>Loader</span><select value={loader} onChange={(event) => setLoader(event.target.value)}>
-          <option key="any">Any</option><option key="fabric">Fabric</option><option key="forge">Forge</option><option key="neoforge">NeoForge</option><option key="quilt">Quilt</option><option key="vanilla">Vanilla</option>
-        </select></label> : null}
-        {categories.length ? <label><span>Category</span><select value={projectCategory} onChange={(event) => setProjectCategory(event.target.value)}>
-          <option key="any-category" value="">Any category</option>{categories.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
-        </select></label> : null}
-        {projectType === "mod" ? <label><span>Environment</span><select value={environment} onChange={(event) => setEnvironment(event.target.value as typeof environment)}>
-          <option key="any-environment" value="any">Any environment</option><option key="client" value="client">Client</option><option key="server" value="server">Server</option><option key="both" value="both">Client &amp; Server</option>
-        </select></label> : null}
-        <label><span>Sort by</span><select value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
-          <option key="relevance" value="relevance">Relevance</option><option key="downloads" value="downloads">Downloads</option><option key="followers" value="followers">Follows</option><option key="updated" value="updated">Recently Updated</option><option key="created" value="created">Newest</option>
-        </select></label>
+        <label><span>Minecraft version</span><AnchoredCombobox ariaLabel="Minecraft version" value={gameVersion} options={minecraftVersions} onValueChange={setGameVersion} placeholder="Any version" matchAnchorWidth popoverClassName="browse-version-popover" /></label>
+        {projectType === "mod" || projectType === "modpack" ? <label><span>Loader</span><AnchoredSelect ariaLabel="Loader" value={loader} onValueChange={setLoader} options={[
+          { value: "Any", label: "Any" }, { value: "Fabric", label: "Fabric" }, { value: "Forge", label: "Forge" }, { value: "NeoForge", label: "NeoForge" }, { value: "Quilt", label: "Quilt" }, { value: "Vanilla", label: "Vanilla" },
+        ]} matchAnchorWidth /></label> : null}
+        {categories.length ? <label><span>Category</span><AnchoredSelect ariaLabel="Category" value={projectCategory} onValueChange={setProjectCategory} options={[
+          { value: "", label: "Any category" }, ...categories.map((item) => ({ value: item.name, label: item.name })),
+        ]} matchAnchorWidth /></label> : null}
+        {projectType === "mod" ? <label><span>Environment</span><AnchoredSelect ariaLabel="Environment" value={environment} onValueChange={(value) => setEnvironment(value as typeof environment)} options={[
+          { value: "any", label: "Any environment" }, { value: "client", label: "Client" }, { value: "server", label: "Server" }, { value: "both", label: "Client & Server" },
+        ]} matchAnchorWidth /></label> : null}
+        <label><span>Sort by</span><AnchoredSelect ariaLabel="Sort by" value={sort} onValueChange={(value) => setSort(value as typeof sort)} options={[
+          { value: "relevance", label: "Relevance" }, { value: "downloads", label: "Downloads" }, { value: "followers", label: "Follows" }, { value: "updated", label: "Recently Updated" }, { value: "created", label: "Newest" },
+        ]} matchAnchorWidth /></label>
         <span className="browse-provider-status">{provider.name}{provider.available ? " catalog" : " unavailable"}</span>
       </div>
 
@@ -662,10 +651,7 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
           </div> : null}
           {installProject?.type === "datapack" && selectedCompatibleTarget ? <label className="content-install-world-select">
             <span>Install data pack into world</span>
-            <select value={selectedWorldName} onChange={(event) => setSelectedWorldName(event.target.value)} disabled={worldsLoading || instanceWorlds.length === 0}>
-              <option value="">{worldsLoading ? "Loading worlds…" : instanceWorlds.length ? "Select a world" : "No worlds available"}</option>
-              {instanceWorlds.map((world) => <option key={world.name} value={world.name}>{world.name}</option>)}
-            </select>
+            <AnchoredSelect ariaLabel="Install data pack into world" value={selectedWorldName} onValueChange={setSelectedWorldName} disabled={worldsLoading || instanceWorlds.length === 0} placeholder={worldsLoading ? "Loading worlds…" : instanceWorlds.length ? "Select a world" : "No worlds available"} options={instanceWorlds.map((world) => ({ value: world.name, label: world.name }))} />
           </label> : null}
         </> : null}
         {installDialogError ? <p className="content-install-dialog-error" role="alert">{installDialogError}</p> : null}

@@ -1,5 +1,7 @@
+// Copyright 2026 Wisp Studios
+// SPDX-License-Identifier: Apache-2.0
+
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import {
@@ -14,6 +16,8 @@ import {
   Upload,
 } from "lucide-react";
 import { Button } from "../components/ui/Button";
+import { AnchoredPopover } from "../components/ui/AnchoredPopover";
+import { AnchoredSelect } from "../components/ui/AnchoredSelect";
 import { Modal } from "../components/ui/Modal";
 import { SkinLibraryCard } from "../components/skins/SkinLibraryCard";
 import { SkinPreview } from "../components/skins/SkinPreview";
@@ -75,7 +79,9 @@ export function Skins({
   const [importError, setImportError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [menuSkinId, setMenuSkinId] = useState<string | null>(null);
-  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const previousMenuSkinIdRef = useRef<string | null>(null);
+  const skinMenuAnchorRef = useRef<HTMLButtonElement>(null);
+  const activeMenuSkinId = menuSkinId ?? previousMenuSkinIdRef.current;
   const [renameSkinId, setRenameSkinId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -214,27 +220,10 @@ export function Skins({
       if (importPending) setImportPending(null);
       else if (renameSkinId) setRenameSkinId(null);
       else if (removeSkinId) setRemoveSkinId(null);
-      else setMenuSkinId(null);
     };
     window.addEventListener("keydown", closeOverlays);
     return () => window.removeEventListener("keydown", closeOverlays);
   }, [importPending, renameSkinId, removeSkinId]);
-
-  useEffect(() => {
-    if (!menuSkinId) return;
-    const closeMenuOutside = (event: PointerEvent) => {
-      if (event.target instanceof Element && !event.target.closest(".skin-card-menu, .skin-card-menu-trigger")) {
-        setMenuSkinId(null);
-      }
-    };
-    const closeMenuOnResize = () => setMenuSkinId(null);
-    document.addEventListener("pointerdown", closeMenuOutside);
-    window.addEventListener("resize", closeMenuOnResize);
-    return () => {
-      document.removeEventListener("pointerdown", closeMenuOutside);
-      window.removeEventListener("resize", closeMenuOnResize);
-    };
-  }, [menuSkinId]);
 
   const filteredSkins = useMemo(() => filterSkinEntries(profileLibrary.skins, query), [profileLibrary.skins, query]);
   const filteredDefaultSkins = useMemo(() => filterDefaultSkins([...DEFAULT_SKINS], query), [query]);
@@ -705,15 +694,8 @@ export function Skins({
       setMenuSkinId(null);
       return;
     }
-    const trigger = event.currentTarget.getBoundingClientRect();
-    const menuWidth = 160;
-    const menuHeight = 86;
-    const left = Math.max(8, Math.min(trigger.right - menuWidth, window.innerWidth - menuWidth - 8));
-    const below = trigger.bottom + 4;
-    const top = below + menuHeight <= window.innerHeight - 8
-      ? below
-      : Math.max(8, trigger.top - menuHeight - 4);
-    setMenuPosition({ top, left });
+    skinMenuAnchorRef.current = event.currentTarget;
+    previousMenuSkinIdRef.current = skinId;
     setMenuSkinId(skinId);
   };
 
@@ -808,7 +790,7 @@ export function Skins({
               {libraryLoading ? (
                 <div className="skin-library-loading" role="status" aria-live="polite"><span className="skin-loading-block" /><span>Loading this profile's skins...</span></div>
               ) : (
-                <>
+                <div className="skin-collections-scroll" onScroll={() => setMenuSkinId(null)}>
                   <section className="skin-collection-section">
                     <h3 className="skin-section-heading">
                       <button id="saved-skins-toggle" type="button" className="skin-section-toggle" aria-expanded={savedExpanded} aria-controls="saved-skins-content" onClick={() => { const next = !savedExpanded; setSavedExpanded(next); writeExpandedPreference(SAVED_SKINS_EXPANDED_KEY, next); }}>
@@ -816,7 +798,7 @@ export function Skins({
                       </button>
                     </h3>
                     <div id="saved-skins-content" className={`skin-section-content${savedExpanded ? " expanded" : ""}`} aria-hidden={!savedExpanded} inert={!savedExpanded}>
-                      <div className={`skin-section-content-inner skin-card-grid ${view === "list" ? "list-view" : ""}${skinDropActive ? " drop-active" : ""}`} onScroll={() => setMenuSkinId(null)}>
+                      <div className={`skin-section-content-inner skin-card-grid ${view === "list" ? "list-view" : ""}${skinDropActive ? " drop-active" : ""}`}>
                         <button type="button" className="skin-import-tile" onClick={() => void beginImport()} disabled={importing || libraryLoading}>
                           <span className="skin-import-icon"><Plus size={20} aria-hidden="true" /></span>
                           <span className="skin-import-copy">
@@ -851,7 +833,7 @@ export function Skins({
                       </div>
                     </div>
                   </section>
-                </>
+                </div>
               )}
 
               <p className="skin-runtime-note"><Info size={14} aria-hidden="true" />Applying to a Microsoft account changes that profile and can affect other launchers. Offline skins apply only to Fable-managed launches; other players may not see them. Capes are available only from a signed-in Microsoft Minecraft profile.</p>
@@ -870,18 +852,19 @@ export function Skins({
         </div>
       )}
 
-      {menuSkinId && menuPosition ? createPortal(
-        <div
-          className="skin-card-menu skin-card-menu-portal"
-          role="menu"
-          aria-label={`${profileLibrary.skins.find((skin) => skin.id === menuSkinId)?.name ?? "Skin"} actions`}
-          style={{ top: menuPosition.top, left: menuPosition.left }}
-        >
-          <button autoFocus type="button" role="menuitem" onClick={() => startRename(menuSkinId)}>Rename</button>
-          <button type="button" role="menuitem" className="danger" onClick={() => { setRemoveSkinId(menuSkinId); setActionError(null); setMenuSkinId(null); }}>Remove</button>
-        </div>,
-        document.body,
-      ) : null}
+      {activeMenuSkinId ? <AnchoredPopover
+        anchorRef={skinMenuAnchorRef}
+        open={menuSkinId !== null}
+        onClose={() => setMenuSkinId(null)}
+        onEscape={() => { setMenuSkinId(null); skinMenuAnchorRef.current?.focus(); }}
+        align="end"
+        className="skin-card-menu skin-card-menu-portal"
+        role="menu"
+        ariaLabel={`${profileLibrary.skins.find((skin) => skin.id === activeMenuSkinId)?.name ?? "Skin"} actions`}
+      >
+          <button autoFocus type="button" role="menuitem" onClick={() => startRename(activeMenuSkinId)}>Rename</button>
+          <button type="button" role="menuitem" className="danger" onClick={() => { setRemoveSkinId(activeMenuSkinId); setActionError(null); setMenuSkinId(null); }}>Remove</button>
+      </AnchoredPopover> : null}
 
       <Modal
         isOpen={importPending !== null}
@@ -902,11 +885,11 @@ export function Skins({
             </label>
             <label>
               Arm model
-              <select value={importModel} onChange={(event) => setImportModel(event.target.value as SkinModel)}>
-                <option value="classic">Classic arms</option>
-                <option value="slim">Slim arms</option>
-                <option value="auto-detect">Auto-detect arm model</option>
-              </select>
+              <AnchoredSelect ariaLabel="Arm model" value={importModel} onValueChange={(value) => setImportModel(value as SkinModel)} options={[
+                { value: "classic", label: "Classic arms" },
+                { value: "slim", label: "Slim arms" },
+                { value: "auto-detect", label: "Auto-detect arm model" },
+              ]} />
             </label>
             {importError ? <p className="skin-inline-message error" role="alert">{importError}</p> : null}
             <div className="modal-actions">
