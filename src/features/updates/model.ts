@@ -11,6 +11,10 @@ export type LauncherUpdateState =
   | { status: "handoff"; version: string }
   | { status: "warning"; message: string };
 
+export function shouldBlockLauncherStartupForInnoUpdate(update: { status: string; errorCode: string | null }) {
+  return update.status === "failed" && update.errorCode !== "releaseCheckFailed";
+}
+
 export function formatDownloadSize(bytes: number): string {
   const safeBytes = Number.isFinite(bytes) ? Math.max(0, bytes) : 0;
   if (safeBytes >= 1_000_000_000) return `${(safeBytes / 1_000_000_000).toFixed(1)} GB`;

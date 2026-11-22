@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export const APP_VERSION = {
-  version: "0.3.3",
+  version: "0.3.4",
   beta: true,
 } as const;
 

@@ -15,7 +15,13 @@ import {
   readTauriPublicKey,
   validateTauriPublicKey,
 } from "../scripts/tauri-updater-config.mjs";
-import { compareVersions, formatDownloadProgress, formatDownloadSize, isNewerVersion } from "../src/features/updates/model.ts";
+import {
+  compareVersions,
+  formatDownloadProgress,
+  formatDownloadSize,
+  isNewerVersion,
+  shouldBlockLauncherStartupForInnoUpdate,
+} from "../src/features/updates/model.ts";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
@@ -92,6 +98,13 @@ test("update version comparison handles numeric segments and prereleases", () =>
   assert.equal(isNewerVersion("0.1.9", "0.1.10"), true);
   assert.equal(isNewerVersion("0.1.10", "0.1.10"), false);
   assert.equal(isNewerVersion("0.1.10", "0.1.9"), false);
+});
+
+test("an unavailable release feed does not block startup but update validation failures do", () => {
+  assert.equal(shouldBlockLauncherStartupForInnoUpdate({ status: "failed", errorCode: "releaseCheckFailed" }), false);
+  assert.equal(shouldBlockLauncherStartupForInnoUpdate({ status: "failed", errorCode: "releaseVersionInvalid" }), true);
+  assert.equal(shouldBlockLauncherStartupForInnoUpdate({ status: "failed", errorCode: "checksumMismatch" }), true);
+  assert.equal(shouldBlockLauncherStartupForInnoUpdate({ status: "upToDate", errorCode: null }), false);
 });
 
 test("launcher update download sizes use decimal MB and GB without inventing unknown totals", () => {
@@ -212,12 +225,11 @@ test("manual Inno installer is separate, versioned, and preserves user data", as
   assert.match(script, /#define AppBinaryDir GetEnv\("FABLE_INNO_APP_DIR"\)/);
   assert.match(script, /Source: "\{#AppBinaryDir\}\\fable-launcher\.exe"/);
   assert.match(script, /InitializeSetup\(\)/);
-  assert.doesNotMatch(script, /MB_YESNO/);
+  assert.match(script, /MB_YESNO/);
   assert.match(script, /function ExistingManualInstallationMatchesAppDir\(\)/);
   assert.doesNotMatch(script, /ExistingInstallationDetected\(\) and not ExistingManualInstallationMatchesAppDir\(\)/);
-  assert.match(script, /ConflictingInstallationAtDefaultDirectory/);
-  assert.match(script, /InstallLocationMatches\('Fable Launcher'/);
-  assert.match(script, /InstallLocationMatches\('com\.fablelauncher\.app_is1'/);
+  assert.match(script, /function ConflictingInstallationAtDirectory\(const TargetDirectory: String\)/);
+  assert.match(script, /Continue to replace the launcher, updater helper, and icon in place/);
   assert.doesNotMatch(script, /DirExists\(ExpandConstant\('\{localappdata\}\\Fable Launcher Manual'\)\)/);
   assert.doesNotMatch(script, /(?:AppName|AppVerName|UninstallDisplayName)=.*Manual|\{auto(?:programs|desktop)\}\\Fable Launcher Manual/);
   assert.doesNotMatch(script, /\[UninstallDelete\]/);
@@ -333,7 +345,7 @@ test("the initial updater check gates startup while manual checks keep the share
   );
   assert.ok(startupEffect.indexOf("await updateCheck") >= 0);
   assert.ok(startupEffect.indexOf("await updateCheck") < startupEffect.indexOf("runStartupAttempt("));
-  assert.match(startupEffect, /updateResult\.status === "failed"/);
+  assert.match(startupEffect, /shouldBlockLauncherStartupForInnoUpdate\(updateResult\)/);
   assert.match(startupEffect, /updateResult\.status !== "upToDate" && updateResult\.status !== "manualInstallationRequired"/);
   assert.match(app, /listen<InnoUpdateProgress>\("inno-update-progress"/);
   assert.match(app, /updateProgress=\{innoUpdate\}/);
@@ -353,6 +365,7 @@ test("the initial updater check gates startup while manual checks keep the share
   assert.doesNotMatch(manualCheck, /automaticUpdateChecksEnabled/);
   assert.match(settings, /APP_VERSION\.version/);
   assert.match(settings, /APP_VERSION\.beta/);
+  assert.match(settings, /innoUpdate\.message \?\? "You're using the latest version\."/);
   assert.match(settings, /get_application_info/);
   assert.match(settings, /Architecture/);
   assert.match(settings, /Operating system/);

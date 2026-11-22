@@ -126,6 +126,9 @@ test("release entry point is interactive while the signed NSIS entry point remai
   const wrapper = await readFile(new URL("../build-release.cmd", import.meta.url), "utf8");
   const signedRelease = await readFile(new URL("../build-signed-release.cmd", import.meta.url), "utf8");
   assert.match(wrapper, /pushd "%~dp0"/i);
+  assert.match(wrapper, /set "RUSTUP_TOOLCHAIN=1\.100\.0"/i);
+  assert.match(wrapper, /rustc --version/i);
+  assert.match(wrapper, /cargo --version/i);
   assert.match(wrapper, /interactive-release-builder\.mjs/);
   assert.match(wrapper, /pause/i);
   assert.match(wrapper, /RELEASE_EXIT_CODE=%ERRORLEVEL%/);

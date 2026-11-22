@@ -226,6 +226,24 @@ fn compare_versions(installed: &str, available: &str) -> Result<Ordering, String
     Ok(available.cmp(&installed))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReleaseVersionDecision {
+    InstalledAhead,
+    UpToDate,
+    UpdateAvailable,
+}
+
+fn classify_release_versions(
+    installed: &str,
+    available: &str,
+) -> Result<ReleaseVersionDecision, String> {
+    match compare_versions(installed, available)? {
+        Ordering::Less => Ok(ReleaseVersionDecision::InstalledAhead),
+        Ordering::Equal => Ok(ReleaseVersionDecision::UpToDate),
+        Ordering::Greater => Ok(ReleaseVersionDecision::UpdateAvailable),
+    }
+}
+
 fn manifest_endpoint(channel: &str) -> Result<String, String> {
     let tag = release_tag(channel)?;
     Ok(format!("{API_BASE}{tag}"))
@@ -597,19 +615,24 @@ pub async fn check_for_inno_updates(app: tauri::AppHandle) -> UpdateProgress {
         Ok(selection) => selection,
         Err(error) => return set_failed(&app, &operation_id, "releaseCheckFailed", error),
     };
-    let version_order = match compare_versions(env!("CARGO_PKG_VERSION"), &selection.version) {
-        Ok(order) => order,
+    let version_decision = match classify_release_versions(env!("CARGO_PKG_VERSION"), &selection.version) {
+        Ok(decision) => decision,
         Err(message) => return set_failed(&app, &operation_id, "releaseVersionInvalid", message),
     };
-    if version_order == Ordering::Less {
-        return set_failed(
-            &app,
-            &operation_id,
-            "downgradeRejected",
-            "The configured release is older than this installation.".to_string(),
-        );
+    if version_decision == ReleaseVersionDecision::InstalledAhead {
+        let mut current = new_progress(operation_id.clone(), "upToDate");
+        current.message = Some(format!(
+            "Installed version {} is newer than the configured {} release ({}). No downgrade will be attempted.",
+            env!("CARGO_PKG_VERSION"), channel, selection.version
+        ));
+        set_progress(&app, current.clone());
+        if let Ok(mut state) = runtime().lock() {
+            state.busy = false;
+            state.release = None;
+        }
+        return current;
     }
-    if version_order == Ordering::Equal {
+    if version_decision == ReleaseVersionDecision::UpToDate {
         let mut current = new_progress(operation_id, "upToDate");
         current.message = Some("You're using the latest version.".to_string());
         set_progress(&app, current.clone());
@@ -1627,6 +1650,27 @@ mod tests {
         assert_eq!(compare_versions("0.2.4", "0.2.3").unwrap(), Ordering::Less);
         assert!(compare_versions("0.2.x", "0.2.4").is_err());
         assert!(compare_versions("0.2.3", "0.2.4-preview").is_ok());
+    }
+
+    #[test]
+    fn stale_feed_never_schedules_a_downgrade() {
+        assert_eq!(
+            classify_release_versions("0.3.3", "0.3.1").unwrap(),
+            ReleaseVersionDecision::InstalledAhead
+        );
+        assert_eq!(
+            classify_release_versions("0.3.3", "0.3.3").unwrap(),
+            ReleaseVersionDecision::UpToDate
+        );
+        assert_eq!(
+            classify_release_versions("0.3.1", "0.3.3").unwrap(),
+            ReleaseVersionDecision::UpdateAvailable
+        );
+        assert_eq!(
+            classify_release_versions("0.3.3-beta.1", "0.3.3").unwrap(),
+            ReleaseVersionDecision::UpdateAvailable
+        );
+        assert!(classify_release_versions("0.3.3", "invalid").is_err());
     }
 
     #[test]

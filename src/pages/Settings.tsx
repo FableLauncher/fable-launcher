@@ -859,7 +859,7 @@ export function Settings({
                   ? <p className="global-settings-note" role="status">{describeUpdateProgress(innoUpdate)}</p>
                   : null}
                 {innoUpdate.availableVersion ? <p className="global-settings-note" role="status">Version {innoUpdate.availableVersion} is available.</p> : null}
-                {innoUpdate.status === "upToDate" ? <p className="global-settings-note" role="status">You're using the latest version.</p> : null}
+                {innoUpdate.status === "upToDate" ? <p className="global-settings-note" role="status">{innoUpdate.message ?? "You're using the latest version."}</p> : null}
                 {innoUpdate.status === "manualInstallationRequired" && innoUpdate.message ? <p className="global-settings-note" role="status">{innoUpdate.message}</p> : null}
                 {innoUpdate.status === "failed" && innoUpdate.message ? <p className="global-settings-error" role="alert">{innoUpdate.message}</p> : null}
                 {innoCheckError ? <p className="global-settings-error" role="alert">{innoCheckError}</p> : null}

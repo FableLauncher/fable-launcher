@@ -58,6 +58,7 @@ import { createProfileSwitchRunner, PROFILE_SWITCH_MINIMUM_VISIBLE_MS } from "./
 import { ProfileSwitchOverlay } from "./components/layout/ProfileSwitchOverlay";
 import { useMotionPresence } from "./features/motion/useMotionPresence";
 import { checkForInnoUpdates, getInnoUpdateState, startInnoUpdate, type InnoUpdateProgress } from "./features/updates/inno";
+import { shouldBlockLauncherStartupForInnoUpdate } from "./features/updates/model";
 import type { AccountState, BrowseCategory, ContentInstallResult, ContentUpdateCheck, CreateInstanceSettings, Instance, InstanceOrganization, InstanceSettingsUpdate, LauncherConfig, LibraryGroup, MinecraftExited, MinecraftInstallProgress, MinecraftLaunchState, MinecraftOutput, OfflineProfile } from "./types/instance";
 import { transitionView } from "./features/motion/viewTransitions.ts";
 import "./App.css";
@@ -174,7 +175,7 @@ function App() {
             ?? (startupUpdateCheckRef.current = checkAndStartInnoUpdate());
           const updateResult = await updateCheck;
           if (controller.signal.aborted) return;
-          if (updateResult.status === "failed") {
+          if (shouldBlockLauncherStartupForInnoUpdate(updateResult)) {
             throw {
               code: updateResult.errorCode ?? "updaterUnavailable",
               message: updateResult.message ?? "The update check could not be completed. Retry launching Fable Launcher.",

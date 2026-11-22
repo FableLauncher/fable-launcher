@@ -1,6 +1,3 @@
-; Copyright 2026 Wisp Studios
-; SPDX-License-Identifier: Apache-2.0
-
 #define AppName "Fable Launcher"
 #define AppIdentifier "com.fablelauncher.app"
 #define ManualAppId "com.fablelauncher.app-manual"
