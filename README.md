@@ -4,6 +4,8 @@
 
 <p align="center">A desktop launcher for managing and playing Minecraft: Java Edition.</p>
 
+<p align="center"><a href="https://fablelauncher.lol/">Website</a>&nbsp;·&nbsp;<a href="https://docs.fablelauncher.lol/">Documentation</a>&nbsp;·&nbsp;<a href="https://discord.gg/BMNJB46sA8">Discord</a></p>
+
 <p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a></p>
 
 ## About
@@ -20,10 +22,6 @@ The checked-in release configuration targets Windows NSIS installers. The reposi
 - Sign in with a Microsoft account or create an offline local profile.
 - Manage Minecraft profile skins and capes, with local appearance options for offline profiles.
 - Manage Java runtimes, storage, and launcher preferences from Settings.
-
-## Screenshots
-
-No product screenshots are currently checked into this repository.
 
 ## Getting started
 
@@ -52,10 +50,12 @@ To maintain an independent version, fork this repository and review its product 
 
 Start at the [documentation index](docs/README.md) for development, release-building, contribution, and forking guidance.
 
-## Support and community
+## Website & Community
 
+- **Website:** [fablelauncher.lol](https://fablelauncher.lol/)
+- **Documentation:** [docs.fablelauncher.lol](https://docs.fablelauncher.lol/)
+- **Discord Community:** [Join Fable Launcher on Discord](https://discord.gg/BMNJB46sA8)
 - [Report a bug or request a feature](https://github.com/FableLauncher/fable-launcher/issues)
-- [Join the Fable Launcher Discord community](https://discord.gg/Y8EMzETV2U)
 
 ## License and attribution
 
