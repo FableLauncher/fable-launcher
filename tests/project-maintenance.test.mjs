@@ -14,9 +14,7 @@ const loaderSource = readFileSync(join(root, "src-tauri/src/loaders.rs"), "utf8"
 const skinSource = readFileSync(join(root, "src-tauri/src/skins.rs"), "utf8");
 const eligibleExtensions = new Set([".ts", ".tsx", ".css", ".mjs", ".js", ".rs", ".cmd", ".iss"]);
 const eligibleFiles = [
-  "build-inno-release.cmd",
   "build-release.cmd",
-  "build-signed-release.cmd",
   "src-tauri/Cargo.toml",
 ];
 const templateScaffoldFiles = [

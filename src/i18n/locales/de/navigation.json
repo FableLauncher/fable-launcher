@@ -1,0 +1,57 @@
+{
+  "items": {
+    "home": "Startseite",
+    "library": "Bibliothek",
+    "browse": "Entdecken",
+    "skins": "Spieler-Skins",
+    "downloads": "Herunterladen",
+    "settings": "Einstellungen"
+  },
+  "labels": {
+    "primaryNavigation": "Hauptnavigation",
+    "mainNavigation": "Hauptnavigation",
+    "activeQueueAccessible_one": "{{label}}, {{count}} aktiver Eintrag",
+    "activeQueueAccessible_other": "{{label}}, {{count}} aktive Einträge"
+  },
+  "pageTitles": {
+    "instanceDetails": "Instanzdetails",
+    "servers": "Server"
+  },
+  "home": {
+      "slide": "Folie",
+    "morning": "Guten Morgen",
+    "afternoon": "Guten Tag",
+    "evening": "Guten Abend",
+    "greetingPrefix": "{{greeting}}, ",
+    "defaultPlayer": "Spieler",
+    "welcomePrompt": "Was möchtest du heute tun?",
+    "featuredProjectsLabel": "Empfohlene Modpacks von {{provider}}",
+    "carousel": "Karussell",
+    "slidePosition": "{{position}} von {{count}}: {{title}}",
+    "featuredModpack": "Empfohlenes Modpack",
+    "explore": "Entdecken",
+    "featuredNavigation": "Navigation für empfohlene Modpacks",
+    "previousFeaturedModpack": "Vorheriges empfohlenes Modpack",
+    "selectFeaturedModpack": "Empfohlenes Modpack auswählen",
+    "showProject": "{{title}} anzeigen",
+    "nextFeaturedModpack": "Nächstes empfohlenes Modpack",
+    "retry": "Erneut versuchen",
+    "loadingFeaturedModpacks": "Empfohlene Modpacks werden geladen",
+    "findingPopularModrinthModpacks": "Beliebte Modpacks auf Modrinth werden gesucht…",
+    "featuredLoadFailed": "Empfohlene Modpacks konnten nicht geladen werden.",
+    "cachedFeaturedRefreshFailed": "Gespeicherte empfohlene Modpacks werden angezeigt. Aktualisierung fehlgeschlagen.",
+    "featuredModpacks": "Empfohlene Modpacks",
+    "topDownloads": "Meist heruntergeladen",
+    "browseLibrary": "Bibliothek durchsuchen",
+    "loadingTopDownloads": "Meist heruntergeladene Inhalte werden geladen",
+    "topDownloadsLoadFailed": "Meist heruntergeladene Inhalte konnten nicht geladen werden.",
+    "topDownloadsUnavailable": "Meist heruntergeladene Inhalte sind nicht verfügbar.",
+    "viewProjectDetails": "Details zu {{title}} anzeigen",
+    "openProjectOnProvider": "{{title}} auf {{provider}} öffnen",
+    "openProject": "{{title}} öffnen",
+    "unavailable": "Nicht verfügbar",
+    "noTopModpacks": "Keine beliebten Modpacks gefunden.",
+    "localInstancesAvailable": "Deine lokalen Instanzen sind weiterhin in deiner Bibliothek verfügbar.",
+    "browseModrinth": "Modrinth durchsuchen"
+  }
+}

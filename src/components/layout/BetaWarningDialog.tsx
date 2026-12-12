@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import fableLogoUrl from "../../assets/fable-logo.jpeg";
@@ -14,6 +15,7 @@ interface BetaWarningDialogProps {
 }
 
 export function BetaWarningDialog({ isReady, release }: BetaWarningDialogProps) {
+  const { t } = useTranslation("common");
   const [isOpen, setIsOpen] = useState(false);
   const [preferenceLoaded, setPreferenceLoaded] = useState(false);
 
@@ -49,15 +51,15 @@ export function BetaWarningDialog({ isReady, release }: BetaWarningDialogProps) 
       hideHeader
     >
       <div className="beta-warning-content">
-        <img className="beta-warning-logo" src={fableLogoUrl} alt="Fable flame" />
+        <img className="beta-warning-logo" src={fableLogoUrl} alt={t("beta.flame")} />
         <p className="beta-warning-release">{release.releaseName}</p>
         <h2>{release.warningTitle}</h2>
         <p className="beta-warning-description">
-          This version is still under development. Some features may be incomplete or change during development. You may encounter bugs, crashes, or unexpected behavior.
+          {t("beta.description")}
         </p>
         <div className="beta-warning-actions">
-          <Button type="button" variant="primary" onClick={continueToLauncher}>Continue</Button>
-          <Button type="button" variant="secondary" onClick={doNotShowAgain}>Don&apos;t show again</Button>
+          <Button type="button" variant="primary" onClick={continueToLauncher}>{t("beta.continue")}</Button>
+          <Button type="button" variant="secondary" onClick={doNotShowAgain}>{t("beta.dontShowAgain")}</Button>
         </div>
       </div>
     </Modal>

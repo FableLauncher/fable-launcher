@@ -143,7 +143,7 @@ test("Instance and global Settings selectors use the shared anchored selector", 
 test("global Settings search suggestions use the shared anchored popup", () => {
   assert.match(globalSettings, /import \{ AnchoredPopover \} from "\.\.\/components\/ui\/AnchoredPopover"/);
   assert.match(globalSettings, /<AnchoredPopover[\s\S]*anchorRef=\{searchAnchorRef\}[\s\S]*open=\{isOpen && searchResultsOpen/);
-  assert.match(globalSettings, /role="listbox" aria-label="Matching settings"/);
+  assert.match(globalSettings, /role="listbox" aria-label=\{t\("ui\.matchingSettingsLabel"\)\}/);
   assert.match(globalSettings, /setSearchResultsOpen\(false\)/);
   assert.match(globalSettings, /searchResultsRef/);
   assert.match(globalSettings, /event\.key === "Escape"\) \{\s*event\.preventDefault\(\);\s*if \(searchResultsOpen\) \{\s*setSearchResultsOpen\(false\)/);
@@ -153,8 +153,8 @@ test("instance dialog form selectors use AnchoredSelect while native dialogs rem
   assert.equal((instanceDialogs.match(/<select\b/g) ?? []).length, 0);
   assert.ok((instanceDialogs.match(/<AnchoredSelect\b/g) ?? []).length >= 2);
   assert.match(instanceDialogs, /\bopen\(/);
-  assert.match(instanceDialogs, /Loading compatible versions/);
-  assert.match(instanceDialogs, /Automatic selection/);
+  assert.match(instanceDialogs, /createDialog\.loadingCompatibleVersions/);
+  assert.match(instanceDialogs, /actionsDialog\.javaRuntime\.automatic/);
 });
 
 test("skin import model selector uses the shared anchored selector", () => {
@@ -183,7 +183,7 @@ test("provider selector preserves Modrinth functionality and marks CurseForge un
   assert.notEqual(providerSelect, "");
   assert.match(providerSelect, /AnchoredPopover/);
   assert.match(providerSelect, /aria-disabled/);
-  assert.match(providerSelect, /Coming Soon/);
+  assert.match(providerSelect, /providerSelect\.badges\.\$\{provider\.badgeKey\}/);
   assert.match(providerSelect, /onValueChange\(provider\.id\)/);
   assert.match(providerSelect, /role="listbox"/);
   assert.match(providerSelect, /role="option"/);

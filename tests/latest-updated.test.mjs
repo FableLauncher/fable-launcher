@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { contentProviders } from "../src/features/content/providers.ts";
 import { sortLatestUpdatedProjects } from "../src/features/content/latestUpdated.ts";
-import { getSearchResultsHeading } from "../src/features/content/search.ts";
+import { getSearchResultsHeadingKey } from "../src/features/content/search.ts";
 
 function project(id, updatedAt, overrides = {}) {
   return {
@@ -117,14 +117,8 @@ test("Discover adapts List and Grid density to the Browse content width", () => 
 
 test("normal results headings match every supported selected sort", () => {
   assert.deepEqual(
-    ["downloads", "updated", "created", "followers", "relevance"].map(getSearchResultsHeading),
-    [
-      "Showing Top Downloads",
-      "Showing Recently Updated",
-      "Showing Newest Projects",
-      "Showing Most Followed",
-      "Showing Best Matches",
-    ],
+    ["downloads", "updated", "created", "followers", "relevance"].map(getSearchResultsHeadingKey),
+    ["downloads", "updated", "created", "followers", "relevance"],
   );
 });
 
@@ -142,8 +136,8 @@ test("the results toolbar follows filters and precedes Latest Updated and normal
   assert.match(browseSource, /\{!searchValue\.trim\(\) \? <section className="browse-latest-updated"/);
   assert.ok(headingPosition > latestPosition);
   assert.ok(normalGridPosition > headingPosition);
-  assert.match(browseSource, /searchState\.totalHits\.toLocaleString\(\)/);
-  assert.match(browseSource, /getSearchResultsHeading\(sort\)/);
+  assert.match(browseSource, /formattedCount: new Intl\.NumberFormat\(locale\)\.format\(projectTypeAvailable \? searchState\.totalHits : 0\)/);
+  assert.match(browseSource, /browse\.results\.heading\.\$\{getSearchResultsHeadingKey\(sort\)\}/);
   assert.match(browseSource, /renderProjectCards\(latestUpdatedProjects\)/);
   assert.match(browseSource, /renderProjectCards\(searchState\.projects\)/);
 });
@@ -167,9 +161,9 @@ test("Browse cards show loader badges only and retain accessible compact queue l
   assert.match(browseSource, /const metadataTags = project\.loaders\.slice\(0, 3\)/);
   assert.doesNotMatch(browseSource, /project\.categories/);
   assert.match(browseSource, /project\.author/);
-  assert.match(browseSource, /formatCompactCount\(project\.downloads\)/);
-  assert.match(browseSource, /case "Resolving dependencies": return "Resolving…"/);
-  assert.match(browseSource, /case "Downloading": return "Downloading…"/);
+  assert.match(browseSource, /formatCompactCount\(project\.downloads, locale\)/);
+  assert.match(browseSource, /case "Resolving dependencies": return "resolving"/);
+  assert.match(browseSource, /case "Downloading": return "downloading"/);
   assert.match(browseSource, /aria-label=\{installButtonAccessibleLabel\}/);
   assert.match(browseSource, /if \(project\.iconUrl && event\.currentTarget\.src !== project\.iconUrl\)/);
   assert.match(browseSource, /view === "list" \? <small className="browse-card-author"/);
@@ -185,7 +179,7 @@ test("results toolbar stays available when the selected project type has no sear
     browseSource.indexOf('className="browse-latest-updated"'),
   );
 
-  assert.match(toolbarBlock, /projectTypeAvailable \? searchState\.totalHits\.toLocaleString\(\) : "0"/);
+  assert.match(toolbarBlock, /projectTypeAvailable \? searchState\.totalHits : 0/);
   assert.doesNotMatch(toolbarBlock, /Browse result layout/);
   assert.doesNotMatch(toolbarBlock, /\{projectTypeAvailable \? \(/);
   const browseToolbarPosition = browseSource.indexOf('className="browse-toolbar"');
@@ -203,7 +197,7 @@ test("Latest Updated, heading, and normal results remain in the requested order"
   assert.ok(latestPosition >= 0);
   assert.ok(headingPosition > latestPosition);
   assert.ok(normalGridPosition > headingPosition);
-  assert.match(browseSource, /getSearchResultsHeading\(sort\)/);
+  assert.match(browseSource, /browse\.results\.heading\.\$\{getSearchResultsHeadingKey\(sort\)\}/);
   assert.match(browseSource, /renderProjectCards\(searchState\.projects\)/);
 });
 

@@ -33,6 +33,11 @@ pub struct InstanceOrganization {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LauncherPreferences {
+    #[serde(
+        default = "default_language_locale",
+        deserialize_with = "deserialize_language_locale"
+    )]
+    pub language_locale: String,
     pub default_memory_min_mb: u32,
     pub default_memory_max_mb: u32,
     pub default_minecraft_directory: Option<String>,
@@ -46,11 +51,12 @@ pub struct LauncherPreferences {
     pub minimize_to_tray_on_close: bool,
     pub minimize_to_tray_on_minecraft_launch: bool,
     pub restore_launcher_when_minecraft_closes: bool,
-    #[serde(default, deserialize_with = "deserialize_console_auto_open")]
+    #[serde(default, deserialize_with = "deserialize_bool_or_false")]
     pub automatically_open_instance_console: bool,
     pub discord_rich_presence_enabled: bool,
     pub automatic_updates_enabled: bool,
     pub automatic_update_checks_enabled: bool,
+    pub analytics_enabled: bool,
     pub custom_accent_color: String,
     pub interface_scale_percent: u32,
     pub density_preset: String,
@@ -68,6 +74,7 @@ pub struct LauncherPreferences {
 impl Default for LauncherPreferences {
     fn default() -> Self {
         Self {
+            language_locale: default_language_locale(),
             default_memory_min_mb: 2048,
             default_memory_max_mb: 4096,
             default_minecraft_directory: None,
@@ -85,6 +92,7 @@ impl Default for LauncherPreferences {
             discord_rich_presence_enabled: true,
             automatic_updates_enabled: true,
             automatic_update_checks_enabled: true,
+            analytics_enabled: true,
             custom_accent_color: "#808080".to_string(),
             interface_scale_percent: 100,
             density_preset: "comfortable".to_string(),
@@ -101,7 +109,28 @@ impl Default for LauncherPreferences {
     }
 }
 
-fn deserialize_console_auto_open<'de, D>(deserializer: D) -> Result<bool, D::Error>
+fn default_language_locale() -> String {
+    "en".to_string()
+}
+
+fn normalize_language_locale(locale: &mut String) {
+    if !matches!(locale.as_str(), "en" | "es" | "de" | "ru" | "pt-BR") {
+        *locale = default_language_locale();
+    }
+}
+
+fn deserialize_language_locale<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let locale = value.as_str().unwrap_or("en");
+    let mut normalized = locale.to_string();
+    normalize_language_locale(&mut normalized);
+    Ok(normalized)
+}
+
+fn deserialize_bool_or_false<'de, D>(deserializer: D) -> Result<bool, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -372,10 +401,47 @@ pub(crate) fn read_launcher_config_at(
         );
         crate::startup::StartupFailure::configuration_malformed()
     })?;
+    if let Err(error) = migrate_language_preference_at(path, &bytes) {
+        eprintln!("Unable to persist launcher language migration: {error}");
+    }
     Ok(normalize_launcher_config(config))
 }
 
+fn migrate_language_preference_at(path: &Path, original: &[u8]) -> Result<(), String> {
+    let mut document: serde_json::Value =
+        serde_json::from_slice(original).map_err(|error| error.to_string())?;
+    let Some(preferences) = document
+        .get_mut("preferences")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return Ok(());
+    };
+    let Some(saved_locale) = preferences.get("languageLocale") else {
+        return Ok(());
+    };
+    if matches!(
+        saved_locale.as_str(),
+        Some("en" | "es" | "de" | "ru" | "pt-BR")
+    ) {
+        return Ok(());
+    }
+
+    preferences.insert(
+        "languageLocale".to_string(),
+        serde_json::Value::String("en".to_string()),
+    );
+    let temporary_path = path.with_file_name(format!("launcher-{}.tmp", uuid::Uuid::new_v4()));
+    let bytes = serde_json::to_vec_pretty(&document).map_err(|error| error.to_string())?;
+    fs::write(&temporary_path, bytes).map_err(|error| error.to_string())?;
+    if let Err(error) = crate::system::atomic_replace(&temporary_path, path) {
+        let _ = fs::remove_file(&temporary_path);
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
 fn normalize_launcher_config(mut config: LauncherConfig) -> LauncherConfig {
+    normalize_language_locale(&mut config.preferences.language_locale);
     config
         .library_groups
         .retain(|group| !group.name.trim().eq_ignore_ascii_case("ungrouped"));
@@ -448,6 +514,12 @@ fn validate_preferences_values(
     }
     if !(1..=16).contains(&preferences.max_parallel_downloads) {
         return Err("Concurrent downloads must be between 1 and 16.".to_string());
+    }
+    if !matches!(
+        preferences.language_locale.as_str(),
+        "en" | "es" | "de" | "ru" | "pt-BR"
+    ) {
+        return Err("Choose a supported language preference.".to_string());
     }
     if let Some(path) = preferences.default_minecraft_directory.as_deref() {
         validate_directory_path(path)?;
@@ -561,6 +633,7 @@ pub fn set_launcher_preferences(
     mut preferences: LauncherPreferences,
 ) -> Result<LauncherConfig, String> {
     let mut config = read_launcher_config(&app)?;
+    normalize_language_locale(&mut preferences.language_locale);
     let recommended_max_mb = crate::system::get_system_memory().recommended_max_mb;
     validate_preference_update(&preferences, &config.preferences, recommended_max_mb)?;
     if let Some(path) = preferences.default_minecraft_directory.as_deref() {
@@ -574,6 +647,9 @@ pub fn set_launcher_preferences(
         config.preferences.discord_rich_presence_enabled,
     );
     crate::tray::configure_from_app(&app, &config.preferences);
+    if let Some(analytics) = app.try_state::<crate::analytics::AnalyticsService>() {
+        analytics.set_consent(config.preferences.analytics_enabled);
+    }
     Ok(config)
 }
 
@@ -586,6 +662,7 @@ pub async fn save_launcher_settings(
     preferred_minecraft_version: Option<String>,
 ) -> Result<LauncherConfig, String> {
     let mut config = read_launcher_config(&app)?;
+    normalize_language_locale(&mut preferences.language_locale);
     let recommended_max_mb = crate::system::get_system_memory().recommended_max_mb;
     validate_preference_update(&preferences, &config.preferences, recommended_max_mb)?;
     if let Some(path) = preferences.default_minecraft_directory.as_deref() {
@@ -627,6 +704,9 @@ pub async fn save_launcher_settings(
         config.preferences.discord_rich_presence_enabled,
     );
     crate::tray::configure_from_app(&app, &config.preferences);
+    if let Some(analytics) = app.try_state::<crate::analytics::AnalyticsService>() {
+        analytics.set_consent(config.preferences.analytics_enabled);
+    }
     Ok(config)
 }
 
@@ -646,6 +726,9 @@ pub fn reset_launcher_settings(app: tauri::AppHandle) -> Result<LauncherConfig, 
         config.preferences.discord_rich_presence_enabled,
     );
     crate::tray::configure_from_app(&app, &config.preferences);
+    if let Some(analytics) = app.try_state::<crate::analytics::AnalyticsService>() {
+        analytics.set_consent(config.preferences.analytics_enabled);
+    }
     Ok(config)
 }
 
@@ -723,8 +806,8 @@ fn write_launcher_config_at(path: &Path, config: &LauncherConfig) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_library_groups, normalize_instance_group_memberships, normalize_library_groups,
-        read_launcher_config_at, read_launcher_config_at_for_startup,
+        apply_library_groups, normalize_instance_group_memberships, normalize_launcher_config,
+        normalize_library_groups, read_launcher_config_at, read_launcher_config_at_for_startup,
         remove_instance_organization_at, reset_launcher_preferences, resolve_instance_java_path,
         resolve_memory_defaults, set_instance_organization_at, validate_directory_path,
         validate_preference_update, validate_preferences_values, write_launcher_config_at,
@@ -781,7 +864,7 @@ mod tests {
     }
 
     #[test]
-    fn new_behavior_and_discord_preferences_default_on() {
+    fn new_behavior_discord_and_analytics_preferences_default_on() {
         let defaults = LauncherPreferences::default();
         assert!(defaults.minimize_to_tray_on_close);
         assert!(defaults.minimize_to_tray_on_minecraft_launch);
@@ -790,6 +873,7 @@ mod tests {
         assert!(defaults.discord_rich_presence_enabled);
         assert!(defaults.automatic_updates_enabled);
         assert!(defaults.automatic_update_checks_enabled);
+        assert!(defaults.analytics_enabled);
 
         let config = LauncherConfig::default();
         let serialized = serde_json::to_value(&config).unwrap();
@@ -799,6 +883,7 @@ mod tests {
         );
         let restored: LauncherConfig = serde_json::from_value(serialized).unwrap();
         assert!(restored.preferences.discord_rich_presence_enabled);
+        assert!(restored.preferences.analytics_enabled);
     }
 
     #[test]
@@ -810,6 +895,33 @@ mod tests {
         assert!(legacy.preferences.minimize_to_tray_on_minecraft_launch);
         assert!(legacy.preferences.restore_launcher_when_minecraft_closes);
         assert!(!legacy.preferences.discord_rich_presence_enabled);
+        assert!(legacy.preferences.analytics_enabled);
+    }
+
+    #[test]
+    fn explicit_analytics_opt_out_is_preserved_when_loading_preferences() {
+        let config: LauncherConfig =
+            serde_json::from_str(r#"{"preferences":{"analyticsEnabled":false}}"#).unwrap();
+
+        assert!(!config.preferences.analytics_enabled);
+    }
+
+    #[test]
+    fn analytics_preference_is_persisted_through_launcher_config_roundtrip() {
+        let directory = std::env::temp_dir().join(format!(
+            "fable-analytics-preference-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("launcher.json");
+        let mut config = LauncherConfig::default();
+        config.preferences.analytics_enabled = false;
+
+        write_launcher_config_at(&path, &config).unwrap();
+        let restored = read_launcher_config_at(&path).unwrap();
+
+        assert!(!restored.preferences.analytics_enabled);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -1150,6 +1262,140 @@ mod tests {
         assert_eq!(preferences.max_parallel_downloads, 6);
         assert!(preferences.toast_notifications_enabled);
         assert!(!preferences.reduced_motion);
+        assert_eq!(preferences.language_locale, "en");
+    }
+
+    #[test]
+    fn legacy_hardware_acceleration_setting_is_dropped_on_save_without_resetting_other_preferences()
+    {
+        let directory = std::env::temp_dir().join(format!(
+            "fable-settings-legacy-acceleration-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("launcher.json");
+        let original = serde_json::json!({
+            "preferences": {
+                "hardwareAccelerationMode": "disabled",
+                "defaultMemoryMinMb": 3072,
+                "minimizeToTrayOnClose": false
+            }
+        });
+        fs::write(&path, serde_json::to_vec_pretty(&original).unwrap()).unwrap();
+
+        let config = read_launcher_config_at(&path).unwrap();
+        assert_eq!(config.preferences.default_memory_min_mb, 3072);
+        assert!(!config.preferences.minimize_to_tray_on_close);
+        write_launcher_config_at(&path, &config).unwrap();
+
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let preference_removed = saved["preferences"]
+            .get("hardwareAccelerationMode")
+            .is_none();
+        let other_preferences_preserved = saved["preferences"]["defaultMemoryMinMb"] == 3072
+            && saved["preferences"]["minimizeToTrayOnClose"] == false;
+
+        fs::remove_dir_all(&directory).unwrap();
+        assert!(preference_removed);
+        assert!(other_preferences_preserved);
+    }
+
+    #[test]
+    fn missing_language_locale_defaults_to_english() {
+        let config: LauncherConfig = serde_json::from_str(r#"{"preferences":{}}"#).unwrap();
+        assert_eq!(config.preferences.language_locale, "en");
+        let serialized = serde_json::to_value(config).unwrap();
+        assert_eq!(serialized["preferences"]["languageLocale"], "en");
+    }
+
+    #[test]
+    fn wrong_type_language_locale_defaults_to_english() {
+        for language_locale in [
+            serde_json::Value::Null,
+            serde_json::json!(42),
+            serde_json::json!(true),
+            serde_json::json!([]),
+            serde_json::json!({}),
+        ] {
+            let config: LauncherConfig = serde_json::from_value(serde_json::json!({
+                "preferences": { "languageLocale": language_locale }
+            }))
+            .unwrap();
+            assert_eq!(config.preferences.language_locale, "en");
+        }
+    }
+
+    #[test]
+    fn unsupported_saved_language_locale_normalizes_to_english() {
+        for locale in ["fr-FR", "EN", ""] {
+            let config: LauncherConfig = serde_json::from_value(serde_json::json!({
+                "preferences": { "languageLocale": locale }
+            }))
+            .unwrap();
+            let config = normalize_launcher_config(config);
+            assert_eq!(config.preferences.language_locale, "en");
+        }
+    }
+
+    #[test]
+    fn language_locale_validation_accepts_only_supported_preferences() {
+        for locale in ["en", "es", "de", "ru", "pt-BR"] {
+            let mut preferences = LauncherPreferences::default();
+            preferences.language_locale = locale.to_string();
+            assert!(validate_preferences_values(&preferences, 8192).is_ok());
+        }
+
+        let mut preferences = LauncherPreferences::default();
+        preferences.language_locale = "fr-FR".to_string();
+        assert!(validate_preferences_values(&preferences, 8192).is_err());
+    }
+
+    #[test]
+    fn legacy_system_locale_migrates_on_disk_without_changing_other_preferences() {
+        let directory =
+            std::env::temp_dir().join(format!("fable-language-migration-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("launcher.json");
+        fs::write(
+            &path,
+            br##"{"preferences":{"languageLocale":"system","reducedMotion":true,"customAccentColor":"#abcdef"},"preferredMinecraftVersion":"1.20.1"}"##,
+        )
+        .unwrap();
+
+        let config = read_launcher_config_at(&path).unwrap();
+        assert_eq!(config.preferences.language_locale, "en");
+        assert!(config.preferences.reduced_motion);
+        assert_eq!(config.preferences.custom_accent_color, "#abcdef");
+        assert_eq!(
+            config.preferred_minecraft_version.as_deref(),
+            Some("1.20.1")
+        );
+
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["preferences"]["languageLocale"], "en");
+        assert_eq!(saved["preferences"]["reducedMotion"], true);
+        assert_eq!(saved["preferences"]["customAccentColor"], "#abcdef");
+        assert_eq!(saved["preferredMinecraftVersion"], "1.20.1");
+
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn saving_language_locale_preserves_unrelated_launcher_fields() {
+        let mut config = LauncherConfig::default();
+        config.preferred_java_path = Some("C:\\Java\\bin\\javaw.exe".to_string());
+        config.preferred_minecraft_version = Some("1.21.8".to_string());
+        config.preferences.language_locale = "pt-BR".to_string();
+
+        let encoded = serde_json::to_string(&config).unwrap();
+        let restored: LauncherConfig = serde_json::from_str(&encoded).unwrap();
+
+        assert_eq!(restored.preferences.language_locale, "pt-BR");
+        assert_eq!(restored.preferred_java_path, config.preferred_java_path);
+        assert_eq!(
+            restored.preferred_minecraft_version,
+            config.preferred_minecraft_version
+        );
     }
 
     #[test]
@@ -1340,6 +1586,7 @@ mod tests {
             .accounts
             .push(crate::offline::create_profile("Rehan").unwrap().into());
         config.preferences.reduced_motion = true;
+        config.preferences.language_locale = "de".to_string();
         config.accounts.push(
             crate::auth::MicrosoftAccountSummary {
                 id: "account-1".into(),
@@ -1370,6 +1617,8 @@ mod tests {
             }),
             dedupe_key: None,
             persistent: true,
+            title_translation: None,
+            message_translation: None,
         });
         reset_launcher_preferences(&mut config);
         assert_eq!(config.preferences, LauncherPreferences::default());

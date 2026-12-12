@@ -1,0 +1,61 @@
+{
+  "page": {
+    "kicker": "Library",
+    "title": "Downloads",
+    "description": "Track downloads and installations across your instances."
+  },
+  "empty": {
+    "title": "Your queue is empty",
+    "description": "Install content from Browse and it will appear here."
+  },
+  "sections": {
+    "active": "Active",
+    "completed": "Completed",
+    "failed": "Failed",
+    "jobs": "{{title}} jobs"
+  },
+  "status": {
+    "queued": "Queued",
+    "resolving": "Resolving dependencies",
+    "downloading": "Downloading",
+    "installing": "Installing",
+    "completed": "Completed",
+    "failed": "Failed",
+    "cancelled": "Cancelled"
+  },
+  "kinds": {
+    "minecraft": "Minecraft + loader",
+    "repair": "Minecraft repair",
+    "modpackInstallation": "Modpack installation",
+    "contentUpdate": "{{type}} update",
+    "fabricApi": "Fabric API"
+  },
+  "contentTypes": {
+    "modpack": "Modpacks",
+    "mod": "Mods",
+    "resourcepack": "Resource packs",
+    "shader": "Shaders",
+    "datapack": "Data packs",
+    "world": "Worlds"
+  },
+  "targets": {
+    "instance": "Instance",
+    "creatingInstance": "Creating instance"
+  },
+  "progress": {
+    "overall": "Overall progress {{percentage}}"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "cancelProject": "Cancel {{projectTitle}}",
+    "retry": "Retry",
+    "retryProject": "Retry {{projectTitle}}",
+    "removeProject": "Remove {{projectTitle}} from queue"
+  },
+  "errors": {
+    "interrupted": "Installation was interrupted when Fable Launcher closed. Automatic retry is disabled; inspect the target instance before removing this job.",
+    "cancelled": "Installation cancelled.",
+    "concurrent": "Another queued installation is already running for this instance.",
+    "generic": "Installation failed. Check the launcher logs for details."
+  }
+}

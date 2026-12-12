@@ -1,0 +1,251 @@
+{
+  "mockDescriptions": {"skylineRift":"Uma aventura skyblock artesanal com otimizações voltadas ao desempenho.","vividVoxel":"Um pacote de sobrevivência brilhante e estilizado com missões personalizadas e melhorias de geração de mundo.","auroraUtilities":"Um pacote de utilidades e melhorias de qualidade de vida para uma experiência multiplayer e gerenciamento de base mais suaves.","cinderShaders":"Iluminação cinematográfica com sombras sutis e brilho atmosférico suave.","woodlandTexture":"Um pacote de recursos natural e acolhedor inspirado em florestas antigas e penhascos.","driftCore":"Adiciona organização de inventário, melhorias de qualidade de vida e otimização.","emeraldDatapack":"Um datapack de geração de mundo com alterações de biomas, aldeias e ganchos de missão.","emberWorld":"Um mundo de sobrevivência personalizado com estruturas iniciais e terreno de alto contraste."},
+  "providerSelect": {
+    "source": "Fonte",
+    "sourceAria": "Fonte de conteúdo: {{name}}",
+    "providersAria": "Provedores de conteúdo",
+    "badges": {
+      "available": "Disponível",
+      "comingSoon": "Em breve"
+    }
+  },
+  "browse": {
+    "page": {
+      "kicker": "Descobrir",
+      "title": "Explorar",
+      "description": "Encontre e instale conteúdo do {{provider}}.",
+      "installingTo": "Instalando em: {{name}} · {{minecraftVersion}} · {{loader}}",
+      "backToInstance": "Voltar para a instância",
+      "categoriesAria": "Explorar categorias",
+      "searchAria": "Pesquisar projetos do {{provider}}",
+      "searchPlaceholder": "Pesquisar projetos do {{provider}}...",
+      "layoutAria": "Layout dos resultados",
+      "listView": "Visualização em lista",
+      "gridView": "Visualização em grade"
+    },
+    "categories": {
+      "modpacks": "Pacotes de mods",
+      "mods": "Modificações",
+      "resourcePacks": "Pacotes de recursos",
+      "shaders": "Sombreadores",
+      "dataPacks": "Pacotes de dados",
+      "worlds": "Mundos"
+    },
+    "filters": {
+      "minecraftVersion": "Versão do Minecraft",
+      "anyVersion": "Qualquer versão",
+      "loader": "Carregador",
+      "any": "Qualquer",
+      "category": "Categoria",
+      "anyCategory": "Qualquer categoria",
+      "environment": "Ambiente",
+      "anyEnvironment": "Qualquer ambiente",
+      "client": "Cliente",
+      "server": "Servidor",
+      "clientAndServer": "Cliente e servidor",
+      "vanilla": "Sem carregador",
+      "sortBy": "Ordenar por",
+      "relevance": "Relevância",
+      "downloads": "Número de downloads",
+      "followers": "Seguidores",
+      "recentlyUpdated": "Atualizados recentemente",
+      "newest": "Mais recentes"
+    },
+    "providerStatus": {
+      "catalog": "Catálogo do {{provider}}",
+      "unavailable": "{{provider}} indisponível"
+    },
+    "results": {
+      "count_one": "{{formattedCount}} resultado",
+      "count_many": "{{formattedCount}} resultados",
+      "count_other": "{{formattedCount}} resultados",
+      "heading": {
+        "downloads": "Exibindo os downloads mais populares",
+        "updated": "Exibindo projetos atualizados recentemente",
+        "created": "Exibindo os projetos mais novos",
+        "followers": "Exibindo os projetos com mais seguidores",
+        "relevance": "Exibindo os melhores resultados"
+      },
+      "latestUpdated": "Atualizados recentemente",
+      "recentlyUpdatedFrom": "Projetos atualizados recentemente do {{provider}}",
+      "projectCount_one": "{{formattedCount}} projeto",
+      "projectCount_many": "{{formattedCount}} projetos",
+      "projectCount_other": "{{formattedCount}} projetos",
+      "loadingRecentlyUpdated": "Carregando projetos atualizados recentemente",
+      "minimumUpdatedQuery": "Digite pelo menos {{count}} caracteres para pesquisar projetos atualizados.",
+      "noRecentlyUpdated": "Nenhum projeto atualizado recentemente corresponde a estes filtros.",
+      "searching": "Pesquisando no {{provider}}...",
+      "keepSearching": "Continuar pesquisando",
+      "minimumSearchQuery": "Digite pelo menos {{count}} caracteres para pesquisar no {{provider}}.",
+      "noProjects": "Nenhum projeto encontrado.",
+      "noCompatibleProjects": "Nenhum projeto compatível corresponde a estes filtros.",
+      "adjustSearch": "Tente outra pesquisa ou ajuste os filtros.",
+      "paginationSummary_one": "Exibindo {{visible}} de {{formattedCount}} projeto",
+      "paginationSummary_many": "Exibindo {{visible}} de {{formattedCount}} projetos",
+      "paginationSummary_other": "Exibindo {{visible}} de {{formattedCount}} projetos"
+    },
+    "installationStatus": {
+      "queued": "Na fila",
+      "resolving": "Verificando versão…",
+      "downloading": "Baixando…",
+      "installing": "Instalando…",
+      "installed": "Instalado",
+      "retry": "Tentar novamente",
+      "install": "Instalar"
+    },
+    "project": {
+      "thumbnailAlt": "Miniatura de {{title}}",
+      "openOnProviderAria": "Abrir {{title}} no {{provider}}",
+      "openTitle": "Abrir {{title}}",
+      "totalDownloads": "Total de downloads",
+      "authorLine": "por {{author}}",
+      "updateAvailable": "Atualização disponível em uma instância",
+      "installedIn_one": "Instalado em {{count}} instância",
+      "installedIn_many": "Instalado em {{count}} instâncias",
+      "installedIn_other": "Instalado em {{count}} instâncias",
+      "installStatusAria": "{{title}}: {{status}}",
+      "retryInstallAria": "Tentar instalar {{title}} novamente",
+      "installActionAria": "{{action}} {{title}}"
+    },
+    "states": {
+      "worldCatalogTitle": "Catálogo de mundos indisponível",
+      "worldCatalogUnavailable": "O {{provider}} não oferece projetos de mundos pesquisáveis no momento.",
+      "providerUnavailableTitle": "Provedor indisponível",
+      "providerUnavailable": "O {{provider}} não está disponível no momento.",
+      "modpacksNotInstallableHere": "Não é possível instalar modpacks em uma instância existente."
+    },
+    "errors": {
+      "latestUpdated": "Não foi possível carregar os projetos atualizados recentemente. Verifique sua conexão e tente novamente.",
+      "loadResultsTitle": "Não foi possível carregar os resultados do {{provider}}.",
+      "loadResults": "Não foi possível concluir a pesquisa de projetos. Verifique sua conexão e tente novamente.",
+      "loadMore": "Não foi possível carregar mais projetos. Tente novamente.",
+      "resolveVersion": "Não foi possível verificar versões de conteúdo compatíveis. Tente novamente.",
+      "loadWorlds": "Não foi possível carregar os mundos desta instância. Tente novamente."
+    },
+    "actions": {
+      "retry": "Tentar novamente",
+      "cancel": "Cancelar",
+      "loadingMore": "Carregando mais...",
+      "loadMore": "Carregar mais"
+    },
+    "installDialog": {
+      "titleToNamedInstance": "Instalar {{projectTitle}} em {{instanceName}}",
+      "titleToInstance": "Instalar {{projectTitle}} em uma instância",
+      "content": "conteúdo",
+      "checkingCompatible": "Verificando instâncias compatíveis…",
+      "noCompatibleInstanceTitle": "Nenhuma instância compatível disponível",
+      "noCompatibleInstanceDescription": "Nenhuma instância instalada oferece suporte a uma versão compatível de {{type}}. Instale ou crie uma instância com uma versão do Minecraft e um carregador compatíveis e tente novamente.",
+      "noCompatibleVersionTitle": "Nenhuma versão compatível disponível",
+      "noCompatibleVersion": "Não há uma versão compatível de {{projectTitle}} para {{instanceName}}.",
+      "compatibleInstances": "Instâncias compatíveis",
+      "instanceVersion": "Versão {{version}} do Minecraft · {{loader}}",
+      "versionAlreadyInstalled": "{{versionNumber}} · Já instalado",
+      "alreadyInstalled": "Já instalado",
+      "installDataPackIntoWorld": "Instalar pacote de dados em um mundo",
+      "loadingWorlds": "Carregando mundos…",
+      "selectWorld": "Selecione um mundo",
+      "noWorldsAvailable": "Nenhum mundo disponível",
+      "noWorldsYet": "Esta instância ainda não tem mundos. Crie um mundo no Minecraft antes de instalar um pacote de dados.",
+      "selectWorldRequired": "Selecione um mundo para este pacote de dados."
+    }
+  },
+  "projectDetails": {
+    "states": {
+      "loading": "Carregando detalhes do projeto…",
+      "unavailable": "Detalhes do projeto indisponíveis",
+      "renderingDescription": "Exibindo a descrição do projeto…",
+      "renderingChangelog": "Exibindo o registro de alterações…"
+    },
+    "errors": {
+      "loadFailed": "Não foi possível carregar os detalhes do projeto. Verifique sua conexão e tente novamente."
+    },
+    "labels": {
+      "projectCategories": "Categorias do projeto",
+      "versionFilters": "Filtros de versão",
+      "sections": "Seções dos detalhes do projeto",
+      "information": "Informações do projeto",
+      "author": "Autor",
+      "creator": "Criador",
+      "details": "Detalhes",
+      "source": "Fonte",
+      "type": "Tipo",
+      "downloads": "Total de downloads",
+      "latestVersion": "Versão mais recente",
+      "loaders": "Carregadores",
+      "gameVersions": "Versões do Minecraft",
+      "categories": "Categorias"
+    },
+    "sections": {
+      "overview": "Visão geral",
+      "gallery": "Galeria",
+      "versions": "Versões"
+    },
+    "filters": {
+      "loader": "Carregador de mods",
+      "anyLoader": "Qualquer carregador de mods",
+      "minecraftVersion": "Versão do Minecraft",
+      "anyVersion": "Qualquer versão",
+      "channel": "Canal",
+      "anyChannel": "Qualquer canal",
+      "release": "Estável",
+      "beta": "Versão beta",
+      "alpha": "Alfa"
+    },
+    "versions": {
+      "summary_one": "{{visible}} de {{count}} versão",
+      "summary_many": "{{visible}} de {{count}} versões",
+      "summary_other": "{{visible}} de {{count}} versões",
+      "range": "{{start}} – {{end}}",
+      "noMatches": "Nenhuma versão corresponde a estes filtros.",
+      "version": "Versão",
+      "channel": "Canal",
+      "published": "Publicada",
+      "minecraftVersions": "Versões do Minecraft",
+      "action": "Ação",
+      "selectVersion": "Selecionar versão",
+      "selectVersionAria": "Selecionar a versão {{versionNumber}}",
+      "installVersionAria": "Instalar a versão {{versionNumber}}"
+    },
+    "gallery": {
+      "empty": "Nenhuma imagem disponível na galeria"
+    },
+    "changelog": {
+      "title": "Registro de alterações",
+      "emptyTitle": "Nenhum registro de alterações disponível.",
+      "emptyDescription": "O provedor não forneceu um registro de alterações para a versão selecionada."
+    },
+    "install": {
+      "title": "Instalar {{projectTitle}}",
+      "description": "O Fable criará uma instância com a versão do Minecraft e o carregador exigidos por este pacote e, em seguida, instalará os arquivos.",
+      "button": "Instalar",
+      "createAndInstall": "Criar instância e instalar",
+      "preparing": "Preparando…"
+    },
+    "navigation": {
+      "backToBrowse": "Voltar para Explorar",
+      "openSource": "Abrir a página do projeto"
+    },
+    "authorLine": "por {{author}} · {{provider}}",
+    "projectTypes": {
+      "modpack": "Pacote de mods",
+      "mod": "Mod de Minecraft",
+      "resourcepack": "Pacote de recursos",
+      "shader": "Pacote de shaders",
+      "datapack": "Pacote de dados",
+      "world": "Mundo"
+    },
+    "project": {
+      "supportedVersions_one": "{{count}} versão compatível",
+      "supportedVersions_many": "{{count}} versões compatíveis",
+      "supportedVersions_other": "{{count}} versões compatíveis"
+    },
+    "values": {
+      "notSpecified": "Não especificado",
+      "unavailable": "Indisponível",
+      "versionInfoUnavailable": "Informações da versão indisponíveis",
+      "dateUnavailable": "Data indisponível",
+      "noProjectDescription": "Nenhuma descrição do projeto está disponível.",
+      "noShortDescription": "Nenhuma descrição breve está disponível."
+    }
+  }
+}

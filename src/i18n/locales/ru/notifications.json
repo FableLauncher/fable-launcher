@@ -1,0 +1,128 @@
+{
+  "events": {
+    "instanceCreated": {
+      "title": "Экземпляр создан",
+      "message": "Экземпляр {{instanceName}} создан."
+    },
+    "instanceImported": {
+      "title": "Экземпляр импортирован",
+      "message": "Экземпляр {{instanceName}} импортирован."
+    },
+    "instanceRepaired": {
+      "title": "Экземпляр восстановлен",
+      "message": "{{instanceName}} готов к игре."
+    },
+    "instanceExported": {
+      "title": "Экземпляр экспортирован",
+      "message": "{{instanceName}} успешно экспортирован."
+    },
+    "installationCompleted": {
+      "title": "Установка завершена",
+      "message": "Minecraft готов для экземпляра {{instanceName}}."
+    },
+    "installationFailed": {
+      "title": "Не удалось установить",
+      "forInstance": "Не удалось установить Minecraft для экземпляра {{instanceName}}.",
+      "generic": "Не удалось завершить установку Minecraft."
+    },
+    "downloadCancelled": {
+      "title": "Загрузка отменена",
+      "forInstance": "Установка Minecraft для экземпляра {{instanceName}} отменена.",
+      "generic": "Загрузка отменена."
+    },
+    "contentInstalled": {
+      "title": "Содержимое установлено",
+      "message": "{{contentName}} установлен для экземпляра {{instanceName}}."
+    },
+    "contentInstallFailed": {
+      "title": "Не удалось установить",
+      "inInstance": "Не удалось установить {{contentName}} для экземпляра {{instanceName}}.",
+      "generic": "Не удалось установить {{contentName}}."
+    },
+    "updateAvailable": {
+      "title": "Доступно обновление",
+      "message": "Для {{contentName}} доступно обновление: v{{version}}."
+    },
+    "contentUpdated": {
+      "title": "Содержимое обновлено",
+      "message": "{{contentName}} обновлён до v{{version}} для экземпляра {{instanceName}}."
+    },
+    "updateFailed": {
+      "title": "Не удалось обновить",
+      "message": "Не удалось обновить {{contentName}} для экземпляра {{instanceName}}."
+    },
+    "updatesCompleted": {
+      "title": "Обновления завершены",
+      "partialTitle": "Обновления завершены частично",
+      "message": "Обновление экземпляра {{instanceName}} завершено (успешно: {{updated}}, с ошибками: {{failed}})."
+    },
+    "launchFailed": {
+      "title": "Не удалось запустить Minecraft",
+      "java": "Не удалось запустить выбранную среду выполнения Java.",
+      "generic": "Minecraft завершил работу до окончания запуска.",
+      "details": "Не удалось запустить Minecraft: {{details}}"
+    },
+    "downloadFailed": {
+      "title": "Не удалось загрузить",
+      "modrinth": "Не удалось загрузить содержимое с Modrinth.",
+      "minecraft": "Не удалось загрузить файл Minecraft."
+    }
+  },
+  "actions": {
+    "viewInstance": "Открыть экземпляр",
+    "viewDownloads": "Открыть загрузки"
+  },
+  "translationUnavailable": "Перевод недоступен",
+  "controls": {
+    "trigger": "Уведомления",
+    "triggerUnread_one": "{{count}} непрочитанное уведомление",
+    "triggerUnread_few": "{{count}} непрочитанных уведомления",
+    "triggerUnread_many": "{{count}} непрочитанных уведомлений",
+    "triggerUnread_other": "{{count}} непрочитанных уведомления",
+    "title": "Уведомления",
+    "badgeOverflow": "{{count}}+",
+    "unread_one": "{{count}} непрочитанное уведомление",
+    "unread_few": "{{count}} непрочитанных уведомления",
+    "unread_many": "{{count}} непрочитанных уведомлений",
+    "unread_other": "{{count}} непрочитанных уведомления",
+    "caughtUp": "Новых уведомлений нет",
+    "close": "Закрыть уведомления",
+    "markAllRead": "Отметить все как прочитанные",
+    "clearAll": "Очистить все",
+    "noNotifications": "Уведомлений нет",
+    "emptyMessage": "Новых уведомлений нет.",
+    "storageError": "Не удалось получить доступ к истории уведомлений. Попробуйте ещё раз.",
+    "markAsRead": "Отметить как прочитанное",
+    "dismiss": "Убрать уведомление",
+    "unreadIndicator": "Не прочитано"
+  },
+  "groups": {
+    "now": "Сейчас",
+    "today": "Сегодня",
+    "earlier": "Ранее"
+  },
+  "accessibility": {
+    "viewEntry": "Открыть уведомление: {{title}}",
+    "markAndViewEntry": "Отметить уведомление как прочитанное и открыть: {{title}}"
+  },
+  "time": {
+    "dateUnavailable": "Дата недоступна",
+    "justNow": "Только что",
+    "minutesAgo_one": "{{count}} минуту назад",
+    "minutesAgo_few": "{{count}} минуты назад",
+    "minutesAgo_many": "{{count}} минут назад",
+    "minutesAgo_other": "{{count}} минуты назад",
+    "hoursAgo_one": "{{count}} час назад",
+    "hoursAgo_few": "{{count}} часа назад",
+    "hoursAgo_many": "{{count}} часов назад",
+    "hoursAgo_other": "{{count}} часа назад",
+    "daysAgo_one": "{{count}} день назад",
+    "daysAgo_few": "{{count}} дня назад",
+    "daysAgo_many": "{{count}} дней назад",
+    "daysAgo_other": "{{count}} дня назад"
+  },
+  "unresolved_one": "{{count}} уведомление без доступного перевода",
+  "unresolved_few": "{{count}} уведомления без доступного перевода",
+  "unresolved_many": "{{count}} уведомлений без доступного перевода",
+  "unresolved_other": "{{count}} уведомления без доступного перевода"
+}

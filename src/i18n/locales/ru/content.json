@@ -1,0 +1,257 @@
+{
+  "mockDescriptions": {"skylineRift":"Созданное вручную приключение в стиле skyblock с оптимизациями производительности.","vividVoxel":"Яркий стилизованный набор для выживания с пользовательскими заданиями и улучшенной генерацией мира.","auroraUtilities":"Набор утилит и улучшений удобства для более плавной совместной игры и управления базой.","cinderShaders":"Кинематографическое освещение с едва заметными тенями и мягкой атмосферной подсветкой.","woodlandTexture":"Тёплый натуральный набор ресурсов, вдохновлённый старовозрастными лесами и скалами.","driftCore":"Добавляет организацию инвентаря, удобные улучшения и оптимизацию.","emeraldDatapack":"Датапак генерации мира с изменением биомов, деревень и заданий.","emberWorld":"Мрачный собственный мир выживания со стартовыми постройками и контрастным ландшафтом."},
+  "providerSelect": {
+    "source": "Источник",
+    "sourceAria": "Источник контента: {{name}}",
+    "providersAria": "Поставщики контента",
+    "badges": {
+      "available": "Доступен",
+      "comingSoon": "Скоро"
+    }
+  },
+  "browse": {
+    "page": {
+      "kicker": "Откройте для себя",
+      "title": "Каталог",
+      "description": "Находите и устанавливайте контент из {{provider}}.",
+      "installingTo": "Установка в: {{name}} · {{minecraftVersion}} · {{loader}}",
+      "backToInstance": "Вернуться к экземпляру",
+      "categoriesAria": "Категории каталога",
+      "searchAria": "Поиск проектов в {{provider}}",
+      "searchPlaceholder": "Поиск проектов в {{provider}}...",
+      "layoutAria": "Вид результатов",
+      "listView": "Список",
+      "gridView": "Сетка"
+    },
+    "categories": {
+      "modpacks": "Сборки модов",
+      "mods": "Моды",
+      "resourcePacks": "Наборы ресурсов",
+      "shaders": "Шейдеры",
+      "dataPacks": "Наборы данных",
+      "worlds": "Миры"
+    },
+    "filters": {
+      "minecraftVersion": "Версия Minecraft",
+      "anyVersion": "Любая версия",
+      "loader": "Загрузчик",
+      "any": "Любой",
+      "category": "Категория",
+      "anyCategory": "Любая категория",
+      "environment": "Среда",
+      "anyEnvironment": "Любая среда",
+      "client": "Клиент",
+      "server": "Сервер",
+      "clientAndServer": "Клиент и сервер",
+      "vanilla": "Без загрузчика",
+      "sortBy": "Сортировка",
+      "relevance": "Релевантность",
+      "downloads": "Загрузки",
+      "followers": "Подписчики",
+      "recentlyUpdated": "Недавно обновлённые",
+      "newest": "Новые"
+    },
+    "providerStatus": {
+      "catalog": "Каталог {{provider}}",
+      "unavailable": "{{provider}} недоступен"
+    },
+    "results": {
+      "count_one": "{{formattedCount}} результат",
+      "count_few": "{{formattedCount}} результата",
+      "count_many": "{{formattedCount}} результатов",
+      "count_other": "{{formattedCount}} результата",
+      "heading": {
+        "downloads": "Самые популярные загрузки",
+        "updated": "Недавно обновлённые проекты",
+        "created": "Новые проекты",
+        "followers": "Проекты с наибольшим числом подписчиков",
+        "relevance": "Наиболее подходящие результаты"
+      },
+      "latestUpdated": "Недавно обновлённые",
+      "recentlyUpdatedFrom": "Недавно обновлённые проекты из {{provider}}",
+      "projectCount_one": "{{formattedCount}} проект",
+      "projectCount_few": "{{formattedCount}} проекта",
+      "projectCount_many": "{{formattedCount}} проектов",
+      "projectCount_other": "{{formattedCount}} проекта",
+      "loadingRecentlyUpdated": "Загрузка недавно обновлённых проектов",
+      "minimumUpdatedQuery": "Введите не менее {{count}} символов для поиска недавно обновлённых проектов.",
+      "noRecentlyUpdated": "Нет недавно обновлённых проектов, соответствующих этим фильтрам.",
+      "searching": "Поиск в {{provider}}...",
+      "keepSearching": "Продолжить поиск",
+      "minimumSearchQuery": "Введите не менее {{count}} символов для поиска в {{provider}}.",
+      "noProjects": "Проекты не найдены.",
+      "noCompatibleProjects": "Нет проектов, совместимых с выбранными фильтрами.",
+      "adjustSearch": "Измените запрос или настройте фильтры.",
+      "paginationSummary_one": "Показан {{visible}} из {{formattedCount}} проекта",
+      "paginationSummary_few": "Показано {{visible}} из {{formattedCount}} проектов",
+      "paginationSummary_many": "Показано {{visible}} из {{formattedCount}} проектов",
+      "paginationSummary_other": "Показано {{visible}} из {{formattedCount}} проекта"
+    },
+    "installationStatus": {
+      "queued": "В очереди",
+      "resolving": "Поиск версии…",
+      "downloading": "Загрузка…",
+      "installing": "Установка…",
+      "installed": "Установлено",
+      "retry": "Повторить",
+      "install": "Установить"
+    },
+    "project": {
+      "thumbnailAlt": "Миниатюра проекта «{{title}}»",
+      "openOnProviderAria": "Открыть проект «{{title}}» на сайте {{provider}}",
+      "openTitle": "Открыть «{{title}}»",
+      "totalDownloads": "Всего загрузок",
+      "authorLine": "автор: {{author}}",
+      "updateAvailable": "Доступно обновление в экземпляре",
+      "installedIn_one": "Установлено в {{count}} экземпляре",
+      "installedIn_few": "Установлено в {{count}} экземплярах",
+      "installedIn_many": "Установлено в {{count}} экземплярах",
+      "installedIn_other": "Установлено в {{count}} экземплярах",
+      "installStatusAria": "{{title}}: {{status}}",
+      "retryInstallAria": "Повторить установку «{{title}}»",
+      "installActionAria": "{{action}}: {{title}}"
+    },
+    "states": {
+      "worldCatalogTitle": "Каталог миров недоступен",
+      "worldCatalogUnavailable": "{{provider}} сейчас не предоставляет поиск проектов миров.",
+      "providerUnavailableTitle": "Поставщик недоступен",
+      "providerUnavailable": "{{provider}} сейчас недоступен.",
+      "modpacksNotInstallableHere": "Сборки модов нельзя установить в уже существующий экземпляр."
+    },
+    "errors": {
+      "latestUpdated": "Не удалось загрузить недавно обновлённые проекты. Проверьте подключение к интернету и повторите попытку.",
+      "loadResultsTitle": "Не удалось загрузить результаты {{provider}}.",
+      "loadResults": "Не удалось выполнить поиск проектов. Проверьте подключение к интернету и повторите попытку.",
+      "loadMore": "Не удалось загрузить дополнительные проекты. Повторите попытку.",
+      "resolveVersion": "Не удалось проверить совместимые версии контента. Повторите попытку.",
+      "loadWorlds": "Не удалось загрузить миры этого экземпляра. Повторите попытку."
+    },
+    "actions": {
+      "retry": "Повторить",
+      "cancel": "Отмена",
+      "loadingMore": "Загрузка...",
+      "loadMore": "Загрузить ещё"
+    },
+    "installDialog": {
+      "titleToNamedInstance": "Установить «{{projectTitle}}» в экземпляр «{{instanceName}}»",
+      "titleToInstance": "Установить «{{projectTitle}}» в экземпляр",
+      "content": "контент",
+      "checkingCompatible": "Проверка совместимых экземпляров…",
+      "noCompatibleInstanceTitle": "Нет совместимых экземпляров",
+      "noCompatibleInstanceDescription": "Ни один установленный экземпляр не поддерживает совместимую версию: {{type}}. Установите или создайте экземпляр с поддерживаемой версией Minecraft и загрузчиком, затем повторите попытку.",
+      "noCompatibleVersionTitle": "Нет совместимой версии",
+      "noCompatibleVersion": "Для экземпляра «{{instanceName}}» нет совместимой версии проекта «{{projectTitle}}».",
+      "compatibleInstances": "Совместимые экземпляры",
+      "instanceVersion": "Версия Minecraft {{version}} · {{loader}}",
+      "versionAlreadyInstalled": "{{versionNumber}} · Уже установлена",
+      "alreadyInstalled": "Уже установлено",
+      "installDataPackIntoWorld": "Установить набор данных в мир",
+      "loadingWorlds": "Загрузка миров…",
+      "selectWorld": "Выберите мир",
+      "noWorldsAvailable": "Нет доступных миров",
+      "noWorldsYet": "В этом экземпляре пока нет миров. Создайте мир в Minecraft, прежде чем устанавливать набор данных.",
+      "selectWorldRequired": "Выберите мир для этого набора данных."
+    }
+  },
+  "projectDetails": {
+    "states": {
+      "loading": "Загрузка сведений о проекте…",
+      "unavailable": "Сведения о проекте недоступны",
+      "renderingDescription": "Отображение описания проекта…",
+      "renderingChangelog": "Отображение списка изменений…"
+    },
+    "errors": {
+      "loadFailed": "Не удалось загрузить сведения о проекте. Проверьте подключение к интернету и повторите попытку."
+    },
+    "labels": {
+      "projectCategories": "Категории проекта",
+      "versionFilters": "Фильтры версий",
+      "sections": "Разделы сведений о проекте",
+      "information": "Информация о проекте",
+      "author": "Автор",
+      "creator": "Создатель",
+      "details": "Сведения",
+      "source": "Источник",
+      "type": "Тип",
+      "downloads": "Загрузки",
+      "latestVersion": "Последняя версия",
+      "loaders": "Загрузчики",
+      "gameVersions": "Версии Minecraft",
+      "categories": "Категории"
+    },
+    "sections": {
+      "overview": "Обзор",
+      "gallery": "Галерея",
+      "versions": "Версии"
+    },
+    "filters": {
+      "loader": "Загрузчик",
+      "anyLoader": "Любой загрузчик",
+      "minecraftVersion": "Версия Minecraft",
+      "anyVersion": "Любая версия",
+      "channel": "Канал",
+      "anyChannel": "Любой канал",
+      "release": "Релиз",
+      "beta": "Бета",
+      "alpha": "Альфа"
+    },
+    "versions": {
+      "summary_one": "{{visible}} из {{count}} версии",
+      "summary_few": "{{visible}} из {{count}} версий",
+      "summary_many": "{{visible}} из {{count}} версий",
+      "summary_other": "{{visible}} из {{count}} версии",
+      "range": "{{start}} – {{end}}",
+      "noMatches": "Нет версий, соответствующих этим фильтрам.",
+      "version": "Версия",
+      "channel": "Канал",
+      "published": "Опубликовано",
+      "minecraftVersions": "Версии Minecraft",
+      "action": "Действие",
+      "selectVersion": "Выбрать версию",
+      "selectVersionAria": "Выбрать версию {{versionNumber}}",
+      "installVersionAria": "Установить версию {{versionNumber}}"
+    },
+    "gallery": {
+      "empty": "Изображения галереи недоступны"
+    },
+    "changelog": {
+      "title": "Список изменений",
+      "emptyTitle": "Список изменений недоступен.",
+      "emptyDescription": "Поставщик не предоставил список изменений для выбранной версии."
+    },
+    "install": {
+      "title": "Установить {{projectTitle}}",
+      "description": "Fable создаст экземпляр с требуемыми для этой сборки версией Minecraft и загрузчиком, а затем установит её файлы.",
+      "button": "Установить",
+      "createAndInstall": "Создать экземпляр и установить",
+      "preparing": "Подготовка…"
+    },
+    "navigation": {
+      "backToBrowse": "Вернуться к обзору",
+      "openSource": "Открыть страницу проекта"
+    },
+    "authorLine": "Автор: {{author}} · {{provider}}",
+    "projectTypes": {
+      "modpack": "Модпак",
+      "mod": "Мод",
+      "resourcepack": "Набор ресурсов",
+      "shader": "Шейдер",
+      "datapack": "Набор данных",
+      "world": "Мир"
+    },
+    "project": {
+      "supportedVersions_one": "{{count}} поддерживаемая версия",
+      "supportedVersions_few": "{{count}} поддерживаемые версии",
+      "supportedVersions_many": "{{count}} поддерживаемых версий",
+      "supportedVersions_other": "{{count}} поддерживаемой версии"
+    },
+    "values": {
+      "notSpecified": "Не указано",
+      "unavailable": "Недоступно",
+      "versionInfoUnavailable": "Сведения о версии недоступны",
+      "dateUnavailable": "Дата недоступна",
+      "noProjectDescription": "Описание проекта недоступно.",
+      "noShortDescription": "Краткое описание недоступно."
+    }
+  }
+}

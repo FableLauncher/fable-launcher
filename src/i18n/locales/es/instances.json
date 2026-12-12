@@ -1,0 +1,628 @@
+{
+  "browser": {
+    "search": "Buscar instancias",
+    "searchPlaceholder": "Buscar instancias...",
+    "viewToggle": "Cambiar la vista de instancias",
+    "gridView": "Vista de cuadrícula",
+    "listView": "Vista de lista",
+    "loading": "Cargando instancias…",
+    "empty": {
+      "searchTitle": "Ninguna instancia coincide con tu búsqueda.",
+      "searchMessage": "Prueba con otra palabra clave.",
+      "libraryTitle": "Aún no hay instancias",
+      "libraryMessage": "Crea una instancia para empezar a organizar tu biblioteca.",
+      "genericTitle": "Aún no hay instancias de Minecraft.",
+      "genericMessage": "Crea un perfil Vanilla para empezar."
+    },
+    "create": "Crear instancia"
+  },
+  "libraryActions": {
+    "actions": {
+      "export": "Exportar",
+      "duplicate": "Duplicar",
+      "rename": "Renombrar",
+      "repair": "Reparar",
+      "delete": "Eliminar"
+    },
+    "moreActionsFor": "Más acciones para {{instanceName}}",
+    "instanceActions": "Acciones de {{instanceName}}",
+    "duplicateInstance": "Duplicar instancia",
+    "openFolder": "Abrir carpeta",
+    "copyPath": "Copiar ruta",
+    "editIcon": "Editar icono",
+    "addToGroup": "Añadir al grupo",
+    "addInstanceToGroup": "Añadir instancia al grupo",
+    "noGroups": "Aún no hay grupos"
+  },
+  "createDialog": {
+    "title": "Nueva instancia",
+    "loadingVersions": "Cargando versión...",
+    "chooseVersion": "Selecciona una versión de Minecraft",
+    "loadingCompatibleVersions": "Cargando versiones compatibles...",
+    "noCompatibleVersions": "No hay versiones compatibles",
+    "noMatchingVersions": "No hay versiones coincidentes.",
+    "loaderNames": {
+      "vanilla": "Sin mods"
+    },
+    "errors": {
+      "desktopOnly": "La gestión de instancias solo está disponible en la aplicación de escritorio Fable.",
+      "retrieveVersions": "No se pudo obtener la información de las versiones de Minecraft.",
+      "noLoaderVersions": "No hay versiones compatibles de {{loader}} para Minecraft {{version}}.",
+      "retrieveLoaderVersions": "No se pudieron obtener las versiones de {{loader}}.",
+      "javaRequirementMissing": "Los metadatos de Minecraft {{version}} no especifican un requisito de Java.",
+      "verifyJava": "No se pudo verificar la compatibilidad de Java con esta versión.",
+      "invalidName": "Elige un nombre de instancia válido.",
+      "duplicateName": "Ya existe una instancia con este nombre. Elige otro.",
+      "javaStillChecking": "Se está comprobando la compatibilidad de Java con Minecraft. Inténtalo de nuevo en un momento.",
+      "incompatibleJava": "El Administrador de Java devolvió un entorno incompatible con Java {{major}}.",
+      "createInstance": "No se pudo crear la instancia de Minecraft.",
+      "iconProcess": "No se pudo procesar el icono seleccionado.",
+      "iconRead": "No se pudieron leer las dimensiones del icono seleccionado.",
+      "iconTooLarge": "Elige una imagen más sencilla que pueda ajustarse al icono de una instancia.",
+      "useIcon": "No se pudo usar esta imagen como icono de instancia.",
+      "browseDesktopOnly": "La búsqueda de carpetas de juego está disponible en la aplicación de escritorio Fable.",
+      "chooseGameDirectory": "No se pudo elegir una carpeta de juego."
+    },
+    "fields": {
+      "instanceName": "Nombre de la instancia",
+      "minecraftVersion": "Versión de Minecraft",
+      "modLoader": "Cargador de mods",
+      "minecraftVersions": "Versiones de Minecraft",
+      "searchVersions": "Buscar versiones",
+      "searchMinecraftVersions": "Buscar versiones de Minecraft",
+      "loaderVersion": "Versión del cargador",
+      "loaderVersionPreference": "Preferencia de versión del cargador",
+      "loaderVersionFor": "Versión de {{loader}}",
+      "minimumRam": "RAM mínima (MB)",
+      "maximumRam": "RAM máxima (MB)",
+      "gameDirectory": "Carpeta del juego",
+      "gameDirectoryPlaceholder": "Ubicación predeterminada de Fable (carpeta única por instancia)",
+      "chooseGameDirectory": "Elegir carpeta del juego"
+    },
+    "actions": {
+      "chooseIcon": "Elegir icono de instancia",
+      "preparing": "Preparando...",
+      "uploadIcon": "Subir icono",
+      "randomize": "Aleatorizar",
+      "showReleaseVersions": "Mostrar versiones estables",
+      "showAllVersions": "Mostrar todas las versiones",
+      "moreOptions": "Más opciones",
+      "includeSnapshots": "Incluir snapshots y versiones históricas",
+      "browse": "Explorar",
+      "retry": "Reintentar",
+      "cancel": "Cancelar",
+      "creating": "Creando...",
+      "createInstance": "Crear instancia",
+      "choose": "Elegir"
+    },
+    "versionTypes": {
+      "release": "Versión estable",
+      "snapshot": "Versión preliminar"
+    },
+    "javaStatus": {
+      "idle": "Java {{major}} — Se comprobará al crear",
+      "checking": "Java {{major}} — Comprobando...",
+      "installing": "Java {{major}} — Instalando...",
+      "ready": "Java {{major}} — Listo",
+      "failed": "Java {{major}} — Error de instalación",
+      "checkingRequirement": "Comprobando el requisito de Java de Minecraft..."
+    },
+    "versionPreferences": {
+      "stable": "Estable",
+      "latest": "Más reciente",
+      "other": "Otra",
+      "beta": "Versión beta"
+    },
+    "systemMemory": "Memoria del sistema: {{total}} GB · Máximo recomendado: {{recommended}} GB",
+    "readingSystemMemory": "Leyendo la memoria del sistema...",
+    "defaultDirectory": "Predeterminada: {{directory}} · carpeta única por instancia",
+    "fableManagedStorage": "Almacenamiento de instancias gestionado por Fable",
+    "iconLibrary": {
+      "title": "Elegir icono de instancia",
+      "search": "Buscar iconos...",
+      "builtInIcons": "Iconos de instancia integrados",
+      "noMatchingIcons": "No hay iconos coincidentes."
+    }
+  },
+  "actionsDialog": {
+    "title": {
+      "rename": "Renombrar instancia",
+      "delete": "Eliminar instancia",
+      "duplicate": "Duplicar instancia",
+      "settings": "Ajustes de instancia"
+    },
+    "errors": {
+      "loadSettings": "No se pudieron cargar los ajustes de Java y memoria.",
+      "renameFailed": "No se pudo renombrar la instancia.",
+      "deleteFailed": "No se pudo eliminar la instancia.",
+      "duplicateFailed": "No se pudo duplicar la instancia.",
+      "settingsFailed": "No se pudieron guardar los ajustes de instancia."
+    },
+    "fields": {
+      "instanceName": "Nombre de la instancia",
+      "newInstanceName": "Nuevo nombre de instancia",
+      "iconPathOrUrl": "Ruta o URL del icono",
+      "keepOriginalIcon": "Conservar el icono original",
+      "copyContent": "Copiar el contenido instalado y la configuración",
+      "copyWorlds": "Copiar mundos",
+      "javaRuntime": "Entorno de ejecución de Java",
+      "gameDirectory": "Carpeta del juego",
+      "jvmArguments": "Argumentos de la JVM, uno por línea"
+    },
+    "duplicateNote": "Se creará un ID nuevo y una carpeta de juego independiente. No se copiarán las cachés del entorno de ejecución.",
+    "instanceVersion": "Minecraft, versión {{version}} · {{loader}}",
+    "javaRuntime": {
+      "automatic": "Selección automática",
+      "unavailable": "No disponible · {{path}}",
+      "version": "Java {{major}} · distribución {{vendor}}"
+    },
+    "deleteConfirmation": "¿Eliminar «{{name}}»? Se eliminará la instancia y sus archivos locales.",
+    "actions": {
+      "working": "Procesando...",
+      "delete": "Eliminar instancia",
+      "settings": "Guardar ajustes",
+      "duplicate": "Duplicar instancia",
+      "rename": "Guardar nombre"
+    }
+  },
+  "settingsView": {
+    "title": "Ajustes de instancia",
+    "navigation": {
+      "categories": "Categorías de ajustes de instancia"
+    },
+    "categories": {
+      "general": "Datos generales",
+      "installation": "Instalación",
+      "window": "Ventana",
+      "javaMemory": "Java y memoria",
+      "launchHooks": "Acciones de inicio",
+      "legacyOptions": "Opciones heredadas"
+    },
+    "categoryDescriptions": {
+      "general": "Nombre, icono y acciones de la instancia",
+      "installation": "Versión de Minecraft y cargador de mods",
+      "window": "Tamaño de ventana y comportamiento al iniciar",
+      "javaMemory": "Entorno de ejecución, memoria y opciones de JVM",
+      "launchHooks": "Comandos y configuración del entorno",
+      "legacyOptions": "Ajustes de compatibilidad adicionales"
+    },
+    "loaderNames": {
+      "vanilla": "Sin mods"
+    },
+    "errors": {
+      "loadJava": "No se pudo cargar la información del entorno de ejecución de Java.",
+      "noLoaderVersions": "No hay versiones compatibles de {{loader}} para Minecraft {{minecraftVersion}}.",
+      "retrieveLoaderVersions": "No se pudieron obtener las versiones de {{loader}}.",
+      "loadMinecraftVersions": "No se pudieron cargar las versiones de Minecraft.",
+      "save": "No se pudieron guardar los ajustes de instancia."
+    },
+    "actions": {
+      "close": "Cerrar ajustes de instancia",
+      "closeTitle": "Cerrar",
+      "retry": "Reintentar",
+      "cancel": "Cancelar",
+      "save": "Guardar cambios",
+      "saving": "Guardando…",
+      "add": "Añadir"
+    },
+    "installation": {
+      "checkingOfficialVersion": "Comprobando versión oficial",
+      "minecraftVersionWithValue": "Minecraft, versión {{version}}",
+      "versionTypes": {
+        "release": "Versión estable",
+        "snapshot": "Versión preliminar"
+      },
+      "configurationNote": "Cambiar Minecraft o la configuración del cargador no elimina archivos, pero marca esta instancia como no instalada. Vuelve a instalarla para aplicar las versiones seleccionadas de Minecraft y del cargador.",
+      "versionTracking": "Seguimiento de versiones",
+      "managedInstanceNote": "Esta instancia predeterminada siempre sigue el manifiesto oficial de Minecraft. Los archivos del juego solo se instalan al elegir Instalar o Reparar.",
+      "versionCheckFailed": "No se pudo verificar la versión oficial de Minecraft.",
+      "waitingForVerification": "Esperando la verificación de la versión oficial.",
+      "minecraftVersion": "Versión de Minecraft",
+      "loadingVersions": "Cargando versiones…",
+      "versionOption": "Versión {{id}} — {{versionType}}",
+      "modLoader": "Cargador de mods",
+      "loaderVersion": "Versión del cargador",
+      "loadingCompatibleVersions": "Cargando versiones compatibles…",
+      "noCompatibleVersions": "No hay versiones compatibles",
+      "loaderVersionOption": "{{version}} · {{stability}}",
+      "stability": {
+        "stable": "Estable",
+        "beta": "Versión beta"
+      },
+      "versionSelectionNote": "Al seleccionar una versión de Minecraft, la instancia queda fijada a esa versión. Se incluyen versiones históricas cuando están disponibles. El proveedor de metadatos actual no enumera las versiones locales.",
+      "metadataUnavailable": "Los metadatos de la versión no están disponibles."
+    },
+    "versionPolicy": {
+      "latestRelease": "Última versión estable",
+      "latestSnapshot": "Última snapshot",
+      "pinned": "Fijada manualmente"
+    },
+    "window": {
+      "savedOnlyNote": "Estas preferencias se guardan por instancia, pero todavía no se aplican al iniciar el juego.",
+      "fullscreen": "Pantalla completa",
+      "resolution": "Resolución",
+      "auto": "Automática",
+      "custom": "Personalizada",
+      "width": "Ancho",
+      "height": "Alto",
+      "launcherVisibilitySavedOnly": "Visibilidad del launcher · Solo se guarda",
+      "launcherVisibility": "Visibilidad del launcher",
+      "keepLauncherOpen": "Mantener el launcher abierto",
+      "minimizeLauncher": "Minimizar u ocultar el launcher",
+      "restoreAfterExit": "Restaurar al cerrar el juego",
+      "discordRichPresence": "Presencia enriquecida de Discord",
+      "unavailable": "No disponible"
+    },
+    "java": {
+      "javaRuntime": "Entorno de ejecución de Java",
+      "automaticSelection": "Selección automática",
+      "currentlySelected": "Seleccionado actualmente · {{path}}",
+      "runtimeVersion": "Java {{major}} · proveedor {{vendor}}",
+      "detectingRuntimes": "Detectando entornos de Java…",
+      "systemMemory": "Memoria del sistema: {{total}} GB · Máximo recomendado: {{recommended}} GB",
+      "customPathUnavailable": "La búsqueda de rutas personalizadas de Java no está disponible. Elige un entorno detectado; el detector actual verifica su versión y arquitectura.",
+      "runtimeDetails": "Java {{major}} · arquitectura {{architecture}} · proveedor {{vendor}}",
+      "ramPreset": "Configuración de RAM",
+      "auto": "Automática",
+      "customMemory": "Personalizada · {{memoryMax}} MB",
+      "minimumRam": "RAM mínima (MB)",
+      "maximumRam": "RAM máxima (MB)",
+      "jvmArguments": "Argumentos de JVM · uno por línea",
+      "environmentVariables": "Variables de entorno",
+      "environmentVariablesSavedOnly": "Solo se guardan; las variables no se pasan a Minecraft.",
+      "environmentVariableName": "Nombre de la variable de entorno",
+      "environmentVariableValue": "Valor de la variable de entorno",
+      "valuePlaceholder": "Valor",
+      "removeEnvironmentVariable": "Eliminar variable de entorno"
+    },
+    "general": {
+      "icon": "Icono",
+      "instanceName": "Nombre de instancia",
+      "iconPathOrUrl": "Ruta o URL del icono de instancia",
+      "optional": "Opcional",
+      "actionsTitle": "Acciones de instancia",
+      "actionsDescription": "Repara o elimina esta instancia. Estas acciones no se pueden deshacer.",
+      "repairUnavailable": "La reparación todavía no está implementada",
+      "repair": "Reparar instancia",
+      "repairDescription": "Repara archivos dañados y descarga los recursos que faltan",
+      "delete": "Eliminar instancia",
+      "deleteDescription": "Eliminar permanentemente esta instancia y sus archivos"
+    },
+    "launchHooks": {
+      "warning": "Los comandos solo se guardan como configuración y nunca se ejecutarán. La ejecución de acciones está deshabilitada.",
+      "enable": "Activar acciones de inicio personalizadas",
+      "executionUnavailable": "Ejecución no disponible",
+      "preLaunch": "Comando previo al inicio · solo se guarda",
+      "wrapper": "Comando envolvente · solo se guarda",
+      "postExit": "Comando posterior al cierre · solo se guarda"
+    },
+    "legacyOptions": {
+      "emptyTitle": "No hay opciones heredadas disponibles.",
+      "emptyDescription": "Actualmente no hay opciones de compatibilidad admitidas para esta instancia."
+    },
+    "installationPolicy": {
+      "pinnedNote": "Esta instancia conserva la versión de Minecraft seleccionada abajo.",
+      "followsPolicy": "Esta instancia sigue {{policy}}. Los archivos del juego solo se instalan al elegir Instalar o Reparar.",
+      "stableReleasesOnly": "solo las versiones estables",
+      "latestSnapshots": "las versiones preliminares más recientes"
+    }
+  },
+  "detail": {
+    "breadcrumbLibrary": "Biblioteca",
+    "sectionsAria": "Secciones de la instancia",
+    "modUploadTitle": "Subir archivos de mods",
+    "modJarFilter": "JARs de mods de Minecraft",
+    "breadcrumbAria": "Migas de pan",
+    "checkingVersion": "Comprobando versión",
+    "installed": "Instalada",
+    "neverPlayed": "Nunca jugada",
+    "lastPlayedToday": "Jugado hoy",
+    "lastPlayedDaysAgo": "Jugado hace {{count}} d",
+    "lastPlayedMonthsAgo": "Jugado hace {{count}} meses",
+    "lastPlayedYearsAgo": "Jugado hace {{count}} años",
+    "tabs": {"content":"Contenido","files":"Archivos","worlds":"Mundos","logs":"Registros","share":"Compartir"},
+    "actions": {"console":"Consola","stop":"Detener","stopInstance":"Detener instancia","waitingForVersionVerification":"Esperando la verificación de la versión","playInstance":"Jugar con esta instancia","launching":"Iniciando...","stopping":"Deteniendo...","waitingForVersion":"Esperando la versión","play":"Jugar","installFirst":"Instalar primero"},
+    "errors": {"filesDesktopOnly":"Los archivos de la instancia están disponibles en la aplicación de escritorio de Fable.","filesRead":"No se pudo leer el directorio de esta instancia.","contentRead":"No se pudo leer el contenido instalado de esta instancia.","worldsRead":"No se pudieron leer los mundos de esta instancia.","folderDesktopOnly":"Abrir carpetas de instancias está disponible en la aplicación de escritorio de Fable.","openFolder":"No se pudo abrir la carpeta de la instancia.","worldImportDesktopOnly":"La importación de mundos está disponible en la aplicación de escritorio de Fable.","worldImport":"No se pudo importar el mundo seleccionado.","worldExportDesktopOnly":"La exportación de mundos está disponible en la aplicación de escritorio de Fable.","worldExportDialog":"No se pudo abrir el diálogo de exportación del mundo.","worldExport":"No se pudo exportar este mundo.","worldDelete":"No se pudo eliminar este mundo.","modUploadDesktopOnly":"La subida de mods está disponible en la aplicación de escritorio de Fable.","modUpload":"No se pudieron subir los mods seleccionados.","logsRefresh":"No se pudieron actualizar los registros de Minecraft.","checkUpdates":"No se pudieron comprobar las actualizaciones. Comprueba tu conexión y vuelve a intentarlo.","fabricInstall":"La instalación de Fabric API falló.","updateFailed":"La actualización falló. Se conservó la versión instalada.","duplicate":"No se pudo duplicar esta instancia.","archiveDesktopOnly":"La exportación de archivos está disponible en la aplicación de escritorio de Fable.","inspectExport":"No se pudieron inspeccionar los archivos de la instancia para exportar.","packIconDesktopOnly":"Elegir un icono personalizado está disponible en la aplicación de escritorio de Fable.","packIcon":"No se pudo usar el icono seleccionado.","exportDialog":"No se pudo abrir el diálogo de exportación.","export":"No se pudo exportar esta instancia."},
+    "updateSummary": {"counts":"{{updated}} actualizadas · {{current}} ya actuales · {{failed}} fallidas · {{skipped}} omitidas por compatibilidad","withFailure":"{{counts}}. {{firstFailure}}","unable":"No se pudieron comprobar algunas actualizaciones.","updates_one":"{{count}} actualización disponible.","updates_many":"{{count}} actualizaciones disponibles.","updates_other":"{{count}} actualizaciones disponibles.","incompatible_one":"No hay actualizaciones compatibles para {{count}} elemento.","incompatible_many":"No hay actualizaciones compatibles para {{count}} elementos.","incompatible_other":"No hay actualizaciones compatibles para {{count}} elementos.","current":"Todo está actualizado.","noSupported":"No hay contenido compatible de Modrinth para comprobar."},
+    "fabric": {"checking":"Buscando una versión compatible de Fabric API...","upToDate":"Fabric API está actualizada.","installed":"Fabric API se instaló o actualizó."},
+    "updateMessages": {"versionAlreadyInstalled":"{{version}} ya está instalada.","installed":"Se instaló {{name}} v{{version}}.","alreadyCurrent":"{{version}} ya está actualizada.","updated":"Se actualizó a v{{version}}."},
+    "files": {"sectionAria":"Archivos de la instancia","refresh":"Actualizar archivos","filter":"Filtrar archivos de esta carpeta","parent":"Carpeta principal","loading":"Cargando archivos…","unavailable":"Archivos no disponibles","emptyFolder":"Esta carpeta está vacía.","noMatches":"Ningún archivo coincide con el filtro.","footer_one":"{{count}} elemento, {{size}}","footer_many":"{{count}} elementos, {{size}}","footer_other":"{{count}} elementos, {{size}}","columns":{"name":"Nombre","size":"Tamaño","modified":"Modificado"}},
+    "worlds": {"sectionAria":"Mundos de la instancia","importArchiveTitle":"Importar archivo de mundo de Minecraft","importFolderTitle":"Importar carpeta de mundo de Minecraft","zipArchives":"Archivos ZIP","zipArchive":"Archivo ZIP","imported":"El mundo «{{name}}» fue importado.","exported":"El mundo «{{name}}» fue descargado.","deleted":"El mundo «{{name}}» fue eliminado.","description":"Mundos guardados en esta instancia.","add":"Añadir mundo","browse":"Explorar mundos","loading":"Cargando mundos...","errorTitle":"No se pudieron leer los mundos","emptyTitle":"No se encontraron mundos","emptyMessage":"No hay partidas guardadas instaladas en esta instancia. Los mundos son independientes del contenido de Modrinth.","downloadWorld":"Descargar mundo","downloadWorldAria":"Descargar {{name}}","deleteWorld":"Eliminar mundo","deleteWorldAria":"Eliminar {{name}}","addModalTitle":"Añadir un mundo","importHelp":"Importa una carpeta de mundo de Minecraft o un archivo ZIP que contenga un mundo.","importing":"Importando…","chooseFolder":"Elegir carpeta","chooseZip":"Elegir ZIP","deleteConfirm":"¿Eliminar «{{name}}» y todos sus datos guardados de esta instancia? Esta acción no se puede deshacer.","deleting":"Eliminando…"},
+    "logs": {"sectionAria":"Registros de Minecraft","title":"Registros de Minecraft","description":"Salida reciente de {{instanceName}}.","refresh":"Actualizar","refreshing":"Actualizando...","loading":"Cargando registros...","emptyTitle":"Aún no hay registros","emptyMessage":"La salida de Minecraft aparecerá aquí después de iniciar esta instancia."},
+    "share": {"sectionAria":"Compartir instancia","description":"Opciones para compartir {{instanceName}}.","unavailableTitle":"Compartir aún no está disponible","unavailableMessage":"Fable no ofrece actualmente la función para compartir instancias."},
+    "overview": {"sectionAria":"Resumen y acciones de la instancia","settings":"Configuración","title":"Resumen de la instancia","name":"Nombre","rename":"Renombrar","renameAccessible":"Renombrar {{instanceName}}","gameVersion":"Versión del juego","loader":"Cargador","gameDirectory":"Directorio del juego","openFolder":"Abrir carpeta de la instancia","openFolderTitle":"Abrir carpeta","java":"Entorno Java","javaVersion":"Versión de Java {{major}}","javaAuto":"Java automático","memory":"Memoria","memoryValue":"{{value}} GB de RAM"},
+    "manage": {"title":"Gestionar instancia","duplicate":"Duplicar instancia","export":"Exportar instancia","openFolder":"Abrir carpeta","copyPath":"Copiar ruta","delete":"Eliminar instancia","clipboardUnavailable":"El acceso al portapapeles no está disponible.","pathCopied":"Ruta de la instancia copiada al portapapeles.","copyFailed":"No se pudo copiar la ruta de la instancia."},
+    "duplicate": {"title":"Duplicar instancia","name":"Nombre de la nueva instancia","icon":"Ruta o URL del icono","keepIcon":"Conservar el icono original","copyContent":"Copiar contenido instalado y configuración","copyWorlds":"Copiar mundos","note":"La duplicada tendrá una nueva ID y un directorio de juego aislado. No se copian las cachés del entorno de ejecución; instala la nueva instancia antes de jugar.","duplicating":"Duplicando…","action":"Duplicar"},
+    "export": {"includeName":"Incluir {{name}}","collapseName":"Contraer {{name}}","expandName":"Expandir {{name}}","invalidVersion":"Introduce una versión válida como 1.0.0.","selectFiles":"Selecciona al menos un archivo o carpeta para exportar.","archiveFilter":"Archivo de instancia de Fable","preparingArchive":"Preparando archivo","completed":"La exportación de la instancia se completó.","imageFiles":"Archivos de imagen","title":"Exportar instancia","subtitle":"Comparte esta instancia como un archivo de paquete de Fable Launcher.","chooseIcon":"Elegir icono del paquete","packName":"Nombre del paquete","packVersion":"Número de versión","configureFiles":"Configura qué archivos se incluyen en esta exportación","folderSizeNote":"Los tamaños de carpeta son aproximados antes de la compresión.","estimatedSize":"Tamaño estimado","includeAll":"Incluir todos los archivos exportables","columns":{"name":"Nombre","size":"Tamaño"},"scanning":"Escaneando archivos de la instancia…","noFiles":"No se encontraron archivos exportables.","exporting":"Exportando…","action":"Exportar","progressTitle":"Exportando instancia","percent":"{{percent}}%","preparing":"Preparando…"},
+    "remove": {"confirmOne":"{{worldPrefix}}Eliminar «{{name}}» de {{instanceName}}? Solo se eliminarán los archivos registrados para este contenido en esta instancia.","worldPrefix":"Esto elimina permanentemente el mundo y sus datos. ","confirmMany":"Eliminar {{count}} elementos seleccionados de {{instanceName}}? Solo se eliminarán los archivos registrados para estos elementos en esta instancia.","title":"Eliminar {{name}}","content":"Contenido","removing":"Eliminando…","action":"Eliminar"},
+    "versions": {"title":"Versiones · {{name}}","loading":"Cargando versiones compatibles…","empty":"No hay versiones compatibles disponibles para esta instancia.","current":"Actual","installed":"Instalada","install":"Instalar versión","dateUnavailable":"fecha no disponible"},
+    "versionPolicy": {"stable":"Siguiendo la última versión estable.","snapshot":"Siguiendo la última instantánea.","waiting":"Esperando la verificación oficial de la versión."}
+  },
+  "content": {
+    "sectionAria": "Contenido instalado", "searchPlaceholder": "Buscar contenido instalado...", "searchAria": "Buscar contenido instalado",
+    "upload": "Subir archivos", "browse": "Explorar contenido", "sortAria": "Ordenar contenido instalado: {{selectedSortLabel}}", "sortMenuAria": "Ordenar contenido instalado",
+    "sort": { "nameAsc": "Nombre (A-Z)", "nameDesc": "Nombre (Z-A)", "recent": "Instalado recientemente" },
+    "filter": "Filtrar", "filtersAria": "Filtros de contenido", "filters": { "updates": "Actualizaciones disponibles", "enabledMods": "Mods habilitados" },
+    "typeAria": "Tipo de contenido instalado", "removeSelected": "Eliminar {{count}} seleccionados", "updating": "Actualizando...", "updateAll": "Actualizar todo", "refresh": "Actualizar",
+    "selectAll": "Seleccionar todo el contenido instalado", "columns": { "project": "Proyecto", "version": "Versión", "actions": "Acciones" },
+    "loading": "Cargando contenido instalado...", "loadError": "No se pudo cargar el contenido instalado",
+    "empty": { "noCategory": "No hay {{category}} instalado", "modsDescription": "Añade mods compatibles con Minecraft {{minecraftVersion}} y {{loader}}.", "categoryDescription": "{{category}} para Minecraft {{minecraftVersion}} aparecerá aquí cuando esté instalado.", "noMatches": "No hay contenido coincidente", "adjust": "Prueba otra búsqueda o ajusta los filtros." },
+    "localFile": "Archivo local", "installed": "Contenido instalado", "metadataUnavailable": "Archivo presente en esta instancia · metadatos del proveedor no disponibles",
+    "select": "Seleccionar {{name}}",
+    "status": { "missing": "Archivo ausente · registro instalado obsoleto", "updateAvailable": "Actualización disponible · {{current}} → {{latest}}", "upToDate": "Actualizado", "checkUnavailable": "Comprobación de actualizaciones no disponible" },
+    "updateAria": "Actualizar {{name}}", "update": "Actualizar", "disableAria": "Deshabilitar {{name}}", "enableAria": "Habilitar {{name}}", "disable": "Deshabilitar", "enable": "Habilitar",
+    "removeAria": "Eliminar {{name}}", "remove": "Eliminar", "moreAria": "Más acciones para {{name}}", "actionsAria": "Acciones de {{name}}", "browseCompatible": "Explorar contenido compatible", "chooseVersion": "Elegir versión…"
+  },
+  "card": {
+    "status": {"running":"En ejecución","launching":"Iniciando","stopping":"Deteniendo","launchFailed":"Error al iniciar","installing":"Instalando","installFailed":"Error de instalación","ready":"Listo","notInstalled":"No instalada"},
+    "actions": {"stop":"Detener","launching":"Iniciando...","stopping":"Deteniendo...","play":"Jugar","installing":"Instalando...","retryInstall":"Reintentar instalación","install":"Instalar"},
+    "followingLatestRelease":"Siguiendo la última versión estable","followingLatestSnapshot":"Siguiendo la última instantánea","waitingForOfficialVersion":"Esperando la verificación oficial de la versión.","waitingForVersion":"Esperando la versión","neverPlayed":"Nunca se ha jugado","checkingVersion":"Comprobando versión","pinned":"Fijada","installationProgress":"Progreso de instalación","preparing":"Preparando","selectInstance":"Seleccionar {{instanceName}}","minecraft":"Versión de Minecraft","createNew":"Crear nueva instancia","startSomethingNew":"Empieza algo nuevo"
+  },
+  "library": {
+    "title": "Biblioteca",
+    "search": "Buscar instancias",
+    "searchPlaceholder": "Buscar",
+    "newGroup": "Nuevo grupo",
+    "createInstance": "Crear instancia",
+    "sort": {
+      "name": "Nombre",
+      "lastPlayed": "Último uso",
+      "dateCreated": "Fecha de creación",
+      "minecraftVersion": "Versión de Minecraft",
+      "loader": "Cargador"
+    },
+    "direction": {
+      "alphaAsc": "De la A a la Z",
+      "alphaDesc": "De la Z a la A",
+      "oldest": "Más antiguo",
+      "newest": "Más reciente"
+    },
+    "sortBy": "Ordenar por",
+    "sortInstances": "Ordenar instancias",
+    "sortDirection": "Dirección de orden de {{sort}}",
+    "all": "Todos",
+    "ungrouped": "Sin grupo",
+    "moveUp": "Subir", "moveUpAria": "Subir {{name}}", "moveDown": "Bajar", "moveDownAria": "Bajar {{name}}",
+    "renameGroup": "Renombrar grupo", "renameAria": "Renombrar {{name}}", "addInstance": "Añadir instancia", "addInstanceAria": "Añadir instancia a {{name}}",
+    "deleteGroup": "Eliminar grupo", "deleteAria": "Eliminar {{name}}", "instancesIn": "Instancias en {{name}}", "noInstancesAvailable": "No hay instancias disponibles",
+    "showInstances": "Mostrar instancias",
+    "groups": "Grupos",
+    "filterActive_one": "Filtro, {{count}} filtro activo",
+    "filterActive_many": "Filtro, {{count}} filtros activos",
+    "filterActive_other": "Filtro, {{count}} filtros activos",
+    "filter": "Filtrar",
+    "loader": "Cargador",
+    "noLoaders": "No hay cargadores disponibles",
+    "minecraftVersion": "Versión de Minecraft",
+    "status": "Estado",
+    "installed": "Instalado",
+    "notInstalled": "No instalado",
+    "import": "Importar",
+    "activeFilters": "Filtros activos",
+    "clearAll": "Borrar todo",
+    "clearFilters": "Borrar filtros",
+    "empty": {
+      "groupTitle": "No hay instancias en este grupo",
+      "groupMessage": "Mueve una instancia aquí desde su menú.",
+      "searchTitle": "No se encontraron instancias",
+      "searchMessage": "Ninguna instancia coincide con la búsqueda y los filtros actuales."
+    },
+    "errors": {
+      "groupNameRequired": "Introduce un nombre para el grupo.",
+      "groupNameTooLong": "Los nombres de grupo pueden tener hasta 40 caracteres.",
+      "ungroupedReserved": "«Sin grupo» se reserva para las instancias que no pertenecen a ningún grupo.",
+      "groupNameTaken": "Ya existe un grupo con ese nombre.",
+      "saveFailed": "No se pudo guardar este grupo.",
+      "deleteFailed": "No se pudo eliminar este grupo.",
+      "reorderFailed": "No se pudo cambiar el orden de los grupos."
+    },
+    "createGroup": "Crear grupo",
+    "groupName": "Nombre del grupo",
+    "cancel": "Cancelar",
+    "saving": "Guardando...",
+    "save": "Guardar",
+    "create": "Crear"
+  },
+  "import": {
+    "sourceMenu": {
+      "title": "Importar",
+      "description": "Elige de dónde quieres importar",
+      "options": {
+        "computer": {
+          "title": "Elegir desde el ordenador",
+          "description": "Importa un modpack o archivo compatible desde tu ordenador"
+        },
+        "official": {
+          "title": "Launcher oficial",
+          "description": "Importa perfiles del launcher oficial"
+        },
+        "curseforge": {
+          "title": "App de CurseForge",
+          "description": "Importa instancias de la app de CurseForge"
+        },
+        "modrinth": {
+          "title": "App de Modrinth",
+          "description": "Importa instancias de la Modrinth App"
+        }
+      }
+    },
+    "title": {
+      "modpack": "Importar modpack",
+      "launchers": "Importar desde un launcher",
+      "launcherReview": "Revisar la importación del launcher",
+      "fromLauncher": "Importar desde {{launcherName}}",
+      "fromLauncherFallback": "Importar desde un launcher"
+    },
+    "defaultInstanceName": "Instancia importada",
+    "file": {
+      "subtitle": "Instala un modpack desde un archivo local",
+      "dropPrompt": "Suelta aquí un archivo de modpack o búscalo",
+      "checkingModpack": "Comprobando el modpack…",
+      "formats": "Modrinth (.mrpack), archivo ZIP (.zip), Fable Pack (.fablepack)",
+      "checkingArchive": "Comprobando el archivo",
+      "chooseTitle": "Elige un archivo de modpack",
+      "supportedModpacks": "Modpacks compatibles",
+      "chooseAnother": "Elegir otro archivo",
+      "reviewSubtitle": "Revisa los detalles del paquete antes de añadirlo a tu biblioteca.",
+      "sizeUnavailable": "Tamaño del archivo no disponible",
+      "fileCount_one": "{{count}} archivo",
+      "fileCount_many": "{{count}} archivos",
+      "fileCount_other": "{{count}} archivos",
+      "packVersion": "Paquete {{version}}",
+      "minecraftVersion": "Versión de Minecraft {{version}}",
+      "unpacked": "{{size}} descomprimidos",
+      "instanceName": "Nombre de la instancia",
+      "trustWarning": "Importa solo paquetes en los que confíes. Los mods y otros archivos del juego incluidos podrían ejecutarse al iniciar Minecraft.",
+      "preparing": "Preparando…",
+      "installing": "Instalando archivos de Minecraft…",
+      "importing": "Importando…",
+      "progressPercent": "{{percent}} %"
+    },
+    "launchers": {
+      "subtitle": "Elige dónde están tus instancias",
+      "description": "Importar instancias desde {{launcherName}}",
+      "chooseProfiles": "Elige los perfiles que quieres traer a Fable Launcher.",
+      "profilesHeading": "PERFILES ({{count}})"
+    },
+    "profiles": {
+      "back": "Atrás",
+      "sourceFolder": "Elige una carpeta del launcher",
+      "chooseLauncherFolder": "Elige la carpeta de datos del launcher",
+      "refresh": "Actualizar",
+      "chooseFolder": "Elegir carpeta…",
+      "clear": "Borrar",
+      "scanning": "Buscando perfiles del launcher…",
+      "couldNotLoad": "No se pudieron cargar los perfiles",
+      "noneFound": "No se encontraron perfiles",
+      "emptyHelp": "No se encontraron perfiles de Minecraft en esta carpeta. Elige otra carpeta para volver a intentarlo.",
+      "noneImportable": "No hay perfiles que se puedan importar",
+      "unsupportedHelp": "Los perfiles encontrados no son compatibles o están administrados por Minecraft Launcher.",
+      "unnamed": "Perfil sin nombre",
+      "unknownVersion": "Versión desconocida",
+      "unknownLoader": "Cargador desconocido",
+      "notImportable": "No se puede importar este perfil.",
+      "managedDefault": "Usa la instancia de Fable existente de Última versión o Última snapshot.",
+      "sharedDirectory": "Comparte un directorio de juego con otro perfil; esta importación copiará sus archivos.",
+      "capabilitiesNotice": "Los mods, las configuraciones, los paquetes de recursos, los shaders, los mundos y los archivos de opciones compatibles del perfil seleccionado se copian en Fable. Los archivos de origen no se modifican; no se incluye la vinculación de mods con proveedores.",
+      "reviewTitle": "Revisar perfiles seleccionados",
+      "reviewSubtitle": "Se copiarán los archivos de origen; el launcher original no se modificará.",
+      "sourceLabel": "Origen: {{path}}",
+      "profileFailure": "Perfil {{profileName}}: {{error}}",
+      "fableInstanceName": "Nombre de la instancia de Fable",
+      "supportedFiles_one": "{{count}} archivo compatible",
+      "supportedFiles_many": "{{count}} archivos compatibles",
+      "supportedFiles_other": "{{count}} archivos compatibles",
+      "selected_one": "{{count}} seleccionado",
+      "selected_many": "{{count}} seleccionados",
+      "selected_other": "{{count}} seleccionados",
+      "processedProgress": "Procesados: {{completed}} / {{total}}"
+    },
+    "results": {
+      "title": "Resultados de importación",
+      "successHeading": "Instancias importadas",
+      "failureHeading": "No se pudo importar",
+      "warningHeading": "Notas",
+      "openInstance": "Abrir instancia",
+      "backToProfiles": "Volver a los perfiles",
+      "returnToInstances": "Volver a Instancias"
+    },
+    "actions": {
+      "chooseFile": "Elegir archivo",
+      "cancel": "Cancelar",
+      "importModpack": "Importar modpack",
+      "importing": "Importando…",
+      "importSelected": "Importar seleccionados",
+      "continue": "Continuar"
+    },
+    "errors": {
+      "dropOneFile": "Suelta un archivo de modpack a la vez.",
+      "dragDropUnavailable": "La función de arrastrar y soltar archivos no está disponible.",
+      "unsupportedFile": "Elige un archivo .mrpack, .zip o .fablepack.",
+      "fileDesktopOnly": "Los archivos de modpack están disponibles en la aplicación de escritorio de Fable.",
+      "malformedArchive": "El archivo seleccionado está dañado o usa un formato no compatible.",
+      "importDesktopOnly": "La importación de archivos de modpack está disponible en la aplicación de escritorio de Fable.",
+      "openFilePicker": "No se pudo abrir el selector de archivos.",
+      "launcherDesktopOnly": "La importación desde launchers está disponible en la aplicación de escritorio de Fable.",
+      "noLauncherInstallation": "No se encontró ninguna instalación de {{launcherName}} en las ubicaciones habituales o configuradas. Elige su carpeta de perfiles o instancias para continuar.",
+      "detectLauncher": "No se pudo detectar {{launcherName}}. Elige su carpeta de datos para continuar.",
+      "inspectProfiles": "No se pudieron examinar los perfiles del launcher en esta carpeta.",
+      "chooseLauncherFolder": "No se pudo elegir esta carpeta del launcher.",
+      "importModpack": "No se pudo importar este modpack.",
+      "invalidInstanceName": "Usa un nombre válido para cada instancia que importes.",
+      "duplicateInstanceNames": "Cada instancia importada debe tener un nombre distinto.",
+      "existingInstanceName": "Ya existe una instancia con uno de estos nombres. Elige otro.",
+      "someProfilesFailed": "No se pudieron importar algunos perfiles:\n{{profileNames}}",
+      "importProfiles": "No se pudieron importar los perfiles seleccionados."
+    }
+  },
+  "servers": {
+    "comingSoon": "Próximamente",
+    "title": "Servidores",
+    "browserTitle": "Explorador de servidores",
+    "description": "Las herramientas para descubrir servidores y conectarse a ellos aún no están disponibles."
+  },
+    "console": {
+      "instanceTitle": "Consola de la instancia",
+      "gameVersion": "Versión {{version}} de Minecraft · {{loader}}",
+      "outputAria": "Salida de la consola de Minecraft",
+      "values": {
+        "vanilla": "sin cargador"
+      },
+      "status": {
+        "mounting": "Iniciando la interfaz de la consola…",
+        "ready": "Consola lista",
+        "eventStreamConnected": "Flujo de eventos conectado; cargando sesión…",
+        "initializationFailed": "No se pudo iniciar la consola",
+        "eventSubscriptionFailed": "No se pudo suscribir a los eventos",
+        "mountedSubscribing": "Interfaz de la consola iniciada; suscribiéndose a la salida…"
+      },
+      "states": {
+        "noSession": "Sin sesión",
+        "starting": "Iniciando",
+        "running": "En ejecución",
+        "stopping": "Deteniéndose",
+        "exited": "Finalizada",
+        "failed": "Fallida",
+        "unknown": "Estado desconocido"
+      },
+      "errors": {
+        "loadSession": "No se pudo cargar la sesión de la consola de Minecraft.",
+        "loadFinalStatus": "No se pudo cargar el estado final de la sesión de Minecraft.",
+        "loadInformation": "No se pudo cargar la información de la consola de Minecraft.",
+        "subscribe": "No se pudo suscribir a la salida de la consola de Minecraft.",
+        "clipboard": "Se denegó el acceso al portapapeles. Selecciona y copia el texto de la consola.",
+        "stopSession": "No se pudo detener esta sesión de Minecraft.",
+        "frontendFailure": "La consola encontró un error inesperado. Vuelve a abrirla desde la vista general de la instancia."
+      },
+      "renderFailure": {
+        "title": "No se pudo mostrar la consola de Minecraft",
+        "description": "Cierra esta ventana y vuelve a abrir la consola desde la vista general de la instancia."
+      },
+      "actions": {
+        "stop": "Detener",
+        "copied": "Copiado",
+        "copy": "Copiar consola",
+        "latestOutput": "Última salida"
+      },
+      "empty": {
+        "waitingTitle": "Esperando la salida de Minecraft",
+        "noOutputTitle": "No se capturó ninguna salida",
+        "noSessionTitle": "Aún no hay una sesión de juego",
+        "waitingDescription": "La salida de esta sesión aparecerá aquí.",
+        "sessionEndedDescription": "Esta sesión terminó sin capturar ninguna salida.",
+        "noSessionDescription": "Inicia esta instancia para capturar la salida de la consola."
+      },
+      "footer": {
+        "capturedLines_one": "{{formattedCount}} línea capturada",
+        "capturedLines_many": "{{formattedCount}} líneas capturadas",
+        "capturedLines_other": "{{formattedCount}} líneas capturadas",
+        "errors_one": "Fallo: {{formattedCount}}",
+        "errors_many": "Errores: {{formattedCount}}",
+        "errors_other": "Errores: {{formattedCount}}",
+        "warnings_one": "Advertencia: {{formattedCount}}",
+        "warnings_many": "Advertencias: {{formattedCount}}",
+        "warnings_other": "Advertencias: {{formattedCount}}",
+        "stateWithExitCode": "{{state}} · Código de salida {{exitCode}}"
+      }
+    }
+}

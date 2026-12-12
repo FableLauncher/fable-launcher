@@ -1,0 +1,58 @@
+{
+  "items": {
+    "home": "Inicio",
+    "library": "Biblioteca",
+    "browse": "Explorar",
+    "skins": "Aspectos",
+    "downloads": "Descargas",
+    "settings": "Configuración"
+  },
+  "labels": {
+    "primaryNavigation": "Navegación principal",
+    "mainNavigation": "Navegación principal",
+    "activeQueueAccessible_one": "{{label}}, {{count}} elemento activo",
+    "activeQueueAccessible_many": "{{label}}, {{count}} elementos activos",
+    "activeQueueAccessible_other": "{{label}}, {{count}} elementos activos"
+  },
+  "pageTitles": {
+    "instanceDetails": "Detalles de la instancia",
+    "servers": "Servidores"
+  },
+  "home": {
+      "slide": "diapositiva",
+    "morning": "Buenos días",
+    "afternoon": "Buenas tardes",
+    "evening": "Buenas noches",
+    "greetingPrefix": "{{greeting}}, ",
+    "defaultPlayer": "Jugador",
+    "welcomePrompt": "¿Qué te gustaría hacer hoy?",
+    "featuredProjectsLabel": "Modpacks destacados de {{provider}}",
+    "carousel": "carrusel",
+    "slidePosition": "{{position}} de {{count}}: {{title}}",
+    "featuredModpack": "Modpack destacado",
+    "explore": "Explorar",
+    "featuredNavigation": "Navegación de modpacks destacados",
+    "previousFeaturedModpack": "Modpack destacado anterior",
+    "selectFeaturedModpack": "Seleccionar modpack destacado",
+    "showProject": "Mostrar {{title}}",
+    "nextFeaturedModpack": "Siguiente modpack destacado",
+    "retry": "Reintentar",
+    "loadingFeaturedModpacks": "Cargando modpacks destacados",
+    "findingPopularModrinthModpacks": "Buscando modpacks populares de Modrinth…",
+    "featuredLoadFailed": "No se pudieron cargar los modpacks destacados.",
+    "cachedFeaturedRefreshFailed": "Se muestran los modpacks destacados guardados. No se pudo actualizar.",
+    "featuredModpacks": "Modpacks destacados",
+    "topDownloads": "Más descargados",
+    "browseLibrary": "Explorar la biblioteca",
+    "loadingTopDownloads": "Cargando los más descargados",
+    "topDownloadsLoadFailed": "No se pudieron cargar los más descargados.",
+    "topDownloadsUnavailable": "Los más descargados no están disponibles.",
+    "viewProjectDetails": "Ver detalles de {{title}}",
+    "openProjectOnProvider": "Abrir {{title}} en {{provider}}",
+    "openProject": "Abrir {{title}}",
+    "unavailable": "No disponible",
+    "noTopModpacks": "No se encontraron modpacks populares.",
+    "localInstancesAvailable": "Tus instancias locales siguen disponibles en la biblioteca.",
+    "browseModrinth": "Explorar Modrinth"
+  }
+}

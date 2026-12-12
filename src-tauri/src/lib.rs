@@ -4,6 +4,7 @@
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 use tauri::Manager;
 
+mod analytics;
 mod auth;
 mod discord_presence;
 mod downloads;
@@ -22,6 +23,7 @@ mod playtime;
 mod settings;
 mod skins;
 mod startup;
+pub mod structured_error;
 mod system;
 mod tray;
 mod updater;
@@ -205,6 +207,17 @@ pub fn run() {
             app.manage(install_mutex::InstallMutex::acquire()?);
             app.manage(discord_presence::PresenceManager::new(app.handle().clone()));
             app.manage(tray::TrayManager::initialize(app.handle()));
+            let analytics_enabled = match settings::read_launcher_config(app.handle()) {
+                Ok(config) => config.preferences.analytics_enabled,
+                Err(_) => {
+                    eprintln!("Analytics disabled because saved preferences could not be loaded.");
+                    false
+                }
+            };
+            app.manage(analytics::AnalyticsService::start(
+                app.handle(),
+                analytics_enabled,
+            ));
             if updater::enabled() {
                 app.handle()
                     .plugin(tauri_plugin_updater::Builder::new().build())?;
@@ -352,6 +365,9 @@ pub fn run() {
         if matches!(event, tauri::RunEvent::Exit) {
             if let Some(presence) = app_handle.try_state::<discord_presence::PresenceManager>() {
                 presence.shutdown();
+            }
+            if let Some(analytics) = app_handle.try_state::<analytics::AnalyticsService>() {
+                analytics.shutdown();
             }
         }
     });

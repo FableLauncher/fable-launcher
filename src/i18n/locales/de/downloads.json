@@ -1,0 +1,61 @@
+{
+  "page": {
+    "kicker": "Bibliothek",
+    "title": "Herunterladen",
+    "description": "Verfolge Downloads und Installationen für deine Instanzen."
+  },
+  "empty": {
+    "title": "Die Warteschlange ist leer",
+    "description": "Installiere Inhalte über Entdecken, dann erscheinen sie hier."
+  },
+  "sections": {
+    "active": "Aktiv",
+    "completed": "Abgeschlossen",
+    "failed": "Fehlgeschlagen",
+    "jobs": "{{title}}-Downloads"
+  },
+  "status": {
+    "queued": "In Warteschlange",
+    "resolving": "Abhängigkeiten werden aufgelöst",
+    "downloading": "Wird heruntergeladen",
+    "installing": "Wird installiert",
+    "completed": "Abgeschlossen",
+    "failed": "Fehlgeschlagen",
+    "cancelled": "Abgebrochen"
+  },
+  "kinds": {
+    "minecraft": "Minecraft + Modloader",
+    "repair": "Minecraft-Reparatur",
+    "modpackInstallation": "Modpack-Installation",
+    "contentUpdate": "Update für {{type}}",
+    "fabricApi": "Fabric API"
+  },
+  "contentTypes": {
+    "modpack": "Mod-Pakete",
+    "mod": "Modifikationen",
+    "resourcepack": "Ressourcenpakete",
+    "shader": "Shaderpakete",
+    "datapack": "Datenpakete",
+    "world": "Welten"
+  },
+  "targets": {
+    "instance": "Instanz",
+    "creatingInstance": "Instanz wird erstellt"
+  },
+  "progress": {
+    "overall": "Gesamtfortschritt: {{percentage}}"
+  },
+  "actions": {
+    "cancel": "Abbrechen",
+    "cancelProject": "{{projectTitle}} abbrechen",
+    "retry": "Erneut versuchen",
+    "retryProject": "{{projectTitle}} erneut versuchen",
+    "removeProject": "{{projectTitle}} aus der Warteschlange entfernen"
+  },
+  "errors": {
+    "interrupted": "Die Installation wurde beim Schließen von Fable Launcher unterbrochen. Ein automatischer erneuter Versuch ist deaktiviert; überprüfe die Zielinstanz, bevor du diesen Eintrag entfernst.",
+    "cancelled": "Installation abgebrochen.",
+    "concurrent": "Für diese Instanz läuft bereits eine andere Installation aus der Warteschlange.",
+    "generic": "Die Installation ist fehlgeschlagen. Weitere Informationen findest du in den Launcher-Protokollen."
+  }
+}

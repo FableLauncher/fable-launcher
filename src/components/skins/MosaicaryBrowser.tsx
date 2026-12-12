@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Check, Clock3, ExternalLink, Flame, Search, UserRound, X } from "lucide-react";
@@ -25,11 +26,11 @@ import { Button } from "../ui/Button";
 import { SKIN_CARD_RENDER_SIZE } from "../../features/skins/thumbnail-renderer";
 
 const PAGE_SIZE = 48;
-const SORT_OPTIONS: ReadonlyArray<{ id: MosaicarySort; label: string; icon: typeof Flame }> = [
-  { id: "popular", label: "Popular", icon: Flame },
-  { id: "today", label: "Today", icon: Clock3 },
-  { id: "week", label: "This week", icon: Clock3 },
-  { id: "newest", label: "Newest", icon: Clock3 },
+const SORT_OPTIONS: ReadonlyArray<{ id: MosaicarySort; icon: typeof Flame }> = [
+  { id: "popular", icon: Flame },
+  { id: "today", icon: Clock3 },
+  { id: "week", icon: Clock3 },
+  { id: "newest", icon: Clock3 },
 ];
 
 export type BrowseSkinSelection =
@@ -115,6 +116,7 @@ export function MosaicaryBrowser({
   onApply,
   onSignIn,
 }: MosaicaryBrowserProps) {
+  const { t } = useTranslation("accounts");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [searchMode, setSearchMode] = useState<"skins" | "player">("skins");
@@ -141,6 +143,9 @@ export function MosaicaryBrowser({
   const [actionBusy, setActionBusy] = useState(false);
   const [applyState, dispatchApplyState] = useReducer(reduceSkinApplicationState, initialSkinApplicationState);
   const [applyBusy, setApplyBusy] = useState(false);
+  const applicationCooldownMessage = applicationCooldown.message === "SKIN_COOLDOWN_WAIT"
+    ? t("skins.cooldown.wait", { seconds: Math.ceil(applicationCooldown.remainingMs / 1000) })
+    : applicationCooldown.message;
   const activeTokenRef = useRef<string | null>(null);
   const applyInFlightRef = useRef(false);
   const selectionKeyRef = useRef<string | null>(null);
@@ -180,9 +185,9 @@ export function MosaicaryBrowser({
       activeTokenRef.current = preview.importToken || null;
       setSelectedPreview(preview);
       return preview;
-    } catch (requestError) {
+    } catch {
       if (sequence === previewSequenceRef.current) {
-        setActionError(requestError instanceof Error ? requestError.message : "Unable to prepare this skin preview.");
+        setActionError(t("skins.browse.preparePreviewError"));
       }
       return null;
     } finally {
@@ -203,8 +208,8 @@ export function MosaicaryBrowser({
         return response.json();
       })
       .then((payload: unknown) => setTags(parseMosaicarySkinTags(payload).sort((a, b) => b.count - a.count)))
-      .catch((requestError: unknown) => {
-        if (!controller.signal.aborted) setTagError(requestError instanceof Error ? requestError.message : "Skin tags are unavailable.");
+      .catch(() => {
+        if (!controller.signal.aborted) setTagError(t("skins.browse.tagsUnavailable"));
       });
     return () => controller.abort();
   }, []);
@@ -227,7 +232,7 @@ export function MosaicaryBrowser({
       return () => { active = false; };
     }
     if (!isTauri()) {
-      setPlayerError("Java player lookup is available in the Fable Launcher desktop app.");
+      setPlayerError(t("skins.browse.lookupDesktopOnly"));
       setPlayerLoading(false);
       return () => { active = false; };
     }
@@ -247,7 +252,7 @@ export function MosaicaryBrowser({
         const rateLimit = parseMinecraftRateLimitError(requestError);
         if (rateLimit) onMicrosoftRateLimit(activeAccount?.id ?? "", rateLimit.retryAfterMs);
         if (active && playerSequenceRef.current === sequence) {
-          setPlayerError(rateLimit?.message ?? (requestError instanceof Error ? requestError.message : String(requestError)));
+          setPlayerError(rateLimit ? t("skins.browse.rateLimit") : t("skins.browse.lookupFailed"));
         }
       })
       .finally(() => {
@@ -304,8 +309,8 @@ export function MosaicaryBrowser({
           return [...current, ...uniquePage];
         });
       })
-      .catch((requestError: unknown) => {
-        if (!controller.signal.aborted) setError(requestError instanceof Error ? requestError.message : "Unable to load Mosaicary skins.");
+      .catch(() => {
+        if (!controller.signal.aborted) setError(t("skins.browse.loadError"));
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -361,7 +366,7 @@ export function MosaicaryBrowser({
 
   const saveSelection = async (selection: BrowseSkinSelection, model: SkinModel) => {
     if (!activeAccount || !isTauri()) {
-      throw new Error("Select a profile in the Fable Launcher desktop app to save this skin.");
+      throw new Error(t("skins.browse.saveDesktopOnly"));
     }
     setActionBusy(true);
     setActionError(null);
@@ -398,7 +403,7 @@ export function MosaicaryBrowser({
     ?? fallbackModel;
   const activeTexture = activePreview?.textureDataUrl ?? fallbackTextureDataUrl;
   const activeLabel = activePlayer
-    ? `Minecraft skin for ${activePlayer.username}`
+    ? t("skins.browse.minecraftSkinFor", { username: activePlayer.username })
     : activeSkin?.name ?? fallbackLabel;
   const currentSelection: BrowseSkinSelection | null = activePlayer
     ? { kind: "player", lookup: activePlayer, preview: activePlayer }
@@ -498,7 +503,7 @@ export function MosaicaryBrowser({
       }
       dispatchApplyState({ type: "success", selectionKey: requestKey, skinId: saved.id });
     } catch (requestError) {
-      const message = requestError instanceof Error ? requestError.message : "Unable to apply this skin.";
+      const message = t("skins.errors.applySkin");
       dispatchApplyState({ type: "failure", selectionKey: requestKey, error: message });
       if (selectionKeyRef.current === requestKey) setActionError(null);
     } finally {
@@ -529,7 +534,7 @@ export function MosaicaryBrowser({
         browseDetails={(
           <div className="mosaicary-selected-details">
             <div className="mosaicary-skin-identity">
-              <h3 title={activePlayer?.username ?? activeSkin?.name}>{activePlayer?.username ?? activeSkin?.name ?? "Choose a skin"}</h3>
+              <h3 title={activePlayer?.username ?? activeSkin?.name}>{activePlayer?.username ?? activeSkin?.name ?? t("skins.browse.choose")}</h3>
             </div>
             <Button
               type="button"
@@ -539,35 +544,35 @@ export function MosaicaryBrowser({
               isLoading={applyBusy || applicationCooldown.applying}
               disabled={!currentSelection || previewLoading || actionBusy || applyBusy || !canApplySkin || activeSkinLoading || skinIsApplied || (activeAccount?.accountType === "microsoft" && applicationCooldown.blocked)}
               onClick={() => void applySelection()}
-              title={activeAccount?.accountType === "offline" ? "Apply locally for Fable-managed Offline game launches" : "Apply the selected skin to your Minecraft account"}
-            >{activeAccount?.accountType === "microsoft" && applicationCooldown.message
-              ? applicationCooldown.message
-              : applyBusy ? "Applying..." : applicationCooldown.applying ? "Applying..." : skinIsApplied ? "Applied" : applicationStateMatches && applyState.phase === "failed" ? "Retry Apply" : requiresAccountSelection ? "Select account" : requiresMicrosoftSignIn ? "Sign in to apply" : requiresDesktopApp ? "Open desktop app" : !currentSelection ? "Choose a skin" : activeSkinLoading ? "Checking..." : previewLoading ? "Preparing..." : "Apply Skin"}</Button>
-            {requiresAccountSelection ? <p className="mosaicary-auth-note">Select an Offline or Microsoft account to apply a skin.</p> : null}
-            {requiresDesktopApp ? <p className="mosaicary-auth-note">Skin application is available in the Fable Launcher desktop app.</p> : null}
+              title={activeAccount?.accountType === "offline" ? t("skins.browse.offlineTitle") : t("skins.browse.accountTitle")}
+            >{activeAccount?.accountType === "microsoft" && applicationCooldownMessage
+              ? applicationCooldownMessage
+              : applyBusy ? t("skins.apply.applying") : applicationCooldown.applying ? t("skins.apply.applying") : skinIsApplied ? t("skins.apply.applied") : applicationStateMatches && applyState.phase === "failed" ? t("skins.apply.retry") : requiresAccountSelection ? t("skins.apply.selectAccount") : requiresMicrosoftSignIn ? t("skins.apply.signIn") : requiresDesktopApp ? t("skins.apply.openDesktop") : !currentSelection ? t("skins.browse.choose") : activeSkinLoading ? t("skins.browse.checking") : previewLoading ? t("skins.browse.preparing") : t("skins.apply.action")}</Button>
+            {requiresAccountSelection ? <p className="mosaicary-auth-note">{t("skins.browse.selectAccount")}</p> : null}
+            {requiresDesktopApp ? <p className="mosaicary-auth-note">{t("skins.browse.desktopOnly")}</p> : null}
             {requiresMicrosoftSignIn ? (
               <>
-                <p className="mosaicary-auth-note">Microsoft authentication is required to apply a skin to a Minecraft account.</p>
-                <Button type="button" variant="secondary" onClick={onSignIn}>Sign in with Microsoft</Button>
+                <p className="mosaicary-auth-note">{t("skins.browse.microsoftRequired")}</p>
+                <Button type="button" variant="secondary" onClick={onSignIn}>{t("skins.browse.signInMicrosoft")}</Button>
               </>
             ) : null}
-            {localSelectionIsActive ? <p className="mosaicary-auth-note" role="status">Applied locally for Fable-managed Offline launches. Other players may not see this skin.</p> : null}
+            {localSelectionIsActive ? <p className="mosaicary-auth-note" role="status">{t("skins.browse.appliedLocally")}</p> : null}
             {applyState.error && applicationStateMatches ? <p className="mosaicary-action-error" role="alert">{applyState.error}</p> : null}
             {activeAccount?.accountType === "microsoft" && applyState.error && applicationStateMatches && /sign in again|requires sign-in|expired|authentication/i.test(applyState.error) ? (
-              <Button type="button" variant="secondary" onClick={onSignIn}>Sign in with Microsoft</Button>
+              <Button type="button" variant="secondary" onClick={onSignIn}>{t("skins.browse.signInMicrosoft")}</Button>
             ) : null}
             {activeSkin ? (
               <a className="mosaicary-original-link" href={activeSkin.page} target="_blank" rel="noreferrer" onClick={(event) => { if (isTauri()) { event.preventDefault(); openExternal(activeSkin.page); } }}>
-                <ExternalLink size={15} aria-hidden="true" />View on Mosaicary
+                <ExternalLink size={15} aria-hidden="true" />{t("skins.browse.viewOn")}
               </a>
             ) : null}
             {actionError ? <p className="mosaicary-action-error" role="alert">{actionError}</p> : null}
-            {previewLoading ? <p className="mosaicary-preview-status" role="status">Preparing selected preview…</p> : null}
+            {previewLoading ? <p className="mosaicary-preview-status" role="status">{t("skins.browse.preparingSelected")}</p> : null}
           </div>
         )}
       />
 
-      <section className="mosaicary-browser-panel" aria-label="Community skin catalogue">
+      <section className="mosaicary-browser-panel" aria-label={t("skins.browse.catalogueAria")}>
         <form className="mosaicary-browser-toolbar" onSubmit={searchMode === "player" ? handlePlayerSearch : submitSearch}>
           <div className="mosaicary-search-field">
             <Search size={17} aria-hidden="true" />
@@ -576,8 +581,8 @@ export function MosaicaryBrowser({
               name="skin-query"
               autoComplete="off"
               spellCheck={false}
-              placeholder="Search skins or a player name…"
-              aria-label={searchMode === "player" ? "Search Minecraft Java player by username" : "Search Mosaicary skins by name, creator or tag"}
+              placeholder={t("skins.browse.searchPlaceholder")}
+              aria-label={searchMode === "player" ? t("skins.browse.playerSearchAria") : t("skins.browse.skinSearchAria")}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
@@ -592,73 +597,73 @@ export function MosaicaryBrowser({
                 }
               }}
             />
-            {query ? <button type="button" className="mosaicary-clear-search" aria-label="Clear search" title="Clear search" onClick={clearSearch}><X size={15} /></button> : null}
+            {query ? <button type="button" className="mosaicary-clear-search" aria-label={t("skins.browse.clearSearch")} title={t("skins.browse.clearSearch")} onClick={clearSearch}><X size={15} /></button> : null}
             <button
               type="button"
               className={`mosaicary-player-mode${searchMode === "player" ? " active" : ""}`}
-              aria-label={searchMode === "player" ? "Switch to skin catalogue search" : "Switch to Minecraft player lookup"}
+              aria-label={searchMode === "player" ? t("skins.browse.switchCatalogue") : t("skins.browse.switchPlayer")}
               aria-pressed={searchMode === "player"}
-              title={searchMode === "player" ? "Search skins" : "Look up a Java player"}
+              title={searchMode === "player" ? t("skins.browse.searchSkinsTitle") : t("skins.browse.lookupTitle")}
               onClick={toggleSearchMode}
-            ><UserRound size={15} aria-hidden="true" /><span>Player</span></button>
+            ><UserRound size={15} aria-hidden="true" /><span>{t("skins.browse.player")}</span></button>
           </div>
-          <div className="mosaicary-sort" role="group" aria-label="Sort community skins">
-            {SORT_OPTIONS.map(({ id, label, icon: Icon }) => (
+          <div className="mosaicary-sort" role="group" aria-label={t("skins.browse.sortAria")}>
+            {SORT_OPTIONS.map(({ id, icon: Icon }) => (
               <button key={id} type="button" className={sort === id ? "active" : ""} aria-pressed={sort === id} disabled={searchMode === "player"} onClick={() => resetSort(id)}>
-                <Icon size={15} aria-hidden="true" /><span>{label}</span>
+                <Icon size={15} aria-hidden="true" /><span>{t(`skins.browse.sort.${id}`)}</span>
               </button>
             ))}
           </div>
         </form>
-          <div className="mosaicary-tag-scroll" role="group" aria-label="Filter by Mosaicary tags" aria-describedby={tagError ? "mosaicary-tag-error" : undefined}>
+          <div className="mosaicary-tag-scroll" role="group" aria-label={t("skins.browse.tagsAria")} aria-describedby={tagError ? "mosaicary-tag-error" : undefined}>
             {tags.slice(0, 16).map(({ tag, count }) => (
-              <button key={tag} type="button" className={selectedTags.includes(tag) ? "active" : ""} aria-pressed={selectedTags.includes(tag)} disabled={searchMode === "player"} onClick={() => toggleTag(tag)} title={`${count} skins tagged ${tag}`}>
+              <button key={tag} type="button" className={selectedTags.includes(tag) ? "active" : ""} aria-pressed={selectedTags.includes(tag)} disabled={searchMode === "player"} onClick={() => toggleTag(tag)} title={t("skins.browse.taggedCount", { count, tag })}>
                 {tag}
               </button>
             ))}
             {!tags.length && !tagError ? <span className="mosaicary-tag-placeholder" aria-hidden="true" /> : null}
         </div>
-        {tagError ? <p className="mosaicary-tag-error" id="mosaicary-tag-error" role="status">Tag filters are unavailable.</p> : null}
+        {tagError ? <p className="mosaicary-tag-error" id="mosaicary-tag-error" role="status">{t("skins.browse.tagsUnavailable")}</p> : null}
 
         {searchMode === "player" ? (
           <div className="mosaicary-player-search-content">
-            {playerLoading ? <div className="mosaicary-player-status" role="status">Looking up the Minecraft Java profile…</div> : null}
+            {playerLoading ? <div className="mosaicary-player-status" role="status">{t("skins.browse.lookingUp")}</div> : null}
             {playerError ? <p className="mosaicary-catalogue-error" role="alert">{playerError}</p> : null}
             {playerLookup ? (
               <article className="mosaicary-player-result">
-                <img src={playerLookup.thumbnailDataUrl} alt={`Head preview for ${playerLookup.username}`} width="56" height="56" />
+                <img src={playerLookup.thumbnailDataUrl} alt={t("skins.browse.headPreviewAria", { name: playerLookup.username })} width="56" height="56" />
                 <div>
                   <h3>{playerLookup.username}</h3>
-                  <p>{playerLookup.modelKnown ? modelLabel(playerLookup.model) : "Classic fallback"} · Minecraft Java profile</p>
+                  <p>{playerLookup.modelKnown ? modelLabel(playerLookup.model) : t("skins.browse.classicFallback")} · {t("skins.browse.javaProfile")}</p>
                 </div>
                 <Button type="button" variant="secondary" icon={<Check size={15} />} aria-pressed={playerPreviewActive} onClick={() => setPlayerPreviewActive(true)}>
-                  {playerPreviewActive ? "Previewing" : "Preview skin"}
+                  {playerPreviewActive ? t("skins.browse.previewing") : t("skins.browse.previewSkin")}
                 </Button>
               </article>
             ) : !playerLoading && !playerError ? (
-              <div className="mosaicary-player-empty"><UserRound size={22} aria-hidden="true" /><p>Enter a Java username to preview its current public skin.</p></div>
+              <div className="mosaicary-player-empty"><UserRound size={22} aria-hidden="true" /><p>{t("skins.browse.enterUsername")}</p></div>
             ) : null}
           </div>
         ) : (
           <>
             <div className="mosaicary-catalogue-heading">
               <p role="status">{sort === "today" || sort === "week"
-                ? `Showing ${skins.length} recent skins`
-                : `Showing ${skins.length.toLocaleString()} of ${total.toLocaleString()} skins`}</p>
-              <span>{sort === "today" || sort === "week" ? "Newest source page " : "Page "}{page}{pages ? ` of ${pages.toLocaleString()}` : ""}</span>
+                ? t("skins.browse.recentCount", { count: skins.length })
+                : t("skins.browse.catalogueCount", { visible: skins.length.toLocaleString(), total: total.toLocaleString() })}</p>
+              <span>{sort === "today" || sort === "week" ? t("skins.browse.newestSourcePage") : t("skins.browse.page")}{page}{pages ? t("skins.browse.ofPages", { total: pages.toLocaleString() }) : ""}</span>
             </div>
             {error ? <div className="mosaicary-catalogue-error" role="alert">{error}</div> : null}
             {loading && page === 1 ? (
-              <div className="mosaicary-skin-grid" aria-label="Loading skins">
+              <div className="mosaicary-skin-grid" aria-label={t("skins.browse.loadingSkins")}>
                 {Array.from({ length: 10 }, (_, index) => <div key={index} className="mosaicary-skin-skeleton" aria-hidden="true" />)}
               </div>
             ) : skins.length ? (
-              <div className="mosaicary-skin-grid" aria-label="Community skins">
+              <div className="mosaicary-skin-grid" aria-label={t("skins.browse.communitySkins")}>
                 {skins.map((skin) => {
                   const selected = selectedSkin?.id === skin.id && !playerPreviewActive;
                   return (
                     <article key={skin.id} className={`mosaicary-skin-card${selected ? " selected" : ""}`}>
-                      <button type="button" className="mosaicary-skin-select" aria-label={`Preview ${skin.name}`} aria-pressed={selected} onClick={() => void selectMosaicarySkin(skin)}>
+                      <button type="button" className="mosaicary-skin-select" aria-label={t("skins.browse.previewName", { name: skin.name })} aria-pressed={selected} onClick={() => void selectMosaicarySkin(skin)}>
                         <img
                           src={skin.render}
                           alt=""
@@ -679,11 +684,11 @@ export function MosaicaryBrowser({
                 })}
               </div>
             ) : !loading && !error ? (
-              <div className="mosaicary-catalogue-empty"><Search size={23} aria-hidden="true" /><p>No skins match this search.</p><span>Try another name or remove a tag filter.</span></div>
+              <div className="mosaicary-catalogue-empty"><Search size={23} aria-hidden="true" /><p>{t("skins.browse.noMatches")}</p><span>{t("skins.browse.noMatchesHelp")}</span></div>
             ) : null}
             {page < pages ? (
               <Button type="button" variant="secondary" className="mosaicary-load-more" isLoading={loadingMore} disabled={loadingMore} onClick={() => setPage((current) => current + 1)}>
-                {loadingMore ? "Loading…" : "Load More"}
+                {loadingMore ? t("skins.browse.loading") : t("skins.browse.loadMore")}
               </Button>
             ) : null}
           </>

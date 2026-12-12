@@ -3,6 +3,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import type { RefObject } from "react";
 import type { Account } from "../../types/instance";
@@ -28,10 +29,10 @@ function accountName(account: Account) {
     : account.username;
 }
 
-function accountType(account: Account) {
-  if (account.accountType === "offline") return "Offline account";
-  if (account.requiresReauthentication || !account.minecraftProfile) return "Sign-in required";
-  return "Microsoft account";
+function accountType(account: Account, t: (key: string) => string) {
+  if (account.accountType === "offline") return t("popover.offline");
+  if (account.requiresReauthentication || !account.minecraftProfile) return t("popover.signInRequired");
+  return t("popover.microsoft");
 }
 
 function AccountAvatar({ account, refreshKey }: { account: Account; refreshKey: number }) {
@@ -39,6 +40,7 @@ function AccountAvatar({ account, refreshKey }: { account: Account; refreshKey: 
 }
 
 export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshKey, triggerRef, onClose, onSelectAccount, onRemoveAccount, onAddAccount }: AccountPopoverProps) {
+  const { t } = useTranslation("accounts");
   const [position, setPosition] = useState({ left: 8, top: 8, width: 0, maxHeight: 0 });
   const panelRef = useRef<HTMLDivElement>(null);
   const presence = useMotionPresence(open, "fast");
@@ -133,11 +135,11 @@ export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshK
       aria-hidden={presence.isInert || undefined}
       inert={presence.isInert}
       role="dialog"
-      aria-label="Account selector"
+      aria-label={t("popover.selector")}
       onMouseDown={(event) => event.stopPropagation()}
       style={{ left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight }}
     >
-      <div id="account-popover-list" className="account-popover-list" aria-label="Saved accounts">
+      <div id="account-popover-list" className="account-popover-list" aria-label={t("popover.savedAccounts")}>
         {orderedAccounts.map((account) => {
           const name = accountName(account);
           const selected = account.id === activeAccountId;
@@ -147,7 +149,7 @@ export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshK
               <button
                 type="button"
                 className="account-popover-account"
-                aria-label={`${selected ? "Selected" : "Select"} ${name}, ${accountType(account)}`}
+                aria-label={t(selected ? "popover.selectedAria" : "popover.selectAria", { name, type: accountType(account, t) })}
                 aria-pressed={selected}
                 disabled={!canSelect || selected}
                 onClick={() => chooseAccount(account)}
@@ -156,26 +158,26 @@ export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshK
                 <AccountAvatar account={account} refreshKey={avatarRefreshKey} />
                 <span className="account-popover-copy">
                   <strong title={name}>{name}</strong>
-                  <span>{accountType(account)}</span>
+                  <span>{accountType(account, t)}</span>
                 </span>
               </button>
               <button
                 type="button"
                 className="account-popover-action remove"
-                aria-label={`Remove ${name}`}
-                title={`Remove ${name}`}
+                aria-label={t("popover.removeAria", { name })}
+                title={t("popover.removeAria", { name })}
                 onClick={() => onRemoveAccount(account.id)}
               ><Trash2 size={16} /></button>
             </div>
           );
         })}
-        {accounts.length === 0 ? <p className="account-popover-empty">No saved accounts</p> : null}
+        {accounts.length === 0 ? <p className="account-popover-empty">{t("popover.noSaved")}</p> : null}
       </div>
 
       <div className="account-popover-footer">
         <button type="button" className="account-popover-add" onClick={() => { onClose(); onAddAccount(); }}>
           <Plus size={19} aria-hidden="true" />
-          <span>Add account</span>
+          <span>{t("popover.addAccount")}</span>
         </button>
       </div>
     </div>,

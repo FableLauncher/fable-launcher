@@ -3,7 +3,11 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
 import {
   availableLibraryLoaders,
   availableLibraryVersions,
@@ -13,6 +17,47 @@ import {
   withoutInstance,
   withoutInstanceOrganization,
 } from "../src/features/instances/library.ts";
+
+test("Instances renders one Import action", async () => {
+  const server = await createServer({
+    configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
+    server: { middlewareMode: true },
+    appType: "custom",
+  });
+
+  try {
+    const [{ Instances }, { initializeI18n }] = await Promise.all([
+      server.ssrLoadModule("/src/pages/Instances.tsx"),
+      server.ssrLoadModule("/src/i18n/index.ts"),
+    ]);
+    await initializeI18n("en");
+
+    const markup = renderToStaticMarkup(createElement(Instances, {
+      instances: [],
+      groups: [],
+      organization: {},
+      onSaveGroups: async () => {},
+      selectedInstanceId: null,
+      launchStates: {},
+      isLoading: true,
+      onSelectInstance: () => {},
+      onLaunch: () => {},
+      onStop: () => {},
+      onCreate: () => {},
+      onImport: () => {},
+      onInstall: () => {},
+      onMore: () => {},
+      onInstanceAction: () => {},
+      onGroupMembershipChange: () => {},
+    }));
+    const importButtons = [...markup.matchAll(/<button\b[^>]*class="library-control library-import"[^>]*>([\s\S]*?)<\/button>/g)];
+
+    assert.equal(importButtons.length, 1);
+    assert.match(importButtons[0][1], /Import/);
+  } finally {
+    await server.close();
+  }
+});
 
 function instance(id, name, options = {}) {
   return {

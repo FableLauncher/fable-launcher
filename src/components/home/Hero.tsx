@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ArrowRight, Gamepad2, Play, Square } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { getInstanceIconUrl } from "../../features/instanceIcons";
 import { loaderLabels, type Instance, type MinecraftLaunchState } from "../../types/instance";
 import { Button } from "../ui/Button";
@@ -18,11 +19,12 @@ interface HeroProps {
 }
 
 export function Hero({ instance, launchState, onLaunch, onStop, onInstall, onOpenDetails, onCreate }: HeroProps) {
+  const { t, i18n } = useTranslation("common");
   const launching = launchState === "launching";
   const running = launchState === "running";
   const stopping = launchState === "stopping";
   const installing = instance?.status === "installing";
-  const launchLabel = running ? "Stop" : launching ? "Launching..." : stopping ? "Stopping..." : installing ? "Installing..." : instance?.status === "ready" ? "Play" : instance?.status === "failed" ? "Retry install" : "Install Minecraft";
+  const launchLabel = running ? t("hero.stop") : launching ? t("hero.launchingAction") : stopping ? t("hero.stoppingAction") : installing ? t("hero.installingAction") : instance?.status === "ready" ? t("hero.play") : instance?.status === "failed" ? t("hero.retryInstall") : t("hero.installMinecraft");
   const iconSource = getInstanceIconUrl(instance?.icon);
   const action = instance?.status === "ready" ? onLaunch : onInstall;
   const heroStyle = iconSource ? {
@@ -32,28 +34,28 @@ export function Hero({ instance, launchState, onLaunch, onStop, onInstall, onOpe
   } as const : undefined;
 
   if (!instance) {
-    return <section className="hero-panel hero-empty" aria-label="Selected Minecraft instance">
-      <div><span className="hero-kicker">Fable Launcher</span><h2>Your next world starts here</h2><p>Create an instance to install Minecraft and choose a loader.</p></div>
-      <Button type="button" onClick={onCreate} icon={<ArrowRight size={15} />}>Create Instance</Button>
+    return <section className="hero-panel hero-empty" aria-label={t("hero.emptyAria")}>
+      <div><span className="hero-kicker">Fable Launcher</span><h2>{t("hero.emptyTitle")}</h2><p>{t("hero.emptyDescription")}</p></div>
+      <Button type="button" onClick={onCreate} icon={<ArrowRight size={15} />}>{t("hero.create")}</Button>
     </section>;
   }
 
   return (
-    <section className="hero-panel featured" aria-label="Selected instance hero" style={heroStyle}>
+    <section className="hero-panel featured" aria-label={t("hero.featuredAria")} style={heroStyle}>
       <div className="hero-instance-icon" aria-hidden="true"><InstanceIconImage icon={instance.icon} fallback={instance.name.slice(0, 1).toUpperCase()} /></div>
       <div className="hero-content">
         <div className="hero-heading-row">
-          <span className="hero-kicker">Last Played</span>
-          <span className={`instance-state ${running ? "running" : instance.status}`}>{running ? "Running" : launching ? "Launching" : stopping ? "Stopping" : instance.status.replace(/_/g, " ")}</span>
+          <span className="hero-kicker">{t("hero.lastPlayed")}</span>
+          <span className={`instance-state ${running ? "running" : instance.status}`}>{running ? t("hero.running") : launching ? t("hero.launching") : stopping ? t("hero.stopping") : instance.status.replace(/_/g, " ")}</span>
         </div>
         <h2>{instance.name}</h2>
-        <p className="hero-tagline"><span>Minecraft {instance.minecraftVersion}</span><span>{loaderLabels[instance.loader]}{instance.loaderVersion ? ` ${instance.loaderVersion}` : ""}</span><span>{instance.lastPlayed ? `Last played ${new Date(instance.lastPlayed * 1000).toLocaleDateString()}` : "Never played"}</span></p>
+        <p className="hero-tagline"><span>Minecraft {instance.minecraftVersion}</span><span>{loaderLabels[instance.loader]}{instance.loaderVersion ? ` ${instance.loaderVersion}` : ""}</span><span>{instance.lastPlayed ? t("hero.lastPlayedAt", { value: new Date(instance.lastPlayed * 1000).toLocaleDateString(i18n.resolvedLanguage ?? i18n.language) }) : t("hero.neverPlayed")}</span></p>
       </div>
       <div className="hero-actions">
         <Button type="button" variant={running ? "danger" : "primary"} icon={running ? <Square size={14} /> : <Play size={14} />} onClick={() => running ? onStop(instance.id) : action(instance.id)} disabled={launching || stopping || installing || (instance.status !== "ready" && instance.status !== "failed" && instance.status !== "not_installed")}>
           {launchLabel}
         </Button>
-        <Button type="button" variant="secondary" icon={<Gamepad2 size={14} />} onClick={() => onOpenDetails(instance.id)}>Instance settings</Button>
+        <Button type="button" variant="secondary" icon={<Gamepad2 size={14} />} onClick={() => onOpenDetails(instance.id)}>{t("hero.instanceSettings")}</Button>
       </div>
     </section>
   );

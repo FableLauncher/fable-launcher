@@ -3,6 +3,7 @@
 
 import { createElement, Fragment } from "react";
 import { APP_VERSION, getBetaReleaseInfo, type AppVersionConfig } from "../../config/appVersion.ts";
+import { useTranslation } from "react-i18next";
 
 interface AppVersionLabelProps {
   className?: string;
@@ -11,6 +12,7 @@ interface AppVersionLabelProps {
 }
 
 export function AppVersionLabel({ className, prefix = "", config = APP_VERSION }: AppVersionLabelProps) {
+  const { t } = useTranslation("common");
   const betaRelease = getBetaReleaseInfo(config);
 
   return createElement(
@@ -18,7 +20,7 @@ export function AppVersionLabel({ className, prefix = "", config = APP_VERSION }
     null,
     createElement("span", { className }, `${prefix}${config.version}`),
     betaRelease
-      ? createElement("span", { className: "topbar-beta", "aria-label": "Beta release" }, betaRelease.badgeLabel)
+      ? createElement("span", { className: "topbar-beta", "aria-label": t("appVersion.betaRelease") }, betaRelease.badgeLabel)
       : null,
   );
 }

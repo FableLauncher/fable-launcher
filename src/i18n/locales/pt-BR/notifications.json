@@ -1,0 +1,122 @@
+{
+  "events": {
+    "instanceCreated": {
+      "title": "Instância criada",
+      "message": "A instância {{instanceName}} foi criada."
+    },
+    "instanceImported": {
+      "title": "Instância importada",
+      "message": "A instância {{instanceName}} foi importada."
+    },
+    "instanceRepaired": {
+      "title": "Instância reparada",
+      "message": "{{instanceName}} está pronta para jogar."
+    },
+    "instanceExported": {
+      "title": "Instância exportada",
+      "message": "{{instanceName}} foi exportada com sucesso."
+    },
+    "installationCompleted": {
+      "title": "Instalação concluída",
+      "message": "O Minecraft está pronto para {{instanceName}}."
+    },
+    "installationFailed": {
+      "title": "Falha na instalação",
+      "forInstance": "Não foi possível instalar o Minecraft para {{instanceName}}.",
+      "generic": "Não foi possível concluir a instalação do Minecraft."
+    },
+    "downloadCancelled": {
+      "title": "Download cancelado",
+      "forInstance": "A instalação do Minecraft para {{instanceName}} foi cancelada.",
+      "generic": "O download foi cancelado."
+    },
+    "contentInstalled": {
+      "title": "Conteúdo instalado",
+      "message": "{{contentName}} foi instalado em {{instanceName}}."
+    },
+    "contentInstallFailed": {
+      "title": "Falha na instalação",
+      "inInstance": "Não foi possível instalar {{contentName}} em {{instanceName}}.",
+      "generic": "Não foi possível instalar {{contentName}}."
+    },
+    "updateAvailable": {
+      "title": "Atualização disponível",
+      "message": "Há uma atualização disponível para {{contentName}}: v{{version}}."
+    },
+    "contentUpdated": {
+      "title": "Conteúdo atualizado",
+      "message": "{{contentName}} foi atualizado para v{{version}} em {{instanceName}}."
+    },
+    "updateFailed": {
+      "title": "Falha na atualização",
+      "message": "Não foi possível atualizar {{contentName}} em {{instanceName}}."
+    },
+    "updatesCompleted": {
+      "title": "Atualizações concluídas",
+      "partialTitle": "Atualizações parcialmente concluídas",
+      "message": "Atualizações de {{instanceName}} concluídas ({{updated}} com sucesso, {{failed}} com falha)."
+    },
+    "launchFailed": {
+      "title": "Não foi possível iniciar o Minecraft",
+      "java": "Não foi possível iniciar o ambiente de execução Java selecionado.",
+      "generic": "O Minecraft foi encerrado antes de concluir a inicialização.",
+      "details": "Não foi possível iniciar o Minecraft: {{details}}"
+    },
+    "downloadFailed": {
+      "title": "Falha no download",
+      "modrinth": "Não foi possível baixar o conteúdo do Modrinth.",
+      "minecraft": "Não foi possível baixar um arquivo do Minecraft."
+    }
+  },
+  "actions": {
+    "viewInstance": "Ver instância",
+    "viewDownloads": "Ver downloads"
+  },
+  "translationUnavailable": "Tradução indisponível",
+  "controls": {
+    "trigger": "Notificações",
+    "triggerUnread_one": "Notificações, {{count}} não lida",
+    "triggerUnread_many": "Notificações, {{count}} não lidas",
+    "triggerUnread_other": "Notificações, {{count}} não lidas",
+    "title": "Notificações",
+    "badgeOverflow": "{{count}}+",
+    "unread_one": "{{count}} não lida",
+    "unread_many": "{{count}} não lidas",
+    "unread_other": "{{count}} não lidas",
+    "caughtUp": "Tudo em dia",
+    "close": "Fechar notificações",
+    "markAllRead": "Marcar todas como lidas",
+    "clearAll": "Limpar tudo",
+    "noNotifications": "Sem notificações",
+    "emptyMessage": "Está tudo em dia.",
+    "storageError": "Não foi possível acessar o histórico de notificações. Tente novamente.",
+    "markAsRead": "Marcar como lida",
+    "dismiss": "Dispensar notificação",
+    "unreadIndicator": "Não lida"
+  },
+  "groups": {
+    "now": "Agora",
+    "today": "Hoje",
+    "earlier": "Anteriores"
+  },
+  "accessibility": {
+    "viewEntry": "Ver notificação: {{title}}",
+    "markAndViewEntry": "Marcar notificação como lida e ver: {{title}}"
+  },
+  "time": {
+    "dateUnavailable": "Data indisponível",
+    "justNow": "Agora mesmo",
+    "minutesAgo_one": "Há {{count}} minuto",
+    "minutesAgo_many": "Há {{count}} minutos",
+    "minutesAgo_other": "Há {{count}} minutos",
+    "hoursAgo_one": "Há {{count}} hora",
+    "hoursAgo_many": "Há {{count}} horas",
+    "hoursAgo_other": "Há {{count}} horas",
+    "daysAgo_one": "Há {{count}} dia",
+    "daysAgo_many": "Há {{count}} dias",
+    "daysAgo_other": "Há {{count}} dias"
+  },
+  "unresolved_one": "{{count}} notificação sem tradução disponível",
+  "unresolved_many": "{{count}} notificações sem tradução disponível",
+  "unresolved_other": "{{count}} notificações sem tradução disponível"
+}

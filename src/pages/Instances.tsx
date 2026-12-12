@@ -3,6 +3,7 @@
 
 import { ArrowDownAZ, Check, ChevronDown, Filter, FolderInput, FolderPlus, Plus, Search, X } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { InstanceBrowser } from "../components/instances/InstanceBrowser";
 import { InstanceCard } from "../components/instances/InstanceCard";
 import { LibraryGroupSection } from "../components/instances/LibraryGroupSection";
@@ -24,20 +25,20 @@ import {
 import type { InstanceAction } from "../components/instances/InstanceActionMenu";
 import type { Instance, InstanceOrganization, LibraryGroup, MinecraftInstallProgress, MinecraftLaunchState } from "../types/instance";
 
-const sortFields: { field: LibrarySortField; label: string }[] = [
-  { field: "name", label: "Name" },
-  { field: "lastPlayed", label: "Last played" },
-  { field: "createdAt", label: "Date created" },
-  { field: "minecraftVersion", label: "Minecraft version" },
-  { field: "loader", label: "Loader" },
+const sortFields: { field: LibrarySortField; labelKey: string }[] = [
+  { field: "name", labelKey: "library.sort.name" },
+  { field: "lastPlayed", labelKey: "library.sort.lastPlayed" },
+  { field: "createdAt", labelKey: "library.sort.dateCreated" },
+  { field: "minecraftVersion", labelKey: "library.sort.minecraftVersion" },
+  { field: "loader", labelKey: "library.sort.loader" },
 ];
 
-const directionLabels: Record<LibrarySortField, [string, string]> = {
-  name: ["A-Z", "Z-A"],
-  lastPlayed: ["Oldest", "Newest"],
-  createdAt: ["Oldest", "Newest"],
-  minecraftVersion: ["Oldest", "Newest"],
-  loader: ["A-Z", "Z-A"],
+const directionKeys: Record<LibrarySortField, [string, string]> = {
+  name: ["library.direction.alphaAsc", "library.direction.alphaDesc"],
+  lastPlayed: ["library.direction.oldest", "library.direction.newest"],
+  createdAt: ["library.direction.oldest", "library.direction.newest"],
+  minecraftVersion: ["library.direction.oldest", "library.direction.newest"],
+  loader: ["library.direction.alphaAsc", "library.direction.alphaDesc"],
 };
 
 function initialDirection(field: LibrarySortField): LibrarySortDirection {
@@ -57,7 +58,7 @@ interface InstancesProps {
   onStop: (instanceId: string) => void;
   isLoading: boolean;
   onCreate: () => void;
-  onImport: (mode: "modpack" | "launcher") => void;
+  onImport: () => void;
   onInstall: (instanceId: string) => void;
   onMore: (instanceId: string) => void;
   onInstanceAction: (instanceId: string, action: InstanceAction) => void;
@@ -65,6 +66,7 @@ interface InstancesProps {
 }
 
 export function Instances({ instances, groups, organization, onSaveGroups, selectedInstanceId, launchStates, installationProgress, onSelectInstance, onLaunch, onStop, isLoading, onCreate, onImport, onInstall, onMore, onInstanceAction, onGroupMembershipChange }: InstancesProps) {
+  const { t } = useTranslation("instances");
   const [searchValue, setSearchValue] = useState("");
   const [groupSelection, setGroupSelection] = useState<LibraryGroupSelection>("all");
   const [sortField, setSortField] = useState<LibrarySortField>("name");
@@ -86,11 +88,11 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
   const validGroupIds = useMemo(() => new Set(groups.map((group) => group.id)), [groups]);
 
   const activeFilterCount = Number(Boolean(filters.loader)) + Number(Boolean(filters.minecraftVersion)) + Number(Boolean(filters.status));
-  const sortLabel = sortFields.find(({ field }) => field === sortField)?.label ?? "Name";
-  const directionLabel = directionLabels[sortField][sortDirection === "asc" ? 0 : 1];
-  const selectedGroupLabel = groupSelection === "all" ? "All"
-    : groupSelection === "no-group" ? "Ungrouped"
-      : groups.find((group) => group.id === groupSelection)?.name ?? "All";
+  const sortLabel = t(sortFields.find(({ field }) => field === sortField)?.labelKey ?? "library.sort.name");
+  const directionLabel = t(directionKeys[sortField][sortDirection === "asc" ? 0 : 1]);
+  const selectedGroupLabel = groupSelection === "all" ? t("library.all")
+    : groupSelection === "no-group" ? t("library.ungrouped")
+      : groups.find((group) => group.id === groupSelection)?.name ?? t("library.all");
   const hasCriteria = Boolean(searchValue.trim()) || groupSelection !== "all" || activeFilterCount > 0;
   const emptyGroup = groupSelection !== "all" && !searchValue.trim() && activeFilterCount === 0;
 
@@ -110,19 +112,19 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
     event.preventDefault();
     const name = groupDialog?.name.trim() ?? "";
     if (!name) {
-      setGroupError("Enter a group name.");
+      setGroupError("library.errors.groupNameRequired");
       return;
     }
     if (name.length > 40) {
-      setGroupError("Group names can be up to 40 characters.");
+      setGroupError("library.errors.groupNameTooLong");
       return;
     }
     if (name.toLocaleLowerCase() === "ungrouped") {
-      setGroupError("Ungrouped is reserved for instances without a group.");
+      setGroupError("library.errors.ungroupedReserved");
       return;
     }
     if (groups.some((group) => group.id !== groupDialog?.id && group.name.toLocaleLowerCase() === name.toLocaleLowerCase())) {
-      setGroupError("A group with that name already exists.");
+      setGroupError("library.errors.groupNameTaken");
       return;
     }
     const nextGroups = groupDialog?.id
@@ -133,7 +135,8 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
       await onSaveGroups(nextGroups);
       setGroupDialog(null);
     } catch (error) {
-      setGroupError(typeof error === "string" ? error : "Unable to save this group.");
+      console.error("Unable to save library group.", error);
+      setGroupError("library.errors.saveFailed");
     } finally {
       setGroupSaving(false);
     }
@@ -144,7 +147,8 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
       await onSaveGroups(groups.filter((item) => item.id !== group.id));
       if (groupSelection === group.id) setGroupSelection("all");
     } catch (error) {
-      setGroupError(typeof error === "string" ? error : "Unable to delete this group.");
+      console.error("Unable to delete library group.", error);
+      setGroupError("library.errors.deleteFailed");
     }
   };
 
@@ -156,7 +160,8 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
     try {
       await onSaveGroups(nextGroups);
     } catch (error) {
-      setGroupError(typeof error === "string" ? error : "Unable to reorder groups.");
+      console.error("Unable to reorder library groups.", error);
+      setGroupError("library.errors.reorderFailed");
     }
   };
 
@@ -197,22 +202,22 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
   const filterByStatus = (status: LibraryStatusFilter) => setFilters((current) => ({ ...current, status: current.status === status ? null : status }));
 
   const emptyState = emptyGroup ? (
-    <div className="empty-state library-filter-empty"><h4>No instances in this group</h4><p>Move an instance here from its instance menu.</p></div>
+    <div className="empty-state library-filter-empty"><h4>{t("library.empty.groupTitle")}</h4><p>{t("library.empty.groupMessage")}</p></div>
   ) : hasCriteria ? (
-    <div className="empty-state library-filter-empty"><h4>No instances found</h4><p>No instances match your current search and filters.</p><Button type="button" variant="secondary" onClick={clearFilters}>Clear filters</Button></div>
+    <div className="empty-state library-filter-empty"><h4>{t("library.empty.searchTitle")}</h4><p>{t("library.empty.searchMessage")}</p><Button type="button" variant="secondary" onClick={clearFilters}>{t("library.clearFilters")}</Button></div>
   ) : undefined;
 
   return (
     <PageContainer className="library-page">
-      <h1 className="library-title">Library</h1>
+      <h1 className="library-title">{t("library.title")}</h1>
       <div className="library-toolbar-primary">
-        <label className="library-search" aria-label="Search instances">
+        <label className="library-search" aria-label={t("library.search")}>
           <Search size={19} aria-hidden="true" />
-          <input type="search" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder="Search" />
+          <input type="search" value={searchValue} onChange={(event) => setSearchValue(event.target.value)} placeholder={t("library.searchPlaceholder")} />
         </label>
         <div className="library-primary-actions">
-          <Button type="button" variant="secondary" className="library-control" icon={<FolderPlus size={18} />} onClick={() => openGroupDialog()}>New group</Button>
-          <Button type="button" variant="primary" className="library-create" icon={<Plus size={18} />} onClick={onCreate}>Create Instance</Button>
+          <Button type="button" variant="secondary" className="library-control" icon={<FolderPlus size={18} />} onClick={() => openGroupDialog()}>{t("library.newGroup")}</Button>
+          <Button type="button" variant="primary" className="library-create" icon={<Plus size={18} />} onClick={onCreate}>{t("library.createInstance")}</Button>
         </div>
       </div>
       <div className="library-toolbar-secondary">
@@ -220,18 +225,18 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
           <ArrowDownAZ size={17} aria-hidden="true" />{sortLabel} · {directionLabel}<ChevronDown size={15} />
         </button>
         <AnchoredPopover anchorRef={sortButtonRef} open={openPopover === "sort"} onClose={() => setOpenPopover(null)} className="library-sort-popover">
-          <div className="library-popover-heading">Sort by</div>
-          <div role="menu" aria-label="Sort instances">
-            {sortFields.map(({ field, label }) => <button key={field} type="button" role="menuitemradio" aria-checked={sortField === field} className={`library-popover-option ${sortField === field ? "selected" : ""}`.trim()} onClick={() => selectSortField(field)}>
-              <span>{label}</span>
+          <div className="library-popover-heading">{t("library.sortBy")}</div>
+          <div role="menu" aria-label={t("library.sortInstances")}>
+            {sortFields.map(({ field, labelKey }) => <button key={field} type="button" role="menuitemradio" aria-checked={sortField === field} className={`library-popover-option ${sortField === field ? "selected" : ""}`.trim()} onClick={() => selectSortField(field)}>
+              <span>{t(labelKey)}</span>
               {sortField === field ? <Check size={16} aria-hidden="true" /> : null}
             </button>)}
           </div>
           <div className="library-popover-divider" />
-          <div className="library-direction-control" role="group" aria-label={`${sortLabel} sort direction`}>
-            {directionLabels[sortField].map((label, index) => {
+          <div className="library-direction-control" role="group" aria-label={t("library.sortDirection", { sort: sortLabel })}>
+            {directionKeys[sortField].map((key, index) => {
               const value: LibrarySortDirection = index === 0 ? "asc" : "desc";
-              return <button key={value} type="button" aria-pressed={sortDirection === value} className={sortDirection === value ? "active" : ""} onClick={() => setSortDirection(value)}>{label}</button>;
+              return <button key={value} type="button" aria-pressed={sortDirection === value} className={sortDirection === value ? "active" : ""} onClick={() => setSortDirection(value)}>{t(key)}</button>;
             })}
           </div>
         </AnchoredPopover>
@@ -239,25 +244,25 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
           <FolderPlus size={16} aria-hidden="true" />{selectedGroupLabel}<ChevronDown size={15} />
         </button>
         <AnchoredPopover anchorRef={groupButtonRef} open={openPopover === "groups"} onClose={() => setOpenPopover(null)} className="library-groups-popover">
-          <div className="library-popover-heading">Show instances</div>
-          <button type="button" role="menuitemradio" aria-checked={groupSelection === "all"} className={`library-popover-option ${groupSelection === "all" ? "selected" : ""}`.trim()} onClick={() => { setGroupSelection("all"); setOpenPopover(null); }}><span>All</span>{groupSelection === "all" ? <Check size={16} /> : null}</button>
-          <button type="button" role="menuitemradio" aria-checked={groupSelection === "no-group"} className={`library-popover-option ${groupSelection === "no-group" ? "selected" : ""}`.trim()} onClick={() => { setGroupSelection("no-group"); setOpenPopover(null); }}><span>Ungrouped</span>{groupSelection === "no-group" ? <Check size={16} /> : null}</button>
+          <div className="library-popover-heading">{t("library.showInstances")}</div>
+          <button type="button" role="menuitemradio" aria-checked={groupSelection === "all"} className={`library-popover-option ${groupSelection === "all" ? "selected" : ""}`.trim()} onClick={() => { setGroupSelection("all"); setOpenPopover(null); }}><span>{t("library.all")}</span>{groupSelection === "all" ? <Check size={16} /> : null}</button>
+          <button type="button" role="menuitemradio" aria-checked={groupSelection === "no-group"} className={`library-popover-option ${groupSelection === "no-group" ? "selected" : ""}`.trim()} onClick={() => { setGroupSelection("no-group"); setOpenPopover(null); }}><span>{t("library.ungrouped")}</span>{groupSelection === "no-group" ? <Check size={16} /> : null}</button>
           {groups.length ? <>
             <div className="library-popover-divider" />
-            <div className="library-popover-heading">Groups</div>
+            <div className="library-popover-heading">{t("library.groups")}</div>
             {groups.map((group) => <button key={group.id} type="button" role="menuitemradio" aria-checked={groupSelection === group.id} className={`library-popover-option ${groupSelection === group.id ? "selected" : ""}`.trim()} onClick={() => { setGroupSelection(group.id); setOpenPopover(null); }}><span>{group.name}</span>{groupSelection === group.id ? <Check size={16} /> : null}</button>)}
           </> : null}
-          {groupError ? <p className="library-popover-error" role="alert">{groupError}</p> : null}
+          {groupError ? <p className="library-popover-error" role="alert">{t(groupError)}</p> : null}
           <div className="library-popover-divider" />
-          <button type="button" className="library-popover-option library-create-group-option" onClick={() => openGroupDialog()}><Plus size={16} />New group</button>
+          <button type="button" className="library-popover-option library-create-group-option" onClick={() => openGroupDialog()}><Plus size={16} />{t("library.newGroup")}</button>
         </AnchoredPopover>
         <span className="library-toolbar-divider" aria-hidden="true" />
         <button
           ref={filterButtonRef}
           type="button"
           className={`library-icon-control library-filter-trigger ${openPopover === "filters" || activeFilterCount ? "active" : ""}`.trim()}
-          aria-label={activeFilterCount ? `Filter, ${activeFilterCount} active` : "Filter"}
-          title="Filter"
+          aria-label={activeFilterCount ? t("library.filterActive", { count: activeFilterCount }) : t("library.filter")}
+          title={t("library.filter")}
           aria-haspopup="menu"
           aria-expanded={openPopover === "filters"}
           onClick={() => setOpenPopover((current) => current === "filters" ? null : "filters")}
@@ -266,33 +271,33 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
           {activeFilterCount ? <span className="library-filter-count">{activeFilterCount}</span> : null}
         </button>
         <AnchoredPopover anchorRef={filterButtonRef} open={openPopover === "filters"} onClose={() => setOpenPopover(null)} className="library-filter-popover">
-          <div className="library-popover-heading">Loader</div>
-          {availableLoaders.length ? availableLoaders.map((loader) => <button key={loader} type="button" role="menuitemcheckbox" aria-checked={filters.loader === loader} className="library-filter-option" onClick={() => filterByLoader(loader)}><span className={`library-check ${filters.loader === loader ? "checked" : ""}`}>{filters.loader === loader ? <Check size={12} /> : null}</span>{loader}</button>) : <p className="library-popover-note">No loaders available</p>}
+          <div className="library-popover-heading">{t("library.loader")}</div>
+          {availableLoaders.length ? availableLoaders.map((loader) => <button key={loader} type="button" role="menuitemcheckbox" aria-checked={filters.loader === loader} className="library-filter-option" onClick={() => filterByLoader(loader)}><span className={`library-check ${filters.loader === loader ? "checked" : ""}`}>{filters.loader === loader ? <Check size={12} /> : null}</span>{loader}</button>) : <p className="library-popover-note">{t("library.noLoaders")}</p>}
           <div className="library-popover-divider" />
-          <div className="library-popover-heading">Minecraft version</div>
+          <div className="library-popover-heading">{t("library.minecraftVersion")}</div>
           <div className="library-filter-values">{availableVersions.map((version) => <button key={version} type="button" role="menuitemcheckbox" aria-checked={filters.minecraftVersion === version} className="library-filter-option" onClick={() => filterByVersion(version)}><span className={`library-check ${filters.minecraftVersion === version ? "checked" : ""}`}>{filters.minecraftVersion === version ? <Check size={12} /> : null}</span>{version}</button>)}</div>
           <div className="library-popover-divider" />
-          <div className="library-popover-heading">Status</div>
-          {(["installed", "not-installed"] as LibraryStatusFilter[]).map((status) => <button key={status} type="button" role="menuitemcheckbox" aria-checked={filters.status === status} className="library-filter-option" onClick={() => filterByStatus(status)}><span className={`library-check ${filters.status === status ? "checked" : ""}`}>{filters.status === status ? <Check size={12} /> : null}</span>{status === "installed" ? "Installed" : "Not installed"}</button>)}
+          <div className="library-popover-heading">{t("library.status")}</div>
+          {(["installed", "not-installed"] as LibraryStatusFilter[]).map((status) => <button key={status} type="button" role="menuitemcheckbox" aria-checked={filters.status === status} className="library-filter-option" onClick={() => filterByStatus(status)}><span className={`library-check ${filters.status === status ? "checked" : ""}`}>{filters.status === status ? <Check size={12} /> : null}</span>{status === "installed" ? t("library.installed") : t("library.notInstalled")}</button>)}
         </AnchoredPopover>
         <span className="library-toolbar-spacer" />
         <button
           type="button"
           className="library-control library-import"
-          onClick={() => onImport("modpack")}
+          onClick={onImport}
         >
-          <FolderInput size={17} />Import
+          <FolderInput size={17} />{t("library.import")}
         </button>
       </div>
 
-      {activeFilterCount ? <div className="library-active-filters" aria-label="Active filters">
+      {activeFilterCount ? <div className="library-active-filters" aria-label={t("library.activeFilters")}>
         {filters.loader ? <button type="button" className="library-filter-chip" onClick={() => setFilters((current) => ({ ...current, loader: null }))}>{filters.loader}<X size={13} aria-hidden="true" /></button> : null}
         {filters.minecraftVersion ? <button type="button" className="library-filter-chip" onClick={() => setFilters((current) => ({ ...current, minecraftVersion: null }))}>{filters.minecraftVersion}<X size={13} aria-hidden="true" /></button> : null}
-        {filters.status ? <button type="button" className="library-filter-chip" onClick={() => setFilters((current) => ({ ...current, status: null }))}>{filters.status === "installed" ? "Installed" : "Not installed"}<X size={13} aria-hidden="true" /></button> : null}
-        {activeFilterCount > 1 ? <button type="button" className="library-clear-filters" onClick={() => setFilters(EMPTY_LIBRARY_FILTERS)}>Clear all</button> : null}
+        {filters.status ? <button type="button" className="library-filter-chip" onClick={() => setFilters((current) => ({ ...current, status: null }))}>{filters.status === "installed" ? t("library.installed") : t("library.notInstalled")}<X size={13} aria-hidden="true" /></button> : null}
+        {activeFilterCount > 1 ? <button type="button" className="library-clear-filters" onClick={() => setFilters(EMPTY_LIBRARY_FILTERS)}>{t("library.clearAll")}</button> : null}
       </div> : null}
 
-      {isLoading ? <div className="empty-state"><h4>Loading instances...</h4></div> : null}
+      {isLoading ? <div className="empty-state"><h4>{t("browser.loading")}</h4></div> : null}
       {!isLoading && instances.length === 0 && groups.length === 0 ? <InstanceBrowser
         instances={[]}
         selectedInstanceId={selectedInstanceId}
@@ -355,13 +360,13 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
         })() : null}
       </div> : null}
 
-      <Modal isOpen={groupDialog !== null} title={groupDialog?.id ? "Rename group" : "Create group"} onClose={() => { if (!groupSaving) setGroupDialog(null); }}>
+      <Modal isOpen={groupDialog !== null} title={groupDialog?.id ? t("library.renameGroup") : t("library.createGroup")} onClose={() => { if (!groupSaving) setGroupDialog(null); }}>
         <form className="instance-form library-group-form" onSubmit={(event) => void saveGroup(event)}>
-          <label><span>Group name</span><input autoFocus maxLength={40} value={groupDialog?.name ?? ""} onChange={(event) => setGroupDialog((current) => current ? { ...current, name: event.target.value } : current)} /></label>
-          {groupError ? <p className="instance-form-error" role="alert">{groupError}</p> : null}
+          <label><span>{t("library.groupName")}</span><input autoFocus maxLength={40} value={groupDialog?.name ?? ""} onChange={(event) => setGroupDialog((current) => current ? { ...current, name: event.target.value } : current)} /></label>
+          {groupError ? <p className="instance-form-error" role="alert">{t(groupError)}</p> : null}
           <div className="modal-actions">
-            <Button type="button" variant="ghost" onClick={() => setGroupDialog(null)} disabled={groupSaving}>Cancel</Button>
-            <Button type="submit" disabled={groupSaving}>{groupSaving ? "Saving..." : groupDialog?.id ? "Save" : "Create"}</Button>
+            <Button type="button" variant="ghost" onClick={() => setGroupDialog(null)} disabled={groupSaving}>{t("library.cancel")}</Button>
+            <Button type="submit" disabled={groupSaving}>{groupSaving ? t("library.saving") : groupDialog?.id ? t("library.save") : t("library.create")}</Button>
           </div>
         </form>
       </Modal>

@@ -1,0 +1,635 @@
+{
+  "browser": {
+    "search": "Поиск экземпляров",
+    "searchPlaceholder": "Поиск экземпляров...",
+    "viewToggle": "Переключить вид экземпляров",
+    "gridView": "Вид сеткой",
+    "listView": "Вид списком",
+    "loading": "Загрузка экземпляров…",
+    "empty": {
+      "searchTitle": "По запросу ничего не найдено.",
+      "searchMessage": "Попробуйте изменить поисковый запрос.",
+      "libraryTitle": "Пока нет экземпляров",
+      "libraryMessage": "Создайте экземпляр, чтобы начать собирать библиотеку.",
+      "genericTitle": "Пока нет экземпляров Minecraft.",
+      "genericMessage": "Создайте профиль Vanilla, чтобы начать."
+    },
+    "create": "Создать экземпляр"
+  },
+  "libraryActions": {
+    "actions": {
+      "export": "Экспортировать",
+      "duplicate": "Дублировать",
+      "rename": "Переименовать",
+      "repair": "Восстановить",
+      "delete": "Удалить"
+    },
+    "moreActionsFor": "Дополнительные действия для {{instanceName}}",
+    "instanceActions": "Действия: {{instanceName}}",
+    "duplicateInstance": "Дублировать экземпляр",
+    "openFolder": "Открыть папку",
+    "copyPath": "Копировать путь",
+    "editIcon": "Изменить значок",
+    "addToGroup": "Добавить в группу",
+    "addInstanceToGroup": "Добавить экземпляр в группу",
+    "noGroups": "Групп пока нет"
+  },
+  "createDialog": {
+    "title": "Новый экземпляр",
+    "loadingVersions": "Загрузка версии...",
+    "chooseVersion": "Выберите версию Minecraft",
+    "loadingCompatibleVersions": "Загрузка совместимых версий...",
+    "noCompatibleVersions": "Нет совместимых версий",
+    "noMatchingVersions": "Подходящие версии не найдены.",
+    "loaderNames": {
+      "vanilla": "Без модов"
+    },
+    "errors": {
+      "desktopOnly": "Управление экземплярами доступно только в настольном приложении Fable.",
+      "retrieveVersions": "Не удалось получить сведения о версиях Minecraft.",
+      "noLoaderVersions": "Для Minecraft {{version}} нет совместимых версий {{loader}}.",
+      "retrieveLoaderVersions": "Не удалось получить версии {{loader}}.",
+      "javaRequirementMissing": "В метаданных Minecraft {{version}} не указана требуемая версия Java.",
+      "verifyJava": "Не удалось проверить совместимость этой версии с Java.",
+      "invalidName": "Укажите допустимое имя экземпляра.",
+      "duplicateName": "Экземпляр с таким именем уже существует. Выберите другое имя.",
+      "javaStillChecking": "Проверка совместимости Minecraft с Java ещё выполняется. Повторите попытку через некоторое время.",
+      "incompatibleJava": "Диспетчер Java вернул среду выполнения, несовместимую с Java {{major}}.",
+      "createInstance": "Не удалось создать экземпляр Minecraft.",
+      "iconProcess": "Не удалось обработать выбранный значок.",
+      "iconRead": "Не удалось определить размеры выбранного значка.",
+      "iconTooLarge": "Выберите изображение попроще, чтобы оно поместилось в значок экземпляра.",
+      "useIcon": "Не удалось использовать это изображение в качестве значка экземпляра.",
+      "browseDesktopOnly": "Выбор папки игры доступен в настольном приложении Fable.",
+      "chooseGameDirectory": "Не удалось выбрать папку игры."
+    },
+    "fields": {
+      "instanceName": "Имя экземпляра",
+      "minecraftVersion": "Версия Minecraft",
+      "modLoader": "Загрузчик модов",
+      "minecraftVersions": "Версии Minecraft",
+      "searchVersions": "Поиск версий",
+      "searchMinecraftVersions": "Поиск версий Minecraft",
+      "loaderVersion": "Версия загрузчика",
+      "loaderVersionPreference": "Предпочтительная версия загрузчика",
+      "loaderVersionFor": "Версия {{loader}}",
+      "minimumRam": "Минимум ОЗУ (МБ)",
+      "maximumRam": "Максимум ОЗУ (МБ)",
+      "gameDirectory": "Папка игры",
+      "gameDirectoryPlaceholder": "Папка Fable по умолчанию (отдельная для каждого экземпляра)",
+      "chooseGameDirectory": "Выберите папку игры"
+    },
+    "actions": {
+      "chooseIcon": "Выбрать значок экземпляра",
+      "preparing": "Подготовка...",
+      "uploadIcon": "Загрузить значок",
+      "randomize": "Случайный выбор",
+      "showReleaseVersions": "Показать стабильные версии",
+      "showAllVersions": "Показать все версии",
+      "moreOptions": "Дополнительные параметры",
+      "includeSnapshots": "Включить снапшоты и предыдущие версии",
+      "browse": "Обзор",
+      "retry": "Повторить",
+      "cancel": "Отмена",
+      "creating": "Создание...",
+      "createInstance": "Создать экземпляр",
+      "choose": "Выбрать"
+    },
+    "versionTypes": {
+      "release": "Релиз",
+      "snapshot": "Версия-снапшот"
+    },
+    "javaStatus": {
+      "idle": "Java {{major}} — проверка при создании",
+      "checking": "Java {{major}} — проверка...",
+      "installing": "Java {{major}} — установка...",
+      "ready": "Java {{major}} — готово",
+      "failed": "Java {{major}} — ошибка установки",
+      "checkingRequirement": "Проверка требований Minecraft к Java..."
+    },
+    "versionPreferences": {
+      "stable": "Стабильная",
+      "latest": "Последняя",
+      "other": "Другая",
+      "beta": "Бета-версия"
+    },
+    "systemMemory": "Оперативная память: {{total}} ГБ · Рекомендуемый максимум: {{recommended}} ГБ",
+    "readingSystemMemory": "Получение сведений об оперативной памяти...",
+    "defaultDirectory": "По умолчанию: {{directory}} · отдельная папка для каждого экземпляра",
+    "fableManagedStorage": "Хранилище экземпляров под управлением Fable",
+    "iconLibrary": {
+      "title": "Выберите значок экземпляра",
+      "search": "Поиск значков...",
+      "builtInIcons": "Встроенные значки экземпляров",
+      "noMatchingIcons": "Подходящие значки не найдены."
+    }
+  },
+  "actionsDialog": {
+    "title": {
+      "rename": "Переименовать экземпляр",
+      "delete": "Удалить экземпляр",
+      "duplicate": "Дублировать экземпляр",
+      "settings": "Настройки экземпляра"
+    },
+    "errors": {
+      "loadSettings": "Не удалось загрузить параметры Java и памяти.",
+      "renameFailed": "Не удалось переименовать экземпляр.",
+      "deleteFailed": "Не удалось удалить экземпляр.",
+      "duplicateFailed": "Не удалось дублировать экземпляр.",
+      "settingsFailed": "Не удалось сохранить настройки экземпляра."
+    },
+    "fields": {
+      "instanceName": "Имя экземпляра",
+      "newInstanceName": "Новое имя экземпляра",
+      "iconPathOrUrl": "Путь к значку или URL",
+      "keepOriginalIcon": "Оставить исходный значок",
+      "copyContent": "Скопировать установленное содержимое и конфигурацию",
+      "copyWorlds": "Скопировать миры",
+      "javaRuntime": "Среда выполнения Java",
+      "gameDirectory": "Папка игры",
+      "jvmArguments": "Аргументы JVM (по одному на строку)"
+    },
+    "duplicateNote": "Будут созданы новый ID и отдельная папка игры. Кэш среды выполнения не копируется.",
+    "instanceVersion": "Minecraft, версия {{version}} · {{loader}}",
+    "javaRuntime": {
+      "automatic": "Автоматический выбор",
+      "unavailable": "Недоступно · {{path}}",
+      "version": "Java {{major}} · поставщик: {{vendor}}"
+    },
+    "deleteConfirmation": "Удалить «{{name}}»? Экземпляр и его локальные файлы будут удалены.",
+    "actions": {
+      "working": "Выполняется...",
+      "delete": "Удалить экземпляр",
+      "settings": "Сохранить настройки",
+      "duplicate": "Дублировать экземпляр",
+      "rename": "Сохранить имя"
+    }
+  },
+  "settingsView": {
+    "title": "Настройки экземпляра",
+    "navigation": {
+      "categories": "Категории настроек экземпляра"
+    },
+    "categories": {
+      "general": "Основные",
+      "installation": "Установка",
+      "window": "Окно",
+      "javaMemory": "Java и память",
+      "launchHooks": "Команды запуска",
+      "legacyOptions": "Устаревшие параметры"
+    },
+    "categoryDescriptions": {
+      "general": "Имя, значок и действия экземпляра",
+      "installation": "Версия Minecraft и загрузчик модов",
+      "window": "Размер окна и поведение при запуске",
+      "javaMemory": "Среда выполнения, выделение памяти и параметры JVM",
+      "launchHooks": "Команды и настройка окружения",
+      "legacyOptions": "Дополнительные параметры совместимости"
+    },
+    "loaderNames": {
+      "vanilla": "Без модов"
+    },
+    "errors": {
+      "loadJava": "Не удалось загрузить сведения о среде выполнения Java.",
+      "noLoaderVersions": "Для Minecraft {{minecraftVersion}} нет совместимых версий {{loader}}.",
+      "retrieveLoaderVersions": "Не удалось получить версии {{loader}}.",
+      "loadMinecraftVersions": "Не удалось загрузить версии Minecraft.",
+      "save": "Не удалось сохранить настройки экземпляра."
+    },
+    "actions": {
+      "close": "Закрыть настройки экземпляра",
+      "closeTitle": "Закрыть",
+      "retry": "Повторить",
+      "cancel": "Отмена",
+      "save": "Сохранить изменения",
+      "saving": "Сохранение…",
+      "add": "Добавить"
+    },
+    "installation": {
+      "checkingOfficialVersion": "Проверка официальной версии",
+      "minecraftVersionWithValue": "Minecraft, версия {{version}}",
+      "versionTypes": {
+        "release": "Релиз",
+        "snapshot": "Тестовая версия"
+      },
+      "configurationNote": "Изменение настроек Minecraft или загрузчика не удаляет файлы, но помечает экземпляр как неустановленный. Переустановите его, чтобы применить выбранные версии Minecraft и загрузчика.",
+      "versionTracking": "Отслеживание версии",
+      "managedInstanceNote": "Этот экземпляр по умолчанию всегда следует официальному манифесту Minecraft. Новые файлы игры устанавливаются только при выборе команд «Установить» или «Восстановить».",
+      "versionCheckFailed": "Не удалось проверить официальную версию Minecraft.",
+      "waitingForVerification": "Ожидание проверки официальной версии.",
+      "minecraftVersion": "Версия Minecraft",
+      "loadingVersions": "Загрузка версий…",
+      "versionOption": "Версия {{id}} — {{versionType}}",
+      "modLoader": "Загрузчик модов",
+      "loaderVersion": "Версия загрузчика",
+      "loadingCompatibleVersions": "Загрузка совместимых версий…",
+      "noCompatibleVersions": "Нет совместимых версий",
+      "loaderVersionOption": "{{version}} · {{stability}}",
+      "stability": {
+        "stable": "Стабильная",
+        "beta": "Бета-версия"
+      },
+      "versionSelectionNote": "При выборе версии Minecraft экземпляр закрепляется за ней. При наличии включаются предыдущие выпуски. Текущий поставщик метаданных не перечисляет локальные версии.",
+      "metadataUnavailable": "Метаданные версии сейчас недоступны."
+    },
+    "versionPolicy": {
+      "latestRelease": "Последний стабильный выпуск",
+      "latestSnapshot": "Последняя тестовая версия",
+      "pinned": "Выбрана вручную"
+    },
+    "window": {
+      "savedOnlyNote": "Эти параметры сохраняются для экземпляра, но пока не применяются при запуске.",
+      "fullscreen": "Полноэкранный режим",
+      "resolution": "Разрешение",
+      "auto": "Автоматически",
+      "custom": "Другое",
+      "width": "Ширина",
+      "height": "Высота",
+      "launcherVisibilitySavedOnly": "Видимость лаунчера · Только сохраняется",
+      "launcherVisibility": "Видимость лаунчера",
+      "keepLauncherOpen": "Оставлять лаунчер открытым",
+      "minimizeLauncher": "Свернуть или скрыть лаунчер",
+      "restoreAfterExit": "Восстановить после выхода из игры",
+      "discordRichPresence": "Расширенный статус Discord",
+      "unavailable": "Недоступно"
+    },
+    "java": {
+      "javaRuntime": "Среда выполнения Java",
+      "automaticSelection": "Автоматический выбор",
+      "currentlySelected": "Выбрано сейчас · {{path}}",
+      "runtimeVersion": "Среда Java {{major}} · поставщик {{vendor}}",
+      "detectingRuntimes": "Поиск сред выполнения Java…",
+      "systemMemory": "Оперативная память: {{total}} ГБ · Рекомендуемый максимум: {{recommended}} ГБ",
+      "customPathUnavailable": "Выбор произвольного пути Java недоступен. Выберите обнаруженную среду выполнения; установленный механизм проверит её версию и архитектуру.",
+      "runtimeDetails": "Среда Java {{major}} · архитектура {{architecture}} · поставщик {{vendor}}",
+      "ramPreset": "Профиль ОЗУ",
+      "auto": "Автоматически",
+      "customMemory": "Другое · {{memoryMax}} МБ",
+      "minimumRam": "Минимум ОЗУ (МБ)",
+      "maximumRam": "Максимум ОЗУ (МБ)",
+      "jvmArguments": "Аргументы JVM · по одному в строке",
+      "environmentVariables": "Переменные окружения",
+      "environmentVariablesSavedOnly": "Сохраняются, но не передаются Minecraft.",
+      "environmentVariableName": "Имя переменной окружения",
+      "environmentVariableValue": "Значение переменной окружения",
+      "valuePlaceholder": "Значение",
+      "removeEnvironmentVariable": "Удалить переменную окружения"
+    },
+    "general": {
+      "icon": "Значок",
+      "instanceName": "Имя экземпляра",
+      "iconPathOrUrl": "Путь к значку экземпляра или URL",
+      "optional": "Необязательно",
+      "actionsTitle": "Действия с экземпляром",
+      "actionsDescription": "Восстановить или удалить экземпляр. Эти действия нельзя отменить.",
+      "repairUnavailable": "Восстановление пока не реализовано",
+      "repair": "Восстановить экземпляр",
+      "repairDescription": "Исправить повреждённые файлы и загрузить недостающие ресурсы",
+      "delete": "Удалить экземпляр",
+      "deleteDescription": "Безвозвратно удалить экземпляр и его файлы"
+    },
+    "launchHooks": {
+      "warning": "Команды сохраняются только в конфигурации и никогда не выполняются. Выполнение команд запуска недоступно.",
+      "enable": "Включить пользовательские команды запуска",
+      "executionUnavailable": "Выполнение недоступно",
+      "preLaunch": "Команда перед запуском · только сохраняется",
+      "wrapper": "Команда-обёртка · только сохраняется",
+      "postExit": "Команда после выхода · только сохраняется"
+    },
+    "legacyOptions": {
+      "emptyTitle": "Нет устаревших параметров.",
+      "emptyDescription": "Для этого экземпляра сейчас нет поддерживаемых параметров совместимости."
+    },
+    "installationPolicy": {
+      "pinnedNote": "Для экземпляра сохраняется выбранная ниже версия Minecraft.",
+      "followsPolicy": "Экземпляр следует политике: {{policy}}. Новые файлы игры устанавливаются только при выборе команд «Установить» или «Восстановить».",
+      "stableReleasesOnly": "только стабильные выпуски",
+      "latestSnapshots": "последние тестовые версии"
+    }
+  },
+  "detail": {
+    "breadcrumbLibrary": "Библиотека",
+    "sectionsAria": "Разделы экземпляра",
+    "modUploadTitle": "Загрузить файлы модов",
+    "modJarFilter": "JAR-файлы модов Minecraft",
+    "breadcrumbAria": "Навигационная цепочка",
+    "checkingVersion": "Проверка версии",
+    "installed": "Установлено",
+    "neverPlayed": "Ещё не запускалась",
+    "lastPlayedToday": "Запускалась сегодня",
+    "lastPlayedDaysAgo": "Последний запуск: {{count}} дн. назад",
+    "lastPlayedMonthsAgo": "Последний запуск: {{count}} мес. назад",
+    "lastPlayedYearsAgo": "Последний запуск: {{count}} г. назад",
+    "tabs": {"content":"Содержимое","files":"Файлы","worlds":"Миры","logs":"Журналы","share":"Поделиться"},
+    "actions": {"console":"Консоль","stop":"Остановить","stopInstance":"Остановить экземпляр","waitingForVersionVerification":"Ожидание проверки версии","playInstance":"Запустить экземпляр","launching":"Запуск...","stopping":"Остановка...","waitingForVersion":"Ожидание версии","play":"Играть","installFirst":"Сначала установите"},
+    "errors": {"filesDesktopOnly":"Файлы экземпляра доступны в настольном приложении Fable.","filesRead":"Не удалось прочитать папку этого экземпляра.","contentRead":"Не удалось прочитать установленное содержимое этого экземпляра.","worldsRead":"Не удалось прочитать миры этого экземпляра.","folderDesktopOnly":"Открытие папки экземпляра доступно в настольном приложении Fable.","openFolder":"Не удалось открыть папку экземпляра.","worldImportDesktopOnly":"Импорт миров доступен в настольном приложении Fable.","worldImport":"Не удалось импортировать выбранный мир.","worldExportDesktopOnly":"Экспорт миров доступен в настольном приложении Fable.","worldExportDialog":"Не удалось открыть окно экспорта мира.","worldExport":"Не удалось экспортировать этот мир.","worldDelete":"Не удалось удалить этот мир.","modUploadDesktopOnly":"Загрузка модов доступна в настольном приложении Fable.","modUpload":"Не удалось загрузить выбранные моды.","logsRefresh":"Не удалось обновить журналы Minecraft.","checkUpdates":"Не удалось проверить обновления. Проверьте подключение и повторите попытку.","fabricInstall":"Не удалось установить Fabric API.","updateFailed":"Не удалось обновить. Установленная версия сохранена.","duplicate":"Не удалось дублировать экземпляр.","archiveDesktopOnly":"Экспорт архива доступен в настольном приложении Fable.","inspectExport":"Не удалось проверить файлы экземпляра для экспорта.","packIconDesktopOnly":"Выбор значка пакета доступен в настольном приложении Fable.","packIcon":"Не удалось использовать выбранный значок.","exportDialog":"Не удалось открыть окно экспорта.","export":"Не удалось экспортировать экземпляр."},
+    "updateSummary": {"counts":"Обновлено: {{updated}} · Уже актуально: {{current}} · Ошибок: {{failed}} · Пропущено по совместимости: {{skipped}}","withFailure":"{{counts}}. {{firstFailure}}","unable":"Некоторые обновления не удалось проверить.","updates_one":"Доступно обновлений: {{count}}.","updates_few":"Доступно обновлений: {{count}}.","updates_many":"Доступно обновлений: {{count}}.","updates_other":"Доступно обновлений: {{count}}.","incompatible_one":"Нет совместимых обновлений для {{count}} элемента.","incompatible_few":"Нет совместимых обновлений для {{count}} элементов.","incompatible_many":"Нет совместимых обновлений для {{count}} элементов.","incompatible_other":"Нет совместимых обновлений для {{count}} элемента.","current":"Всё обновлено.","noSupported":"Нет поддерживаемого содержимого Modrinth для проверки."},
+    "fabric": {"checking":"Поиск совместимой версии Fabric API...","upToDate":"Fabric API актуален.","installed":"Fabric API установлен или обновлён."},
+    "updateMessages": {"versionAlreadyInstalled":"{{version}} уже установлена.","installed":"Установлено: {{name}} v{{version}}.","alreadyCurrent":"{{version}} уже актуальна.","updated":"Обновлено до v{{version}}."},
+    "files": {"sectionAria":"Файлы экземпляра","refresh":"Обновить файлы","filter":"Фильтровать файлы в этой папке","parent":"Родительская папка","loading":"Загрузка файлов…","unavailable":"Файлы недоступны","emptyFolder":"Эта папка пуста.","noMatches":"Нет файлов, соответствующих фильтру.","footer_one":"{{count}} элемент, {{size}}","footer_few":"{{count}} элемента, {{size}}","footer_many":"{{count}} элементов, {{size}}","footer_other":"{{count}} элемента, {{size}}","columns":{"name":"Имя","size":"Размер","modified":"Изменён"}},
+    "worlds": {"sectionAria":"Миры экземпляра","importArchiveTitle":"Импортировать архив мира Minecraft","importFolderTitle":"Импортировать папку мира Minecraft","zipArchives":"ZIP-архивы","zipArchive":"ZIP-архив","imported":"Мир «{{name}}» импортирован.","exported":"Мир «{{name}}» скачан.","deleted":"Мир «{{name}}» удалён.","description":"Сохранённые миры в этом экземпляре.","add":"Добавить мир","browse":"Обзор миров","loading":"Загрузка миров...","errorTitle":"Не удалось прочитать миры","emptyTitle":"Миры не найдены","emptyMessage":"В этом экземпляре нет сохранённых игр. Миры отделены от содержимого Modrinth.","downloadWorld":"Скачать мир","downloadWorldAria":"Скачать {{name}}","deleteWorld":"Удалить мир","deleteWorldAria":"Удалить {{name}}","addModalTitle":"Добавить мир","importHelp":"Импортируйте папку мира Minecraft или ZIP-архив с одним миром.","importing":"Импорт…","chooseFolder":"Выбрать папку","chooseZip":"Выбрать ZIP","deleteConfirm":"Удалить «{{name}}» и все сохранённые данные этого экземпляра? Это действие нельзя отменить.","deleting":"Удаление…"},
+    "logs": {"sectionAria":"Журналы Minecraft","title":"Журналы Minecraft","description":"Недавний вывод для {{instanceName}}.","refresh":"Обновить","refreshing":"Обновление...","loading":"Загрузка журналов...","emptyTitle":"Журналов пока нет","emptyMessage":"Вывод Minecraft появится здесь после запуска этого экземпляра."},
+    "share": {"sectionAria":"Общий доступ к экземпляру","description":"Параметры общего доступа для {{instanceName}}.","unavailableTitle":"Общий доступ пока недоступен","unavailableMessage":"Fable сейчас не предоставляет функцию общего доступа к экземплярам."},
+    "overview": {"sectionAria":"Обзор и действия экземпляра","settings":"Настройки","title":"Обзор экземпляра","name":"Имя","rename":"Переименовать","renameAccessible":"Переименовать {{instanceName}}","gameVersion":"Версия игры","loader":"Загрузчик","gameDirectory":"Папка игры","openFolder":"Открыть папку экземпляра","openFolderTitle":"Открыть папку","java":"Среда Java","javaVersion":"Версия Java {{major}}","javaAuto":"Автовыбор Java","memory":"Память","memoryValue":"{{value}} ГБ ОЗУ"},
+    "manage": {"title":"Управление экземпляром","duplicate":"Дублировать экземпляр","export":"Экспортировать экземпляр","openFolder":"Открыть папку","copyPath":"Копировать путь","delete":"Удалить экземпляр","clipboardUnavailable":"Доступ к буферу обмена недоступен.","pathCopied":"Путь экземпляра скопирован в буфер обмена.","copyFailed":"Не удалось скопировать путь экземпляра."},
+    "duplicate": {"title":"Дублировать экземпляр","name":"Название нового экземпляра","icon":"Путь или URL значка","keepIcon":"Сохранить исходный значок","copyContent":"Копировать установленное содержимое и настройки","copyWorlds":"Копировать миры","note":"У копии будут новый идентификатор и отдельная папка игры. Кеши среды выполнения не копируются; установите новый экземпляр перед запуском.","duplicating":"Дублирование…","action":"Дублировать"},
+    "export": {"includeName":"Включить {{name}}","collapseName":"Свернуть {{name}}","expandName":"Развернуть {{name}}","invalidVersion":"Введите допустимый номер версии, например 1.0.0.","selectFiles":"Выберите хотя бы один файл или папку для экспорта.","archiveFilter":"Архив экземпляра Fable","preparingArchive":"Подготовка архива","completed":"Экспорт экземпляра завершён.","imageFiles":"Файлы изображений","title":"Экспортировать экземпляр","subtitle":"Поделитесь экземпляром в виде файла пакета Fable Launcher.","chooseIcon":"Выбрать значок пакета","packName":"Название пакета","packVersion":"Номер версии","configureFiles":"Выберите файлы для включения в экспорт","folderSizeNote":"Размеры папок до сжатия указаны приблизительно.","estimatedSize":"Расчётный размер","includeAll":"Включить все экспортируемые файлы","columns":{"name":"Имя","size":"Размер"},"scanning":"Сканирование файлов экземпляра…","noFiles":"Экспортируемые файлы не найдены.","exporting":"Экспорт…","action":"Экспортировать","progressTitle":"Экспорт экземпляра","percent":"{{percent}}%","preparing":"Подготовка…"},
+    "remove": {"confirmOne":"{{worldPrefix}}Удалить «{{name}}» из {{instanceName}}? Будут удалены только отслеживаемые файлы этого содержимого в экземпляре.","worldPrefix":"Это навсегда удалит мир и его данные. ","confirmMany":"Удалить выбранные элементы ({{count}}) из {{instanceName}}? Будут удалены только отслеживаемые файлы этих элементов в экземпляре.","title":"Удалить {{name}}","content":"Содержимое","removing":"Удаление…","action":"Удалить"},
+    "versions": {"title":"Версии · {{name}}","loading":"Загрузка совместимых версий…","empty":"Для этого экземпляра нет совместимых версий.","current":"Текущая","installed":"Установлено","install":"Установить версию","dateUnavailable":"дата недоступна"},
+    "versionPolicy": {"stable":"Используется последняя стабильная версия.","snapshot":"Используется последняя снапшот-версия.","waiting":"Ожидание официальной проверки версии."}
+  },
+  "content": {
+    "sectionAria": "Установленное содержимое", "searchPlaceholder": "Поиск установленных элементов...", "searchAria": "Поиск установленного содержимого",
+    "upload": "Загрузить файлы", "browse": "Обзор содержимого", "sortAria": "Сортировка установленного содержимого: {{selectedSortLabel}}", "sortMenuAria": "Сортировать установленное содержимое",
+    "sort": { "nameAsc": "Имя (А-Я)", "nameDesc": "Имя (Я-А)", "recent": "Недавно установлено" },
+    "filter": "Фильтр", "filtersAria": "Фильтры содержимого", "filters": { "updates": "Доступны обновления", "enabledMods": "Включённые моды" },
+    "typeAria": "Тип установленного содержимого", "removeSelected": "Удалить выбранные: {{count}}", "updating": "Обновление...", "updateAll": "Обновить всё", "refresh": "Обновить",
+    "selectAll": "Выбрать всё установленное содержимое", "columns": { "project": "Проект", "version": "Версия", "actions": "Действия" },
+    "loading": "Загрузка установленного содержимого...", "loadError": "Не удалось загрузить установленное содержимое",
+    "empty": { "noCategory": "{{category}} не установлены", "modsDescription": "Добавьте моды для Minecraft {{minecraftVersion}} и загрузчика {{loader}}.", "categoryDescription": "{{category}} для Minecraft {{minecraftVersion}} появятся здесь после установки.", "noMatches": "Подходящего содержимого нет", "adjust": "Попробуйте другой поисковый запрос или измените фильтры." },
+    "localFile": "Локальный файл", "installed": "Установленное содержимое", "metadataUnavailable": "Файл есть в экземпляре · метаданные провайдера недоступны",
+    "select": "Выбрать {{name}}",
+    "status": { "missing": "Файл отсутствует · устаревшая запись установки", "updateAvailable": "Доступно обновление · {{current}} → {{latest}}", "upToDate": "Актуально", "checkUnavailable": "Проверка обновлений недоступна" },
+    "updateAria": "Обновить {{name}}", "update": "Обновить", "disableAria": "Отключить {{name}}", "enableAria": "Включить {{name}}", "disable": "Отключить", "enable": "Включить",
+    "removeAria": "Удалить {{name}}", "remove": "Удалить", "moreAria": "Дополнительные действия для {{name}}", "actionsAria": "Действия для {{name}}", "browseCompatible": "Обзор совместимого содержимого", "chooseVersion": "Выбрать версию…"
+  },
+  "card": {
+    "status": {"running":"Запущено","launching":"Запуск","stopping":"Остановка","launchFailed":"Ошибка запуска","installing":"Установка","installFailed":"Ошибка установки","ready":"Готово","notInstalled":"Не установлено"},
+    "actions": {"stop":"Остановить","launching":"Запуск...","stopping":"Остановка...","play":"Играть","installing":"Установка...","retryInstall":"Повторить установку","install":"Установить"},
+    "followingLatestRelease":"Используется последний стабильный выпуск","followingLatestSnapshot":"Используется последний снапшот","waitingForOfficialVersion":"Ожидание официальной проверки версии.","waitingForVersion":"Ожидание версии","neverPlayed":"Ещё не запускалась","checkingVersion":"Проверка версии","pinned":"Закреплено","installationProgress":"Ход установки","preparing":"Подготовка","selectInstance":"Выбрать {{instanceName}}","minecraft":"Игра Minecraft","createNew":"Создать новый экземпляр","startSomethingNew":"Начните что-нибудь новое"
+  },
+  "library": {
+    "title": "Библиотека",
+    "search": "Поиск экземпляров",
+    "searchPlaceholder": "Поиск",
+    "newGroup": "Новая группа",
+    "createInstance": "Создать экземпляр",
+    "sort": {
+      "name": "Название",
+      "lastPlayed": "Последний запуск",
+      "dateCreated": "Дата создания",
+      "minecraftVersion": "Версия Minecraft",
+      "loader": "Загрузчик"
+    },
+    "direction": {
+      "alphaAsc": "От А до Я",
+      "alphaDesc": "От Я до А",
+      "oldest": "Сначала старые",
+      "newest": "Сначала новые"
+    },
+    "sortBy": "Сортировать по",
+    "sortInstances": "Сортировка экземпляров",
+    "sortDirection": "Направление сортировки: {{sort}}",
+    "all": "Все",
+    "ungrouped": "Без группы",
+    "moveUp": "Переместить вверх", "moveUpAria": "Переместить {{name}} вверх", "moveDown": "Переместить вниз", "moveDownAria": "Переместить {{name}} вниз",
+    "renameGroup": "Переименовать группу", "renameAria": "Переименовать {{name}}", "addInstance": "Добавить экземпляр", "addInstanceAria": "Добавить экземпляр в {{name}}",
+    "deleteGroup": "Удалить группу", "deleteAria": "Удалить {{name}}", "instancesIn": "Экземпляры в {{name}}", "noInstancesAvailable": "Нет доступных экземпляров",
+    "showInstances": "Показать экземпляры",
+    "groups": "Группы",
+    "filterActive_one": "Фильтр, активен {{count}} фильтр",
+    "filterActive_few": "Фильтр, активны {{count}} фильтра",
+    "filterActive_many": "Фильтр, активно {{count}} фильтров",
+    "filterActive_other": "Фильтр, активно {{count}} фильтра",
+    "filter": "Фильтр",
+    "loader": "Загрузчик",
+    "noLoaders": "Нет доступных загрузчиков",
+    "minecraftVersion": "Версия Minecraft",
+    "status": "Статус",
+    "installed": "Установлено",
+    "notInstalled": "Не установлено",
+    "import": "Импортировать",
+    "activeFilters": "Активные фильтры",
+    "clearAll": "Очистить всё",
+    "clearFilters": "Очистить фильтры",
+    "empty": {
+      "groupTitle": "В этой группе нет экземпляров",
+      "groupMessage": "Переместите экземпляр сюда через его меню.",
+      "searchTitle": "Экземпляры не найдены",
+      "searchMessage": "Нет экземпляров, соответствующих текущему поиску и фильтрам."
+    },
+    "errors": {
+      "groupNameRequired": "Введите название группы.",
+      "groupNameTooLong": "Название группы не должно превышать 40 символов.",
+      "ungroupedReserved": "Название «Без группы» зарезервировано для экземпляров без группы.",
+      "groupNameTaken": "Группа с таким названием уже существует.",
+      "saveFailed": "Не удалось сохранить эту группу.",
+      "deleteFailed": "Не удалось удалить эту группу.",
+      "reorderFailed": "Не удалось изменить порядок групп."
+    },
+    "createGroup": "Создать группу",
+    "groupName": "Название группы",
+    "cancel": "Отмена",
+    "saving": "Сохранение...",
+    "save": "Сохранить",
+    "create": "Создать"
+  },
+  "import": {
+    "sourceMenu": {
+      "title": "Импорт",
+      "description": "Выберите, откуда импортировать",
+      "options": {
+        "computer": {
+          "title": "Выбрать на компьютере",
+          "description": "Импортировать модпак или поддерживаемый файл с компьютера"
+        },
+        "official": {
+          "title": "Официальный лаунчер",
+          "description": "Импортировать профили из официального лаунчера"
+        },
+        "curseforge": {
+          "title": "Приложение CurseForge",
+          "description": "Импортировать экземпляры из приложения CurseForge"
+        },
+        "modrinth": {
+          "title": "Приложение Modrinth",
+          "description": "Импортировать экземпляры из приложения Modrinth"
+        }
+      }
+    },
+    "title": {
+      "modpack": "Импортировать модпак",
+      "launchers": "Импорт из лаунчера",
+      "launcherReview": "Проверка импорта из лаунчера",
+      "fromLauncher": "Импорт из {{launcherName}}",
+      "fromLauncherFallback": "Импорт из лаунчера"
+    },
+    "defaultInstanceName": "Импортированный экземпляр",
+    "file": {
+      "subtitle": "Установить модпак из локального файла",
+      "dropPrompt": "Перетащите файл модпака сюда или выберите его",
+      "checkingModpack": "Проверка модпака…",
+      "formats": "Modrinth (.mrpack), архив ZIP (.zip), Fable Pack (.fablepack)",
+      "checkingArchive": "Проверка архива",
+      "chooseTitle": "Выбрать файл модпака",
+      "supportedModpacks": "Поддерживаемые модпаки",
+      "chooseAnother": "Выбрать другой файл",
+      "reviewSubtitle": "Проверьте сведения о сборке перед добавлением в библиотеку.",
+      "sizeUnavailable": "Размер файла недоступен",
+      "fileCount_one": "{{count}} файл",
+      "fileCount_few": "{{count}} файла",
+      "fileCount_many": "{{count}} файлов",
+      "fileCount_other": "{{count}} файла",
+      "packVersion": "Сборка {{version}}",
+      "minecraftVersion": "Версия Minecraft {{version}}",
+      "unpacked": "Распаковано: {{size}}",
+      "instanceName": "Название экземпляра",
+      "trustWarning": "Импортируйте только те сборки, которым доверяете. Включённые моды и другие игровые файлы могут запускаться вместе с Minecraft.",
+      "preparing": "Подготовка…",
+      "installing": "Установка файлов Minecraft…",
+      "importing": "Импорт…",
+      "progressPercent": "{{percent}} %"
+    },
+    "launchers": {
+      "subtitle": "Выберите, где находятся ваши экземпляры",
+      "description": "Импортировать экземпляры из {{launcherName}}",
+      "chooseProfiles": "Выберите профили для переноса в Fable Launcher.",
+      "profilesHeading": "ПРОФИЛИ ({{count}})"
+    },
+    "profiles": {
+      "back": "Назад",
+      "sourceFolder": "Выбрать папку лаунчера",
+      "chooseLauncherFolder": "Выбрать папку с данными лаунчера",
+      "refresh": "Обновить",
+      "chooseFolder": "Выбрать папку…",
+      "clear": "Очистить",
+      "scanning": "Поиск профилей лаунчера…",
+      "couldNotLoad": "Не удалось загрузить профили",
+      "noneFound": "Профили не найдены",
+      "emptyHelp": "В этой папке не найдены профили Minecraft. Выберите другую папку и попробуйте снова.",
+      "noneImportable": "Нет профилей для импорта",
+      "unsupportedHelp": "Найденные профили не поддерживаются или управляются Minecraft Launcher.",
+      "unnamed": "Профиль без названия",
+      "unknownVersion": "Неизвестная версия",
+      "unknownLoader": "Неизвестный загрузчик",
+      "notImportable": "Этот профиль нельзя импортировать.",
+      "managedDefault": "Используйте существующий экземпляр Fable для последнего выпуска или последней тестовой версии.",
+      "sharedDirectory": "У этого профиля общая папка игры с другим профилем; при импорте файлы будут скопированы.",
+      "capabilitiesNotice": "Моды, конфигурации, наборы ресурсов, шейдеры, миры и поддерживаемые файлы настроек выбранного профиля копируются в Fable. Исходные файлы не изменяются; сопоставление модов с поставщиками не выполняется.",
+      "reviewTitle": "Проверить выбранные профили",
+      "reviewSubtitle": "Исходные файлы будут скопированы; исходный лаунчер останется без изменений.",
+      "sourceLabel": "Источник: {{path}}",
+      "profileFailure": "Профиль {{profileName}}: {{error}}",
+      "fableInstanceName": "Название экземпляра Fable",
+      "supportedFiles_one": "Поддерживается {{count}} файл",
+      "supportedFiles_few": "Поддерживаются {{count}} файла",
+      "supportedFiles_many": "Поддерживается {{count}} файлов",
+      "supportedFiles_other": "Поддерживается {{count}} файла",
+      "selected_one": "Выбран {{count}} профиль",
+      "selected_few": "Выбрано {{count}} профиля",
+      "selected_many": "Выбрано {{count}} профилей",
+      "selected_other": "Выбрано {{count}} профиля",
+      "processedProgress": "Обработано: {{completed}} / {{total}}"
+    },
+    "results": {
+      "title": "Результаты импорта",
+      "successHeading": "Импортированные экземпляры",
+      "failureHeading": "Не удалось импортировать",
+      "warningHeading": "Примечания",
+      "openInstance": "Открыть экземпляр",
+      "backToProfiles": "Назад к профилям",
+      "returnToInstances": "Вернуться к экземплярам"
+    },
+    "actions": {
+      "chooseFile": "Выбрать файл",
+      "cancel": "Отмена",
+      "importModpack": "Импортировать модпак",
+      "importing": "Импорт…",
+      "importSelected": "Импортировать выбранное",
+      "continue": "Продолжить"
+    },
+    "errors": {
+      "dropOneFile": "Перетаскивайте только один файл модпака за раз.",
+      "dragDropUnavailable": "Перетаскивание файлов недоступно.",
+      "unsupportedFile": "Выберите файл .mrpack, .zip или .fablepack.",
+      "fileDesktopOnly": "Файлы модпаков доступны в настольном приложении Fable.",
+      "malformedArchive": "Выбранный архив повреждён или использует неподдерживаемый формат.",
+      "importDesktopOnly": "Импорт файлов модпаков доступен в настольном приложении Fable.",
+      "openFilePicker": "Не удалось открыть окно выбора файла.",
+      "launcherDesktopOnly": "Импорт из лаунчера доступен в настольном приложении Fable.",
+      "noLauncherInstallation": "В стандартных или настроенных расположениях не найдена установка {{launcherName}}. Выберите папку профилей или экземпляров, чтобы продолжить.",
+      "detectLauncher": "Не удалось обнаружить {{launcherName}}. Выберите папку с его данными, чтобы продолжить.",
+      "inspectProfiles": "Не удалось проверить профили лаунчера в этой папке.",
+      "chooseLauncherFolder": "Не удалось выбрать эту папку лаунчера.",
+      "importModpack": "Не удалось импортировать этот модпак.",
+      "invalidInstanceName": "Укажите допустимое название для каждого импортируемого экземпляра.",
+      "duplicateInstanceNames": "Названия импортируемых экземпляров должны различаться.",
+      "existingInstanceName": "Экземпляр с таким названием уже существует. Выберите другое название.",
+      "someProfilesFailed": "Не удалось импортировать некоторые профили:\n{{profileNames}}",
+      "importProfiles": "Не удалось импортировать выбранные профили."
+    }
+  },
+  "servers": {
+    "comingSoon": "Скоро",
+    "title": "Серверы",
+    "browserTitle": "Каталог серверов",
+    "description": "Инструменты поиска серверов и подключения к ним пока недоступны."
+  },
+    "console": {
+      "instanceTitle": "Консоль экземпляра",
+      "gameVersion": "Версия Minecraft {{version}} · {{loader}}",
+      "outputAria": "Вывод консоли Minecraft",
+      "values": {
+        "vanilla": "без загрузчика"
+      },
+      "status": {
+        "mounting": "Запуск интерфейса консоли…",
+        "ready": "Консоль готова",
+        "eventStreamConnected": "Подключен поток событий; загрузка сеанса…",
+        "initializationFailed": "Не удалось запустить консоль",
+        "eventSubscriptionFailed": "Не удалось подписаться на события",
+        "mountedSubscribing": "Интерфейс консоли запущен; подписка на вывод…"
+      },
+      "states": {
+        "noSession": "Нет сеанса",
+        "starting": "Запуск",
+        "running": "Работает",
+        "stopping": "Остановка",
+        "exited": "Завершён",
+        "failed": "Ошибка",
+        "unknown": "Неизвестное состояние"
+      },
+      "errors": {
+        "loadSession": "Не удалось загрузить сеанс консоли Minecraft.",
+        "loadFinalStatus": "Не удалось загрузить итоговое состояние сеанса Minecraft.",
+        "loadInformation": "Не удалось загрузить сведения о консоли Minecraft.",
+        "subscribe": "Не удалось подписаться на вывод консоли Minecraft.",
+        "clipboard": "Доступ к буферу обмена запрещён. Выделите и скопируйте текст консоли вручную.",
+        "stopSession": "Не удалось остановить этот сеанс Minecraft.",
+        "frontendFailure": "В консоли произошла непредвиденная ошибка. Повторно откройте её в обзоре экземпляра."
+      },
+      "renderFailure": {
+        "title": "Не удалось отобразить консоль Minecraft",
+        "description": "Закройте это окно и повторно откройте консоль в обзоре экземпляра."
+      },
+      "actions": {
+        "stop": "Остановить",
+        "copied": "Скопировано",
+        "copy": "Копировать консоль",
+        "latestOutput": "Последний вывод"
+      },
+      "empty": {
+        "waitingTitle": "Ожидание вывода Minecraft",
+        "noOutputTitle": "Нет сохранённого вывода",
+        "noSessionTitle": "Игровой сеанс ещё не запущен",
+        "waitingDescription": "Здесь появится вывод этого сеанса.",
+        "sessionEndedDescription": "Сеанс завершён; вывод не сохранён.",
+        "noSessionDescription": "Запустите этот экземпляр, чтобы сохранить вывод консоли."
+      },
+      "footer": {
+        "capturedLines_one": "Записана {{formattedCount}} строка",
+        "capturedLines_few": "Записано {{formattedCount}} строки",
+        "capturedLines_many": "Записано {{formattedCount}} строк",
+        "capturedLines_other": "Записано {{formattedCount}} строки",
+        "errors_one": "Ошибка: {{formattedCount}}",
+        "errors_few": "Ошибки: {{formattedCount}}",
+        "errors_many": "Ошибок: {{formattedCount}}",
+        "errors_other": "Ошибки: {{formattedCount}}",
+        "warnings_one": "Предупреждение: {{formattedCount}}",
+        "warnings_few": "Предупреждения: {{formattedCount}}",
+        "warnings_many": "Предупреждений: {{formattedCount}}",
+        "warnings_other": "Предупреждения: {{formattedCount}}",
+        "stateWithExitCode": "{{state}} · Код выхода {{exitCode}}"
+      }
+    }
+}

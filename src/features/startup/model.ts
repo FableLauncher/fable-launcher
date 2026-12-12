@@ -273,7 +273,7 @@ export function normalizeStartupFailure(error: unknown): StartupFailure {
   }
   return {
     code: "startupFailed",
-    message: "Startup checks could not be completed. Retry launching Fable Launcher.",
+    message: "startup.genericFailure",
     retryable: true,
   };
 }

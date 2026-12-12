@@ -159,13 +159,42 @@ fn resolve_existing_directory(path: &Path) -> io::Result<PathBuf> {
 
 pub fn disk_mount_point_for_path(path: &Path) -> Result<PathBuf, String> {
     let target = resolve_existing_directory(path).map_err(|error| error.to_string())?;
+    let comparable_target = normalized_disk_path(&target);
     let disks = Disks::new_with_refreshed_list();
     disks
         .iter()
-        .filter(|disk| target.starts_with(disk.mount_point()))
+        .filter(|disk| comparable_target.starts_with(normalized_disk_path(disk.mount_point())))
         .max_by_key(|disk| disk.mount_point().components().count())
         .map(|disk| disk.mount_point().to_path_buf())
         .ok_or_else(|| format!("No mounted filesystem matched {}", target.display()))
+}
+
+#[cfg(windows)]
+fn normalized_disk_path(path: &Path) -> PathBuf {
+    let path = path.to_string_lossy();
+    let path_ref: &str = &path;
+    if let Some(path) = path_ref.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{path}"))
+    } else if let Some(path) = path_ref.strip_prefix(r"\\?\") {
+        if path.as_bytes().get(1) == Some(&b':')
+            && path
+                .as_bytes()
+                .first()
+                .map(|drive| drive.is_ascii_alphabetic())
+                .unwrap_or(false)
+        {
+            PathBuf::from(path)
+        } else {
+            PathBuf::from(path_ref)
+        }
+    } else {
+        PathBuf::from(path_ref)
+    }
+}
+
+#[cfg(not(windows))]
+fn normalized_disk_path(path: &Path) -> PathBuf {
+    path.to_path_buf()
 }
 
 #[cfg(windows)]
@@ -276,6 +305,16 @@ mod tests {
         let mount_point = disk_mount_point_for_path(&directory).unwrap();
         assert!(directory.starts_with(mount_point));
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn disk_mount_point_matches_extended_length_paths() {
+        let directory =
+            std::path::PathBuf::from(format!(r"\\?\{}", std::env::temp_dir().display()));
+
+        assert!(directory.is_dir());
+        assert!(disk_mount_point_for_path(&directory).is_ok());
     }
 
     #[test]

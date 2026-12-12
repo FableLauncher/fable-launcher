@@ -38,14 +38,14 @@ export const DEFAULT_CAPE_PREVIEW_SETTINGS: CapePreviewSettings = {
 export const NO_CAPE_ID = "system:no-cape";
 
 export const SKIN_TABS: ReadonlyArray<{ id: SkinTab; label: string }> = [
-  { id: "my-skins", label: "My Skins" },
-  { id: "capes", label: "Capes" },
-  { id: "browse", label: "Browse" },
+  { id: "my-skins", label: "skins.tabs.my-skins" },
+  { id: "capes", label: "skins.tabs.capes" },
+  { id: "browse", label: "skins.tabs.browse" },
 ];
 
 export const SKIN_COLLECTIONS: ReadonlyArray<{ id: SkinCollection; label: string }> = [
-  { id: "saved", label: "Saved Skins" },
-  { id: "defaults", label: "Default Skins" },
+  { id: "saved", label: "skins.savedSkins" },
+  { id: "defaults", label: "skins.defaultSkins" },
 ];
 
 export interface SkinEntry {

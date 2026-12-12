@@ -2,12 +2,53 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
 
 const MAX_NOTIFICATIONS: usize = 200;
 const MAX_DEDUPE_KEYS: usize = 500;
+const NOTIFICATION_TRANSLATION_KEYS: &[&str] = &[
+    "events.instanceCreated.title",
+    "events.instanceCreated.message",
+    "events.instanceImported.title",
+    "events.instanceImported.message",
+    "events.instanceRepaired.title",
+    "events.instanceRepaired.message",
+    "events.instanceExported.title",
+    "events.instanceExported.message",
+    "events.installationCompleted.title",
+    "events.installationCompleted.message",
+    "events.installationFailed.title",
+    "events.installationFailed.forInstance",
+    "events.installationFailed.generic",
+    "events.downloadCancelled.title",
+    "events.downloadCancelled.forInstance",
+    "events.downloadCancelled.generic",
+    "events.contentInstalled.title",
+    "events.contentInstalled.message",
+    "events.contentInstallFailed.title",
+    "events.contentInstallFailed.inInstance",
+    "events.contentInstallFailed.generic",
+    "events.updateAvailable.title",
+    "events.updateAvailable.message",
+    "events.contentUpdated.title",
+    "events.contentUpdated.message",
+    "events.updateFailed.title",
+    "events.updateFailed.message",
+    "events.updatesCompleted.title",
+    "events.updatesCompleted.partialTitle",
+    "events.updatesCompleted.message",
+    "events.launchFailed.title",
+    "events.launchFailed.java",
+    "events.launchFailed.generic",
+    "events.launchFailed.details",
+    "events.downloadFailed.title",
+    "events.downloadFailed.modrinth",
+    "events.downloadFailed.minecraft",
+];
 static NOTIFICATION_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -27,6 +68,10 @@ pub struct LauncherNotification {
     pub action: Option<NotificationAction>,
     pub dedupe_key: Option<String>,
     pub persistent: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_translation: Option<NotificationTranslation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_translation: Option<NotificationTranslation>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -49,10 +94,22 @@ pub struct NotificationInput {
     pub dedupe_key: Option<String>,
     #[serde(default = "default_persistent")]
     pub persistent: bool,
+    #[serde(default)]
+    pub title_translation: Option<NotificationTranslation>,
+    #[serde(default)]
+    pub message_translation: Option<NotificationTranslation>,
 }
 
 fn default_persistent() -> bool {
     true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationTranslation {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -119,6 +176,41 @@ fn validate_input(input: &NotificationInput) -> Result<(), String> {
     {
         return Err("Notification metadata is too long.".to_string());
     }
+    for translation in [&input.title_translation, &input.message_translation]
+        .into_iter()
+        .flatten()
+    {
+        if !NOTIFICATION_TRANSLATION_KEYS.contains(&translation.key.as_str()) {
+            return Err("Notification translation key is invalid.".to_string());
+        }
+        if translation.params.len() > 16 {
+            return Err("Notification translation parameters are invalid.".to_string());
+        }
+        for (key, value) in &translation.params {
+            if key.is_empty()
+                || key.len() > 64
+                || !key
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                || ![
+                    "instanceName",
+                    "contentName",
+                    "version",
+                    "updated",
+                    "failed",
+                    "details",
+                ]
+                .contains(&key.as_str())
+                || match value {
+                    Value::String(value) => value.chars().count() > 512,
+                    Value::Number(_) => false,
+                    _ => true,
+                }
+            {
+                return Err("Notification translation parameters are invalid.".to_string());
+            }
+        }
+    }
     if let Some(action) = &input.action {
         if action.label.trim().is_empty() || action.label.chars().count() > 48 {
             return Err("Notification action is invalid.".to_string());
@@ -149,6 +241,8 @@ fn notification_from_input(input: NotificationInput, timestamp: u64) -> Launcher
         action: input.action,
         dedupe_key: input.dedupe_key,
         persistent: input.persistent,
+        title_translation: input.title_translation,
+        message_translation: input.message_translation,
     }
 }
 
@@ -305,8 +399,9 @@ mod tests {
     use super::{
         insert_notification, notification_from_input, remember_dedupe_key, trim_notifications,
         validate_input, LauncherNotification, NotificationAction, NotificationDestination,
-        NotificationInput, MAX_DEDUPE_KEYS, MAX_NOTIFICATIONS,
+        NotificationInput, NotificationTranslation, MAX_DEDUPE_KEYS, MAX_NOTIFICATIONS,
     };
+    use std::collections::BTreeMap;
 
     fn input(dedupe_key: Option<&str>) -> NotificationInput {
         NotificationInput {
@@ -324,6 +419,8 @@ mod tests {
             }),
             dedupe_key: dedupe_key.map(str::to_string),
             persistent: true,
+            title_translation: None,
+            message_translation: None,
         }
     }
 
@@ -345,6 +442,67 @@ mod tests {
         assert_eq!(value["action"]["destination"], "instance_details");
         let decoded: LauncherNotification = serde_json::from_value(value).unwrap();
         assert_eq!(decoded, item);
+    }
+
+    #[test]
+    fn historical_notification_json_round_trips_without_changing_original_fields() {
+        let historical = serde_json::json!({
+            "id": "legacy-notification",
+            "type": "instance_created",
+            "title": "Instance created",
+            "message": "Survival Plus was created.",
+            "timestamp": 50,
+            "read": true,
+            "severity": "success",
+            "instanceId": "instance-1",
+            "instanceName": "Survival Plus",
+            "contentId": null,
+            "action": null,
+            "dedupeKey": null,
+            "persistent": true
+        });
+
+        let decoded: LauncherNotification = serde_json::from_value(historical.clone()).unwrap();
+
+        assert_eq!(serde_json::to_value(decoded).unwrap(), historical);
+    }
+
+    #[test]
+    fn notification_translation_references_survive_persistence_round_trips() {
+        let mut encoded = serde_json::to_value(notification_from_input(input(None), 50)).unwrap();
+        encoded["titleTranslation"] = serde_json::json!({
+            "key": "events.instanceCreated.title"
+        });
+        encoded["messageTranslation"] = serde_json::json!({
+            "key": "events.instanceCreated.message",
+            "params": { "instanceName": "Survival Plus" }
+        });
+
+        let decoded: LauncherNotification = serde_json::from_value(encoded.clone()).unwrap();
+
+        let serialized = serde_json::to_value(&decoded).unwrap();
+        assert_eq!(serialized["titleTranslation"], encoded["titleTranslation"]);
+        assert_eq!(
+            serialized["messageTranslation"],
+            encoded["messageTranslation"]
+        );
+    }
+
+    #[test]
+    fn notification_inputs_reject_unreviewed_translation_keys() {
+        let mut invalid = input(None);
+        invalid.title_translation = Some(NotificationTranslation {
+            key: "events.unreviewed.title".to_string(),
+            params: BTreeMap::new(),
+        });
+        assert!(validate_input(&invalid).is_err());
+
+        let mut valid = input(None);
+        valid.title_translation = Some(NotificationTranslation {
+            key: "events.updateAvailable.title".to_string(),
+            params: BTreeMap::new(),
+        });
+        assert!(validate_input(&valid).is_ok());
     }
 
     #[test]

@@ -77,9 +77,7 @@ export class MicrosoftApplicationCooldownManager {
       applying: this.inFlightAccountId === accountId,
       blocked: this.inFlightAccountId !== null || remainingMs > 0,
       deadline,
-      message: seconds > 0
-        ? `Please wait ${seconds} ${seconds === 1 ? "second" : "seconds"}...`
-        : null,
+      message: seconds > 0 ? "SKIN_COOLDOWN_WAIT" : null,
       remainingMs,
     };
   }
@@ -116,13 +114,12 @@ export function parseMinecraftRateLimitError(error: unknown): MinecraftRateLimit
   }
 
   const retryAfterMs = validDuration(details.retryAfterMs);
-  const cleanMessage = message.slice(0, markerIndex).trim();
   return {
     endpoint: details.endpoint,
     retryAfterMs: typeof details.retryAfterMs === "number" && Number.isFinite(details.retryAfterMs) && details.retryAfterMs >= 0
       ? retryAfterMs
       : null,
-    message: cleanMessage || `Minecraft is rate limiting requests at ${details.endpoint}.`,
+    message: "MINECRAFT_RATE_LIMIT",
   };
 }
 

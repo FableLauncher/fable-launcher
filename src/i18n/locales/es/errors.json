@@ -1,0 +1,10 @@
+{
+    "INSTANCE_INSTALL_FAILED": "No se pudo instalar la instancia {{instanceName}}.",
+    "LAUNCHER_PROFILE_DIRECTORY_MISSING": "Se detectó el launcher, pero falta su carpeta de perfiles.",
+    "LAUNCHER_PROFILE_DIRECTORY_INACCESSIBLE": "Se detectó el launcher, pero no se puede acceder a su carpeta de perfiles.",
+    "LAUNCHER_PROFILES_NOT_FOUND": "No se encontraron perfiles en los datos de este launcher.",
+    "LAUNCHER_METADATA_INVALID": "Los metadatos del perfil del launcher no son válidos o no se pudieron leer.",
+    "LAUNCHER_FORMAT_UNSUPPORTED": "Este formato de perfil del launcher no es compatible.",
+    "LAUNCHER_DISCOVERY_FAILED": "No se pudieron buscar los perfiles. Actualiza la búsqueda o elige la carpeta de perfiles del launcher.",
+    "unexpectedError": "Se produjo un error inesperado."
+}

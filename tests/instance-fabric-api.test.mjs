@@ -23,7 +23,10 @@ test("Fabric API setup uses the official project and stable exact-loader-compati
 
 test("Fabric setup runs after successful new-instance installation and on opening a ready Fabric overview", () => {
   const processorStart = appSource.indexOf("const processInstallationJob = async");
-  const processorEnd = appSource.indexOf("installationQueueRef.current?.setProcessor(processInstallationJob)", processorStart);
+  const processorEnd = appSource.indexOf(
+    "installationQueueRef.current?.setProcessor(processInstallationJob)",
+    processorStart,
+  );
   assert.notEqual(processorStart, -1);
   assert.notEqual(processorEnd, -1);
   const processor = appSource.slice(processorStart, processorEnd);
@@ -31,11 +34,11 @@ test("Fabric setup runs after successful new-instance installation and on openin
     processor,
     /await invoke\("install_minecraft", \{ instanceId: instance\.id \}\);[\s\S]*?await refreshInstances\(\);[\s\S]*?const latestInstance = findInstance\(instance\.id\) \?\? instance;[\s\S]*?if \(job\.kind === "minecraft" && latestInstance\.status === "ready" && latestInstance\.loader === "fabric"\) \{[\s\S]*?await ensureFabricApiDirect\(instance\.id\);/,
   );
-  assert.match(processor, /catch \(error: unknown\) \{[\s\S]*?showToast\(`Fabric API could not be installed:/);
+  assert.match(processor, /catch \(error: unknown\) \{[\s\S]*?showAppToast\("fabricApiInstallFailed", undefined, "error"\)/);
   assert.match(appSource, /invoke<ContentInstallResult>\("ensure_fabric_api", \{ instanceId \}\)/);
   assert.match(detailSource, /instance\.loader !== "fabric" \|\| instance\.status !== "ready" \|\| running/);
   assert.match(detailSource, /onEnsureFabricApiRef\.current\(instance\.id\)/);
-  assert.match(detailSource, /Fabric API installation failed:/);
+  assert.match(detailSource, /detail\.fabric|detail\.errors\.fabricInstall/);
 });
 
 test("Fabric setup uses the existing transactional mod installer and detects untracked API jars", () => {

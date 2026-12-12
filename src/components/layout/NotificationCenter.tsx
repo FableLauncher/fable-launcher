@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Bell, Check, CheckCheck, CircleAlert, CircleCheck, CircleX, Info, Trash2, X } from "lucide-react";
-import type { LauncherNotification } from "../../features/notifications/model";
+import type { LauncherNotification, NotificationGroupKey } from "../../features/notifications/model";
 import { notificationGroup, relativeNotificationTime } from "../../features/notifications/model";
 import { unreadBadgeLabel, unreadNotificationCount } from "../../features/notifications/store";
+import { presentNotification } from "../../features/notifications/presentation";
 import { useMotionPresence } from "../../features/motion/useMotionPresence";
 
 interface NotificationCenterProps {
   notifications: LauncherNotification[];
+  storageError?: boolean;
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onDismiss: (id: string) => void;
@@ -17,7 +20,7 @@ interface NotificationCenterProps {
   onActivate: (notification: LauncherNotification) => void;
 }
 
-const groupNames = ["Now", "Today", "Earlier"] as const;
+const groupNames: NotificationGroupKey[] = ["now", "today", "earlier"];
 
 function NotificationIcon({ severity }: { severity: LauncherNotification["severity"] }) {
   if (severity === "success") return <CircleCheck size={16} />;
@@ -31,13 +34,23 @@ function timestampIso(timestamp: number) {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
-export function NotificationCenter({ notifications, onMarkRead, onMarkAllRead, onDismiss, onClear, onActivate }: NotificationCenterProps) {
+export function NotificationCenter({ notifications, storageError = false, onMarkRead, onMarkAllRead, onDismiss, onClear, onActivate }: NotificationCenterProps) {
+  const { t, i18n } = useTranslation("notifications");
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const panelPresence = useMotionPresence(open, "fast");
   const unreadCount = unreadNotificationCount(notifications);
-  const badgeLabel = unreadBadgeLabel(unreadCount);
+  const rawBadgeLabel = unreadBadgeLabel(unreadCount);
+  const numberFormatter = new Intl.NumberFormat(i18n.resolvedLanguage ?? i18n.language);
+  const badgeLabel = rawBadgeLabel === "9+"
+    ? t("controls.badgeOverflow", { count: numberFormatter.format(9) })
+    : rawBadgeLabel ? numberFormatter.format(Number(rawBadgeLabel)) : null;
   const now = Date.now();
+  const presentedNotifications = notifications.map((notification) => ({
+    notification,
+    presentation: presentNotification(notification, (key, params) => t(key, params ?? {})),
+  }));
+  const unresolvedCount = presentedNotifications.filter(({ presentation }) => presentation.translationUnavailable).length;
 
   useEffect(() => {
     if (!open) return;
@@ -58,6 +71,7 @@ export function NotificationCenter({ notifications, onMarkRead, onMarkAllRead, o
   const activate = (notification: LauncherNotification) => {
     if (!notification.read) onMarkRead(notification.id);
     if (notification.action || notification.instanceId) onActivate(notification);
+    setOpen(false);
   };
 
   return (
@@ -65,8 +79,8 @@ export function NotificationCenter({ notifications, onMarkRead, onMarkAllRead, o
       <button
         type="button"
         className="notification-center-trigger"
-        aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
-        data-tooltip="Notifications"
+        aria-label={unreadCount ? t("controls.triggerUnread", { count: unreadCount }) : t("controls.trigger")}
+        data-tooltip={t("controls.trigger")}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="notification-center-panel"
@@ -82,36 +96,55 @@ export function NotificationCenter({ notifications, onMarkRead, onMarkAllRead, o
         aria-hidden={panelPresence.isInert || undefined}
         inert={panelPresence.isInert}
         role="dialog"
-        aria-label="Notifications"
+        aria-label={t("controls.title")}
       >
         <header className="notification-panel-header">
-          <div><h2>Notifications</h2><span>{unreadCount ? `${unreadCount} unread` : "All caught up"}</span></div>
-          <button type="button" className="notification-icon-button" onClick={() => setOpen(false)} aria-label="Close notifications"><X size={16} /></button>
+          <div>
+            <h2>{t("controls.title")}</h2>
+            <span>{unreadCount ? t("controls.unread", { count: unreadCount }) : t("controls.caughtUp")}</span>
+            {unresolvedCount ? <span>{t("unresolved", { count: unresolvedCount })}</span> : null}
+          </div>
+          <button type="button" className="notification-icon-button" onClick={() => setOpen(false)} aria-label={t("controls.close")}><X size={16} /></button>
         </header>
+        {storageError ? <p className="notification-entry-context" role="alert">{t("controls.storageError")}</p> : null}
         <div className="notification-panel-tools">
-          <button type="button" onClick={onMarkAllRead} disabled={!unreadCount}><CheckCheck size={14} />Mark all as read</button>
-          <button type="button" onClick={onClear} disabled={!notifications.length}><Trash2 size={14} />Clear all</button>
+          <button type="button" onClick={onMarkAllRead} disabled={!unreadCount}><CheckCheck size={14} />{t("controls.markAllRead")}</button>
+          <button type="button" onClick={onClear} disabled={!notifications.length}><Trash2 size={14} />{t("controls.clearAll")}</button>
         </div>
         <div className="notification-list" aria-live="polite">
-          {!notifications.length ? <div className="notification-empty"><Bell size={18} /><strong>No notifications</strong><span>You're all caught up.</span></div> : groupNames.map((groupName) => {
-            const grouped = notifications.filter((notification) => notificationGroup(notification.timestamp, now) === groupName);
+          {!notifications.length ? <div className="notification-empty"><Bell size={18} /><strong>{t("controls.noNotifications")}</strong><span>{t("controls.emptyMessage")}</span></div> : groupNames.map((groupName) => {
+            const grouped = presentedNotifications.filter(({ notification }) => notificationGroup(notification.timestamp, now) === groupName);
             if (!grouped.length) return null;
-            return <section className="notification-group" key={groupName} aria-label={groupName}>
-              <h3>{groupName}</h3>
-              {grouped.map((notification) => <article className={`notification-entry ${notification.read ? "read" : "unread"}`} key={notification.id}>
+            return <section className="notification-group" key={groupName} aria-label={t(`groups.${groupName}`)}>
+              <h3>{t(`groups.${groupName}`)}</h3>
+              {grouped.map(({ notification, presentation }) => {
+                const relativeTime = relativeNotificationTime(notification.timestamp, now);
+                return <article className={`notification-entry ${notification.read ? "read" : "unread"}`} key={notification.id}>
                 <span className={`notification-entry-icon ${notification.severity}`} aria-hidden="true"><NotificationIcon severity={notification.severity} /></span>
-                <button type="button" className="notification-entry-main" onClick={() => activate(notification)} aria-label={`${notification.read ? "View" : "Mark as read and view"}: ${notification.title}`}>
-                  <span className="notification-entry-heading">{notification.title}{!notification.read ? <i aria-label="Unread" /> : null}</span>
-                  <span className="notification-entry-message">{notification.message}</span>
+                <button
+                  type="button"
+                  className="notification-entry-main"
+                  onClick={() => activate(notification)}
+                  aria-label={t(notification.read ? "accessibility.viewEntry" : "accessibility.markAndViewEntry", { title: presentation.title })}
+                >
+                  <span className="notification-entry-heading">
+                    {presentation.title}
+                    {!notification.read ? <i aria-label={t("controls.unreadIndicator")} /> : null}
+                  </span>
+                  {presentation.translationUnavailable
+                    ? <span className="notification-entry-context">{t("translationUnavailable")}</span>
+                    : null}
+                  <span className="notification-entry-message">{presentation.message}</span>
                   {notification.instanceName ? <span className="notification-entry-context">{notification.instanceName}</span> : null}
-                  <time dateTime={timestampIso(notification.timestamp)}>{relativeNotificationTime(notification.timestamp, now)}</time>
+                  <time dateTime={timestampIso(notification.timestamp)}>{t(relativeTime.key, relativeTime.params ?? {})}</time>
                 </button>
                 <div className="notification-entry-actions">
-                  {notification.action ? <button type="button" onClick={() => activate(notification)}>{notification.action.label}</button> : null}
-                  {!notification.read ? <button type="button" className="notification-icon-button" onClick={() => onMarkRead(notification.id)} aria-label="Mark as read"><Check size={14} /></button> : null}
-                  <button type="button" className="notification-icon-button" onClick={() => onDismiss(notification.id)} aria-label="Dismiss notification"><X size={14} /></button>
+                  {notification.action ? <button type="button" onClick={() => activate(notification)}>{presentation.actionLabel}</button> : null}
+                  {!notification.read ? <button type="button" className="notification-icon-button" onClick={() => onMarkRead(notification.id)} aria-label={t("controls.markAsRead")}><Check size={14} /></button> : null}
+                  <button type="button" className="notification-icon-button" onClick={() => onDismiss(notification.id)} aria-label={t("controls.dismiss")}><X size={14} /></button>
                 </div>
-              </article>)}
+              </article>;
+              })}
             </section>;
           })}
         </div>

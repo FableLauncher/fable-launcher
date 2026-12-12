@@ -1,53 +1,66 @@
-﻿# fable-launcher
+<h1 align="center"><img src="src/assets/branding/fable-logo-transparent.png" alt="Fable Launcher logo" height="38" align="middle"> &nbsp; Fable Launcher</h1>
 
-# Tauri + React + Typescript
+<p align="center">By&nbsp;<img src="src/assets/branding/wisp-studios.png" alt="Wisp Studios logo" height="32" align="middle">&nbsp;<strong>Wisp Studios</strong></p>
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+<p align="center">A desktop launcher for managing and playing Minecraft: Java Edition.</p>
 
-## License
+<p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a></p>
 
-Original first-party code for Fable Launcher is licensed under Apache-2.0; see [LICENSE](./LICENSE) and [NOTICE](./NOTICE). Third-party dependencies and assets remain under their respective licenses and attributions.
+## About
 
-## Discord Rich Presence
+Fable Launcher brings Minecraft: Java Edition instance management, mod discovery, account profiles, and appearance tools together in a native desktop application built with Tauri, Rust, React, and TypeScript.
 
-Fable Launcher uses the MIT-licensed [`discord-rich-presence`](https://crates.io/crates/discord-rich-presence) Rust crate to publish activities through the Discord desktop client's local IPC. Rich Presence is enabled by default in **Settings â†’ Discord** and never starts Discord or requests a bot token. Existing settings that explicitly store `discordRichPresenceEnabled: false` remain disabled.
+The checked-in release configuration targets Windows NSIS installers. The repository does not establish other operating systems as supported release targets.
 
-The Discord application identifier is defined once as `DISCORD_APPLICATION_ID` in `src-tauri/src/discord_presence.rs`. The configured public Application ID is `1560613234812264458`; replace that value only when changing the Discord application.
+## Features
 
-To configure and test the Discord application:
+- Create, organize, launch, import, export, and manage separate Minecraft instances.
+- Install and manage Fabric, Forge, NeoForge, and Quilt loader versions.
+- Browse and install compatible mods, modpacks, resource packs, shaders, and data packs from Modrinth.
+- Sign in with a Microsoft account or create an offline local profile.
+- Manage Minecraft profile skins and capes, with local appearance options for offline profiles.
+- Manage Java runtimes, storage, and launcher preferences from Settings.
 
-1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications).
-2. Copy its **Application ID** (not a bot token) into `DISCORD_APPLICATION_ID`.
-3. In the application's Rich Presence assets, upload `src/assets/fable-logo.jpeg` and set its asset key to `fable_flame` to match `FABLE_ASSET_KEY` in `src-tauri/src/discord_presence.rs`.
-4. Run the desktop launcher with the Discord desktop client open. Rich Presence is enabled by default; use **Settings â†’ Discord â†’ Show Fable Launcher activity** to change it.
-5. Confirm Discord shows **Playing Fable Launcher** and the browsing/preparing/playing state. Start and exit a Minecraft instance from Fable to verify game-state transitions.
+## Screenshots
 
-The Rich Presence integration test suite uses a mocked IPC connection. A real activity requires a locally running Discord desktop client and a registered application with its uploaded asset.
+No product screenshots are currently checked into this repository.
 
-## Secure Auto-Updates
+## Getting started
 
-Fable Launcher is being prepared for the official Tauri v2 updater using signed Windows NSIS bundles. Runtime updating is disabled unless an updater-enabled build is explicitly configured with a Tauri public verification key; the current fixed-tag releases do not yet contain compatible signed updater artifacts. Review [docs/secure-updates.md](./docs/secure-updates.md) for exact channel pointers, key provisioning, and release setup.
+Development is currently documented for Windows, the configured release target. Install [Git for Windows](https://git-scm.com/download/win), [Node.js](https://nodejs.org/en/download) (`^20.19.0` or `>=22.12.0`), [Rust](https://www.rust-lang.org/tools/install), the [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/), and the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). See the [complete development setup guide](docs/guides/development.md) for prerequisites and troubleshooting.
 
-## Modrinth Download URL Policy
+```powershell
+git clone https://github.com/FableLauncher/fable-launcher.git
+Set-Location fable-launcher
+npm ci
+npm run tauri dev
+```
 
-Modrinth project files, project icons, and `.mrpack` file downloads are accepted only from `https://cdn.modrinth.com` on the standard HTTPS port. Redirects are followed manually (up to five), and every target is checked against the same host policy. The launcher resolves each target, rejects non-public IPv4/IPv6 addresses, and pins the checked addresses for that request to prevent DNS rebinding. These guarded requests bypass configured HTTP proxies so the connection uses the addresses that were validated.
+## Building
 
-External download mirrors embedded in `.mrpack` indexes are not currently allowlisted and will be rejected. Supporting additional hosts requires reviewing and explicitly adding each trusted hostname.
+For version checks, Windows NSIS and Inno Setup builds, artifact locations, and signing status, follow the [production release guide](docs/building-release.md).
 
-## Skins and Capes
+## Contributing
 
-Microsoft account cosmetics are read from the authenticated Minecraft Java profile. Applying a custom skin is a separate, explicitly confirmed operation that uploads the selected PNG to that profile; owned cape activation and hiding use Minecraft's profile cape operations. Imported capes remain local previews and are never uploaded as official capes. Authentication tokens stay in the Rust backend and existing secure credential storage.
+Issues and focused pull requests are welcome. Read the [contribution guide](docs/guides/contributing.md) and run the relevant project tests and checks before opening a pull request.
 
-Offline local skins and capes use a checksum-pinned Authlib-Injector Java agent and a per-launch loopback Yggdrasil texture service; no Minecraft skin mod is installed. Exact Minecraft-version, loader, Java-runtime, and in-game rendering compatibility has not yet been smoke-tested. Microsoft profiles never use this local appearance integration. See [docs/skins-and-capes.md](./docs/skins-and-capes.md) for the protocol, agent provenance, limitations, and native-app verification checklist.
+## Forking
 
-## System Tray and Game Window Behavior
+To maintain an independent version, fork this repository and review its product identity, Tauri identifier, icons, release settings, update configuration, and third-party service identifiers. The [forking guide](docs/guides/contributing.md#fork-the-project) covers the workflow and configuration considerations.
 
-Fable Launcher creates one native Tauri system-tray icon using the configured application flame icon. Its menu restores or hides the existing window, or explicitly quits the application. **Settings â†’ Application Behavior** controls minimizing on window close, minimizing after a confirmed Minecraft process start, and restoring after all Fable-launched Minecraft processes exit. These preferences default to enabled and are independently configurable. Manually hiding or closing the launcher does not cause a game-exit restore.
+## Documentation
 
-The Tauri single-instance plugin forwards a repeated launch to the existing process and restores its main window. Tray startup failures are logged and leave ordinary window-close behavior available.
+Start at the [documentation index](docs/README.md) for development, release-building, contribution, and forking guidance.
 
-Legacy settings receive the enabled defaults for missing tray and Discord fields. A saved Discord `false` is preserved: older releases used that value both as the default and for explicit opt-outs, so those cases cannot be distinguished safely for a one-time migration.
+## Support and community
 
-## Recommended IDE Setup
+- [Report a bug or request a feature](https://github.com/FableLauncher/fable-launcher/issues)
+- [Join the Fable Launcher Discord community](https://discord.gg/Y8EMzETV2U)
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## License and attribution
+
+Fable Launcher's original first-party code and original assets are copyright 2026 Wisp Studios. Fable Launcher is distributed under the Apache License 2.0 (Apache-2.0); see [LICENSE](LICENSE) for the complete terms. This attribution covers only original project material and does not claim ownership of third-party dependencies or externally sourced material, which remain subject to their own terms and attributions. [`NOTICE`](NOTICE) records the project's attribution scope.
+
+## Acknowledgements
+
+Fable Launcher is built with [Tauri](https://tauri.app/), [Rust](https://www.rust-lang.org/), [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), and [Vite](https://vite.dev/). It integrates with Modrinth for content discovery and Discord Rich Presence. These projects, services, and their marks belong to their respective owners.

@@ -1,0 +1,10 @@
+{
+    "INSTANCE_INSTALL_FAILED": "Não foi possível instalar a instância {{instanceName}}.",
+    "LAUNCHER_PROFILE_DIRECTORY_MISSING": "O launcher foi detectado, mas a pasta de perfis está ausente.",
+    "LAUNCHER_PROFILE_DIRECTORY_INACCESSIBLE": "O launcher foi detectado, mas não foi possível acessar a pasta de perfis.",
+    "LAUNCHER_PROFILES_NOT_FOUND": "Nenhum perfil foi encontrado nos dados deste launcher.",
+    "LAUNCHER_METADATA_INVALID": "Os metadados do perfil do launcher são inválidos ou não puderam ser lidos.",
+    "LAUNCHER_FORMAT_UNSUPPORTED": "Este formato de perfil do launcher não é compatível.",
+    "LAUNCHER_DISCOVERY_FAILED": "Não foi possível procurar perfis. Atualize a busca ou escolha a pasta de perfis do launcher.",
+    "unexpectedError": "Ocorreu um erro inesperado."
+}

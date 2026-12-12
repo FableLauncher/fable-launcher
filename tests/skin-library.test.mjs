@@ -45,7 +45,7 @@ const skins = [
 ];
 
 test("skins section exposes only My Skins, Capes, and Browse in order", () => {
-  assert.deepEqual(SKIN_TABS.map(({ label }) => label), ["My Skins", "Capes", "Browse"]);
+  assert.deepEqual(SKIN_TABS.map(({ id }) => id), ["my-skins", "capes", "browse"]);
   assert.equal(SKIN_TABS.some(({ label }) => label === "History"), false);
 });
 
@@ -131,7 +131,7 @@ test("Add Skin stays first in Saved Skins and uses the validated native drop sta
   const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
   const savedSection = skinsPage.slice(skinsPage.indexOf('id="saved-skins-content"'), skinsPage.indexOf('id="default-skins-toggle"'));
   assert.match(savedSection, /className="skin-import-tile"/);
-  assert.match(savedSection, /className="skin-import-title">Add Skin/);
+  assert.match(savedSection, /className="skin-import-title"\>\{t\("skins\.addSkin"\)\}/);
   assert.doesNotMatch(savedSection, /skin-import-hint|Drag and drop a skin file/);
   assert.ok(savedSection.indexOf('className="skin-import-tile"') < savedSection.indexOf("filteredSkins.map"));
   assert.match(theme, /\.app-shell \.skin-import-tile\s*\{[^}]*height:\s*234px/s);
@@ -315,7 +315,7 @@ test("Saved Skin action menu stays on active cards while Default Skin cards omit
   assert.match(theme, /\.app-shell \.skin-card-menu-trigger\s*\{[^}]*pointer-events:\s*none/s);
   assert.match(theme, /\.app-shell \.skin-card:hover \.skin-card-menu-trigger/);
   assert.doesNotMatch(defaultCards, /onMenuToggle|menuExpanded/);
-  assert.match(skinsPage, /role="menuitem" onClick=\{\(\) => startRename\(activeMenuSkinId\)\}>Rename/);
+  assert.match(skinsPage, /role="menuitem" onClick=\{\(\) => startRename\(activeMenuSkinId\)\}>\{t\("skins\.rename"\)\}/);
   assert.match(skinsPage, /role="menuitem" className="danger" onClick=\{\(\) => \{ setRemoveSkinId\(activeMenuSkinId\)/);
 });
 
@@ -339,9 +339,9 @@ test("Saved Skin model editing updates persisted metadata without replacing the 
   const service = readFileSync(new URL("../src-tauri/src/skins.rs", import.meta.url), "utf8");
   assert.doesNotMatch(card, /Pencil|skin-card-model-edit-trigger|skin-model-edit-popover/);
   assert.match(preview, /className="skin-preview-model-edit-trigger"/);
-  assert.match(preview, /aria-label=\{`Edit model type for \$\{modelEditName\}`\}/);
-  assert.match(preview, /Wide \(Classic\)/);
-  assert.match(preview, /Slim \(Alex\)/);
+  assert.match(preview, /t\("skins\.preview\.editModelAria"/);
+  assert.match(preview, /t\("skins\.preview\.wideClassic"\)/);
+  assert.match(preview, /t\("skins\.preview\.slimAlex"\)/);
   assert.match(skinsPage, /modelEditName=\{selectedSkin\?\.name \?\? null\}/);
   assert.match(skinsPage, /onModelChange=\{selectedSkin \? \(model\) => updateSavedSkinModel\(selectedSkin\.id, model\) : undefined\}/);
   const browser = readFileSync(new URL("../src/components/skins/MosaicaryBrowser.tsx", import.meta.url), "utf8");
@@ -356,7 +356,7 @@ test("Mosaicary Browse keeps the preview focused and provider credit in the head
   const browser = readFileSync(new URL("../src/components/skins/MosaicaryBrowser.tsx", import.meta.url), "utf8");
   const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
   const previewDetails = browser.slice(browser.indexOf("<div className=\"mosaicary-selected-details\">"), browser.indexOf("<section className=\"mosaicary-browser-panel\""));
-  assert.match(skinsPage, /className="skins-heading-brand"[\s\S]*Powered by Mosaicary/);
+  assert.match(skinsPage, /className="skins-heading-brand"[\s\S]*t\("skins\.poweredBy"\)/);
   assert.doesNotMatch(previewDetails, /mosaicary-skin-metadata|mosaicary-credit|mosaicary-powered|mosaicary-license/);
   assert.match(previewDetails, /className="mosaicary-skin-identity"/);
   assert.match(previewDetails, /mosaicary-apply-button/);
@@ -402,9 +402,9 @@ test("Microsoft application success shares a 3, 2, 1 countdown and enforces the 
   assert.equal(cooldown.tryBegin("microsoft-a", 101), false);
   cooldown.complete("microsoft-a", { kind: "success" }, 200);
 
-  assert.equal(cooldown.snapshot("microsoft-a", 200).message, "Please wait 3 seconds...");
-  assert.equal(cooldown.snapshot("microsoft-a", 1_200).message, "Please wait 2 seconds...");
-  assert.equal(cooldown.snapshot("microsoft-a", 2_200).message, "Please wait 1 second...");
+  assert.equal(cooldown.snapshot("microsoft-a", 200).message, "SKIN_COOLDOWN_WAIT");
+  assert.equal(cooldown.snapshot("microsoft-a", 1_200).message, "SKIN_COOLDOWN_WAIT");
+  assert.equal(cooldown.snapshot("microsoft-a", 2_200).message, "SKIN_COOLDOWN_WAIT");
   assert.equal(cooldown.tryBegin("microsoft-a", 3_199), false);
   assert.equal(cooldown.snapshot("microsoft-a", 3_200).message, null);
   assert.equal(cooldown.tryBegin("microsoft-a", 3_200), true);
@@ -415,8 +415,8 @@ test("HTTP 429 Retry-After extends the same account cooldown", () => {
   assert.equal(cooldown.tryBegin("microsoft-a", 0), true);
   cooldown.complete("microsoft-a", { kind: "rate-limited", retryAfterMs: 12_000 }, 250);
 
-  assert.equal(cooldown.snapshot("microsoft-a", 250).message, "Please wait 12 seconds...");
-  assert.equal(cooldown.snapshot("microsoft-a", 10_250).message, "Please wait 2 seconds...");
+  assert.equal(cooldown.snapshot("microsoft-a", 250).message, "SKIN_COOLDOWN_WAIT");
+  assert.equal(cooldown.snapshot("microsoft-a", 10_250).message, "SKIN_COOLDOWN_WAIT");
   assert.equal(cooldown.snapshot("microsoft-a", 12_250).blocked, false);
 });
 
@@ -424,7 +424,7 @@ test("a profile-refresh 429 shares its server wait across application actions fo
   const cooldown = new MicrosoftApplicationCooldownManager();
   cooldown.noteRateLimit("microsoft-a", 12_000, 500);
 
-  assert.equal(cooldown.snapshot("microsoft-a", 500).message, "Please wait 12 seconds...");
+  assert.equal(cooldown.snapshot("microsoft-a", 500).message, "SKIN_COOLDOWN_WAIT");
   assert.equal(cooldown.tryBegin("microsoft-a", 501), false);
   assert.equal(cooldown.snapshot("microsoft-b", 501).blocked, false);
 });
@@ -434,7 +434,7 @@ test("an application failure still observes the minimum interval before another 
   assert.equal(cooldown.tryBegin("microsoft-a", 0), true);
   cooldown.complete("microsoft-a", { kind: "failure" }, 500);
 
-  assert.equal(cooldown.snapshot("microsoft-a", 500).message, "Please wait 3 seconds...");
+  assert.equal(cooldown.snapshot("microsoft-a", 500).message, "SKIN_COOLDOWN_WAIT");
   assert.equal(cooldown.tryBegin("microsoft-a", 2_999), false);
   assert.equal(cooldown.tryBegin("microsoft-a", 3_000), true);
 });
@@ -448,7 +448,7 @@ test("one in-flight application blocks duplicates across sections while account 
   assert.equal(cooldown.snapshot("microsoft-b", 1).applying, false);
   cooldown.complete("microsoft-a", { kind: "success" }, 2);
   assert.equal(cooldown.snapshot("microsoft-b", 2).message, null);
-  assert.equal(cooldown.snapshot("microsoft-a", 2).message, "Please wait 3 seconds...");
+  assert.equal(cooldown.snapshot("microsoft-a", 2).message, "SKIN_COOLDOWN_WAIT");
 });
 
 test("Minecraft Services rate-limit errors preserve the actual endpoint and retry duration", () => {
@@ -459,7 +459,7 @@ test("Minecraft Services rate-limit errors preserve the actual endpoint and retr
   assert.deepEqual(parseMinecraftRateLimitError(error), {
     endpoint: "https://api.minecraftservices.com/minecraft/profile",
     retryAfterMs: 12_000,
-    message: "Minecraft is rate limiting profile refresh requests at https://api.minecraftservices.com/minecraft/profile.",
+    message: "MINECRAFT_RATE_LIMIT",
   });
   assert.equal(parseMinecraftRateLimitError(new Error("Skin image is invalid.")), null);
 });
@@ -481,7 +481,7 @@ test("Skins, Capes, and Browse share one application cooldown and guarded reques
 
 test("skin Apply button asks for a skin when an account has no selection", () => {
   const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
-  assert.match(skinsPage, /!accountId\s*\? "Select account"\s*:\s*!currentSkinSelectionKey\s*\? "Select a skin"/);
+  assert.match(skinsPage, /!accountId\s*\?\s*t\("skins\.apply\.selectAccount"\)\s*:\s*!currentSkinSelectionKey\s*\?\s*t\("skins\.apply\.selectSkin"\)/);
 });
 
 test("Offline accounts can apply locally while Microsoft uploads require a verified profile", () => {
@@ -602,14 +602,14 @@ test("Browse keeps Microsoft uploads verified and supports local Offline applica
   assert.match(browser, /getSkinApplicationMode\(activeAccount, isTauri\(\)\)/);
   assert.match(browser, /applyInFlightRef\.current/);
   assert.match(browser, /variant=\{skinIsApplied \? "secondary" : "primary"\}/);
-  assert.match(browser, /applyBusy \? "Applying\.\.\."/);
-  assert.match(browser, /skinIsApplied \? "Applied"/);
-  assert.match(browser, /applyState\.phase === "failed" \? "Retry Apply"/);
+  assert.match(browser, /applyBusy \? t\("skins\.apply\.applying"\)/);
+  assert.match(browser, /skinIsApplied \? t\("skins\.apply\.applied"\)/);
+  assert.match(browser, /applyState\.phase === "failed" \? t\("skins\.apply\.retry"\)/);
   assert.match(browser, /activeMinecraftSkin\?\.savedSkinId === activeSavedEntry\.id/);
   assert.match(browser, /activeLocalSkinId === activeSavedEntry\.id/);
   assert.match(browser, /currentSelection\.preview\.textureDataUrl === activeMinecraftSkin\.textureDataUrl/);
-  assert.match(browser, /requiresMicrosoftSignIn \? "Sign in to apply"/);
-  assert.match(browser, /requiresAccountSelection \? "Select account"/);
+  assert.match(browser, /requiresMicrosoftSignIn \? t\("skins\.apply\.signIn"\)/);
+  assert.match(browser, /requiresAccountSelection \? t\("skins\.apply\.selectAccount"\)/);
   assert.match(browser, /let saved = activeSavedEntry/);
   assert.match(browser, /if \(!saved\) saved = await saveSelection\(selection, selectedModel\)/);
   assert.doesNotMatch(browser, /Choose Classic or Slim|Choose model/);
@@ -633,7 +633,7 @@ test("Browse keeps Microsoft uploads verified and supports local Offline applica
   assert.doesNotMatch(savedSelectionHandler, /apply_minecraft_skin|apply_offline_skin/);
   assert.doesNotMatch(defaultSelectionHandler, /apply_minecraft_default_skin|apply_offline_skin/);
   assert.match(skinsPage, /skinApplicationPhase === "applying"/);
-  assert.match(skinsPage, /skinApplicationPhase === "failed"\s*\? "Retry Apply"/);
+  assert.match(skinsPage, /skinApplicationPhase === "failed"\s*\?\s*t\("skins\.apply\.retry"\)/);
   assert.match(rust, /pub fn select_skin\(/);
   assert.match(offlineAppearance, /local_appearance_textures\(app, profile\)/);
   assert.match(rust, /Local profile appearance delivery is restricted to offline accounts\./);
@@ -644,17 +644,17 @@ test("Capes are Microsoft-only and expose no local import or management commands
   const capeSection = readFileSync(new URL("../src/components/skins/CapeLibrarySection.tsx", import.meta.url), "utf8");
   const tauriCommands = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
   const capeService = readFileSync(new URL("../src-tauri/src/skins.rs", import.meta.url), "utf8");
-  assert.match(capeSection, /Sign in to view your capes/);
-  assert.match(capeSection, /Minecraft capes are linked to your Microsoft account/);
-  assert.match(capeSection, /No capes found/);
-  assert.match(capeSection, /Your Minecraft account does not currently have any owned capes\./);
+  assert.match(capeSection, /capes\.signInPrompt/);
+  assert.match(capeSection, /capes\.signInHelp/);
+  assert.match(capeSection, /capes\.noCapes/);
+  assert.match(capeSection, /capes\.noCapesHelp/);
   assert.match(capeSection, /if \(!accountId \|\| !canLoadCapes \|\| !isTauri\(\)\)/);
   assert.match(capeSection, /libraryState\?\.accountId === accountId/);
   assert.match(capeSection, /activeAccountId\.current !== forAccountId/);
   assert.match(capeSection, /sync_minecraft_capes/);
   assert.match(capeSection, /select_cape/);
   assert.match(capeSection, /apply_cape/);
-  assert.match(capeSection, /Selection changes the preview/);
+  assert.match(capeSection, /capes\.runtimeNote/);
   const capeSelectionCommand = capeService.slice(capeService.indexOf("pub async fn select_cape"), capeService.indexOf("fn valid_cape_texture_url"));
   assert.match(capeSelectionCommand, /set_selected_official_cape/);
   assert.doesNotMatch(capeSelectionCommand, /set_official_cape\(/);

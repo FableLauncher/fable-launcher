@@ -22,6 +22,7 @@ import {
   isNewerVersion,
   shouldBlockLauncherStartupForInnoUpdate,
 } from "../src/features/updates/model.ts";
+import { getDevelopmentUpdateCheckOverride } from "../src/features/updates/inno.ts";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
@@ -107,6 +108,17 @@ test("an unavailable release feed does not block startup but update validation f
   assert.equal(shouldBlockLauncherStartupForInnoUpdate({ status: "upToDate", errorCode: null }), false);
 });
 
+test("development update-check override is isolated and mock responses remain non-blocking", () => {
+  assert.equal(getDevelopmentUpdateCheckOverride(false, "upToDate", "0.3.4", "beta"), null);
+  assert.equal(getDevelopmentUpdateCheckOverride(true, undefined, "0.3.4", "beta"), null);
+  const mocked = getDevelopmentUpdateCheckOverride(true, "upToDate", "0.3.4", "beta");
+  assert.equal(mocked.status, "upToDate");
+  assert.equal(mocked.installedVersion, "0.3.4");
+  assert.equal(mocked.channel, "beta");
+  assert.equal(mocked.errorCode, null);
+  assert.equal(shouldBlockLauncherStartupForInnoUpdate(mocked), false);
+});
+
 test("launcher update download sizes use decimal MB and GB without inventing unknown totals", () => {
   assert.equal(formatDownloadSize(12_400_000), "12.4 MB");
   assert.equal(formatDownloadSize(1_250_000_000), "1.3 GB");
@@ -176,33 +188,6 @@ test("updater-enabled builds fail closed when signing configuration is missing",
   assert.match(result.stderr, /Updater enablement requires FABLE_TAURI_UPDATER_PUBLIC_KEY_PATH/);
 });
 
-test("signed release script requires signing and copies only matching versioned NSIS artifacts", async () => {
-  const script = await read("../build-signed-release.cmd");
-  assert.match(script, /if not defined FABLE_TAURI_UPDATER_PUBLIC_KEY_PATH/);
-  assert.match(script, /if not defined TAURI_SIGNING_PRIVATE_KEY/);
-  assert.match(script, /set "FABLE_TAURI_UPDATER_ENABLED=1"/);
-  assert.match(script, /scripts\\extract-app-version\.mjs version/);
-  assert.match(script, /scripts\\extract-app-version\.mjs beta/);
-  assert.match(script, /RELEASE_BETA/);
-  assert.match(script, /INSTALLER=Fable Launcher_%RELEASE_VERSION%_x64-setup\.exe/);
-  assert.match(script, /npm run tauri build -- --bundles nsis --features custom-protocol/);
-  assert.match(script, /fc \/b/);
-  assert.match(script, /Refusing to overwrite/);
-  assert.doesNotMatch(script, /TAURI_SIGNING_PRIVATE_KEY_PASSWORD=.*[^%]/);
-  const nsisBuild = script.indexOf("npm run tauri build -- --bundles nsis --features custom-protocol");
-  const innoBuild = script.indexOf("Building isolated Inno launcher binaries with the Tauri updater disabled");
-  assert.ok(nsisBuild > 0);
-  assert.ok(innoBuild > nsisBuild);
-  assert.match(script, /set "FABLE_TAURI_UPDATER_ENABLED=1"/);
-  assert.match(script, /set "INNO_TARGET_DIR=%~dp0src-tauri\\target-inno"/);
-  assert.match(script, /set "CARGO_TARGET_DIR=%INNO_TARGET_DIR%"[\s\S]*?set "FABLE_TAURI_UPDATER_ENABLED=0"[\s\S]*?--bin fable-launcher/);
-  assert.match(script, /set "FABLE_INNO_APP_DIR=%INNO_BINARY_DIR%"/);
-  assert.match(script, /if not exist "%BUNDLE_DIR%\\%SIGNATURE%"/);
-  assert.match(script, /fc \/b "%BUNDLE_DIR%\\%SIGNATURE%"/);
-  assert.match(script, /INNO_INSTALLER_SHA256/);
-  assert.doesNotMatch(script, /FABLE_INNO_SIGNTOOL_PATH|FABLE_INNO_CERT_SHA1|FABLE_INNO_EXPECTED_PUBLISHER_SUBJECT|FABLE_INNO_TIMESTAMP_URL|Get-AuthenticodeSignature/);
-});
-
 test("manual Inno installer is separate, versioned, and preserves user data", async () => {
   const script = await read("../installer/FableLauncher-Inno.iss");
   assert.match(script, /#define AppIdentifier "com\.fablelauncher\.app"/);
@@ -225,12 +210,11 @@ test("manual Inno installer is separate, versioned, and preserves user data", as
   assert.match(script, /#define AppBinaryDir GetEnv\("FABLE_INNO_APP_DIR"\)/);
   assert.match(script, /Source: "\{#AppBinaryDir\}\\fable-launcher\.exe"/);
   assert.match(script, /InitializeSetup\(\)/);
-  assert.match(script, /MB_YESNO/);
+  assert.match(script, /MB_OK/);
+  assert.match(script, /ConflictingInstallationAtDefaultDirectory\(\)/);
   assert.match(script, /function ExistingManualInstallationMatchesAppDir\(\)/);
-  assert.doesNotMatch(script, /ExistingInstallationDetected\(\) and not ExistingManualInstallationMatchesAppDir\(\)/);
-  assert.match(script, /function ConflictingInstallationAtDirectory\(const TargetDirectory: String\)/);
-  assert.match(script, /Continue to replace the launcher, updater helper, and icon in place/);
-  assert.doesNotMatch(script, /DirExists\(ExpandConstant\('\{localappdata\}\\Fable Launcher Manual'\)\)/);
+  assert.match(script, /A different Fable Launcher installation already occupies/);
+  assert.match(script, /This manual installer will not overwrite or replace/);
   assert.doesNotMatch(script, /(?:AppName|AppVerName|UninstallDisplayName)=.*Manual|\{auto(?:programs|desktop)\}\\Fable Launcher Manual/);
   assert.doesNotMatch(script, /\[UninstallDelete\]/);
   assert.doesNotMatch(script, /com\.fablelauncher\.app_is1.*Uninstall/);
@@ -365,10 +349,10 @@ test("the initial updater check gates startup while manual checks keep the share
   assert.doesNotMatch(manualCheck, /automaticUpdateChecksEnabled/);
   assert.match(settings, /APP_VERSION\.version/);
   assert.match(settings, /APP_VERSION\.beta/);
-  assert.match(settings, /innoUpdate\.message \?\? "You're using the latest version\."/);
+  assert.match(settings, /t\("ui\.latestVersion"\)/);
   assert.match(settings, /get_application_info/);
-  assert.match(settings, /Architecture/);
-  assert.match(settings, /Operating system/);
+  assert.match(settings, /t\("ui\.architecture"\)/);
+  assert.match(settings, /t\("ui\.operatingSystem"\)/);
   assert.doesNotMatch(settings, /signed Tauri updater key|Inno channel|Inno updater/i);
   assert.match(native, /if state\.busy/);
   assert.match(native, /pub async fn check_for_inno_updates/);
@@ -395,21 +379,23 @@ test("the initial updater check gates startup while manual checks keep the share
   assert.doesNotMatch(native, /InstallerHandoffAcceptance|wait_for_helper_acceptance|handoff_record_written/);
   assert.match(native, /\.join\("inno-update"\)\.join\("diagnostics"\)/);
   assert.match(screen, /formatDownloadProgress\(updateProgress\.downloadedBytes, updateProgress\.totalBytes\)/);
-  assert.match(screen, /Downloading update\.\.\./);
-  assert.match(screen, /Verifying update\.\.\./);
-  assert.match(screen, /Preparing update\.\.\./);
-  assert.match(screen, /Installing update\.\.\./);
-  assert.match(screen, /Restarting Fable Launcher\.\.\./);
+  assert.match(screen, /startup\.downloadingUpdate/);
+  assert.match(screen, /startup\.verifyingUpdate/);
+  assert.match(screen, /startup\.preparingUpdate/);
+  assert.match(screen, /startup\.installingUpdate/);
+  assert.match(screen, /startup\.restarting/);
   assert.doesNotMatch(screen, /bytes downloaded|toLocaleString\(\)/);
   assert.match(screen, /progressValue = updatePercentage \?\? progress/);
   assert.match(screen, /updateProgress\.totalBytes !== null/);
-  assert.match(settings, /progress\.totalBytes === null \|\| progress\.percentage === null/);
+  assert.match(settings, /describeUpdateProgress\(innoUpdate, t, i18n\.language\)/);
   assert.match(screen, /aria-valuenow=\{indeterminate \? undefined : Math\.min\(progressValue, 100\)\}/);
-  assert.match(screen, /Checking for updates/);
+  assert.match(screen, /startup\.checkingUpdates/);
+  assert.match(app, /getDevelopmentUpdateCheckOverride/);
+  assert.match(app, /VITE_FABLE_UPDATE_CHECK_MODE/);
   assert.match(screen, /case "updateAvailable": return updateProgress\.message/);
   assert.match(screen, /updatePercentage === null/);
   assert.match(app, /innoUpdate\.status !== "failed"/);
-  assert.match(app, /innoUpdate\.message \?\? "The Fable Launcher update could not be completed\."/);
+  assert.match(app, /showAppToast\("updaterFailed", undefined, "error"\)/);
   assert.match(model, /"checkingUpdates"/);
   assert.match(model, /return stage === "checkingUpdates" \? "Checking for updates\.\.\." : "Starting launcher\.\.\."/);
   assert.doesNotMatch(app, /window\.setInterval\(checkAutomatically, 6 \* 60 \* 60 \* 1000\)[\s\S]*checkTauriForUpdates/);
@@ -417,26 +403,27 @@ test("the initial updater check gates startup while manual checks keep the share
 
 test("updater UI uses product wording and exposes honest download progress", async () => {
   const settings = await read("../src/pages/Settings.tsx");
+  const settingsCatalogue = JSON.parse(await read("../src/i18n/locales/en/settings.json"));
   const screen = await read("../src/components/layout/StartupScreen.tsx");
   const helper = await read("../src-tauri/src/bin/fable-launcher-updater.rs");
   assert.doesNotMatch(settings, /<[^>]*>[^<]*\bInno\b[^<]*</i);
   assert.doesNotMatch(settings, /signed Tauri updater key/i);
   assert.doesNotMatch(screen.replace(/^import .*$/gm, ""), /\bInno\b/);
   assert.doesNotMatch(helper, /The Inno installer|Inno Setup|manual Inno installation/i);
-  assert.match(settings, /App version, build, and update settings/);
+  assert.equal(settingsCatalogue.descriptions.About, "App version, build, and support information.");
   assert.match(settings, /get_application_info/);
   assert.match(screen, /formatDownloadProgress/);
   assert.match(screen, /total === null|formatDownloadProgress\(updateProgress\.downloadedBytes, updateProgress\.totalBytes\)/);
   assert.match(screen, /progressValue = updatePercentage \?\? progress/);
 });
 
-test("About manual checks share the startup coordinator and expose updater state", async () => {
+test("Privacy & Security manual checks share the startup coordinator and expose updater state", async () => {
   const app = await read("../src/App.tsx");
   const settings = await read("../src/pages/Settings.tsx");
   const service = await read("../src/features/updates/inno.ts");
   assert.match(app, /onCheckInnoUpdates=\{checkAndStartInnoUpdate\}/);
   assert.match(settings, /onCheckInnoUpdates/);
-  assert.match(settings, /Check for updates/);
+  assert.match(settings, /t\("ui\.checkForUpdates"\)/);
   assert.match(settings, /innoUpdate\.availableVersion/);
   assert.match(service, /if \(checkRequest\) return checkRequest/);
   assert.doesNotMatch(app, /checkTauriForUpdates/);
@@ -450,8 +437,7 @@ test("removed Inno updater is absent while installer identity and build remain",
   const cargo = await read("../src-tauri/Cargo.toml");
   const nativeEntry = await read("../src-tauri/src/lib.rs");
   const runner = await read("../scripts/run-tauri.mjs");
-  const release = await read("../build-signed-release.cmd");
-  const installerBuild = await read("../build-inno-release.cmd");
+  const releaseBuilder = await read("../scripts/interactive-release-builder.mjs");
   const installer = await read("../installer/FableLauncher-Inno.iss");
   assert.doesNotMatch(entry, /(?:mod|pub mod)\s+inno_(?:update|pipeline|manifest|release)|^\s*inno_(?:update|pipeline|manifest|release)::/m);
   assert.match(entry, /github_updater::check_for_inno_updates/);
@@ -461,10 +447,12 @@ test("removed Inno updater is absent while installer identity and build remain",
   assert.doesNotMatch(nativeEntry, /pub mod authenticode|(?:mod|pub mod)\s+inno_(?:update|pipeline|manifest|release)|^\s*inno_(?:update|pipeline|manifest|release)::/m);
   assert.doesNotMatch(runner, /FABLE_INNO_|configureDevelopmentInno/);
   assert.doesNotMatch(cargo, /ed25519-dalek|serde_json_canonicalizer|argon2|chacha20poly1305|rpassword|zeroize|verifysign/);
-  assert.doesNotMatch(release, /FABLE_INNO_MANIFEST|FABLE_INNO_RELEASE_SEQUENCE|FABLE_INNO_ISSUED_AT|FABLE_INNO_EXPIRES_AT|fable-inno-package/);
-  assert.doesNotMatch(release, /FABLE_INNO_SIGNTOOL_PATH|FABLE_INNO_CERT_SHA1|FABLE_INNO_EXPECTED_PUBLISHER_SUBJECT|FABLE_INNO_TIMESTAMP_URL|Get-AuthenticodeSignature/);
-  assert.match(installerBuild, /set "FABLE_INNO_APP_DIR=%SCRIPT_DIR%src-tauri\\target\\release"/);
-  assert.doesNotMatch(installerBuild, /FABLE_INNO_MANIFEST|FABLE_INNO_TRUST|fable-inno-package|fable-inno-key/);
+  assert.doesNotMatch(releaseBuilder, /FABLE_INNO_MANIFEST|FABLE_INNO_RELEASE_SEQUENCE|FABLE_INNO_ISSUED_AT|FABLE_INNO_EXPIRES_AT|fable-inno-package/);
+  assert.doesNotMatch(releaseBuilder, /FABLE_INNO_SIGNTOOL_PATH|FABLE_INNO_CERT_SHA1|FABLE_INNO_EXPECTED_PUBLISHER_SUBJECT|FABLE_INNO_TIMESTAMP_URL|Get-AuthenticodeSignature/);
+  assert.match(releaseBuilder, /FABLE_TAURI_UPDATER_ENABLED:\s*"0"/);
+  assert.match(releaseBuilder, /"fable-launcher-updater"/);
+  assert.match(releaseBuilder, /FABLE_INNO_APP_DIR:\s*binaryDirectory/);
+  assert.doesNotMatch(releaseBuilder, /build-(?:inno|signed)-release\.cmd/);
   assert.match(installer, /AppId=\{#ManualAppId\}/);
   assert.match(installer, /#define ManualAppId "com\.fablelauncher\.app-manual"/);
   assert.match(installer, /DefaultDirName=\{localappdata\}\\Fable Launcher Manual/);

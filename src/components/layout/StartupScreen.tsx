@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useLayoutEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import fableLogoUrl from "../../assets/fable-logo.jpeg";
 import { APP_VERSION } from "../../config/appVersion.ts";
-import { startupStatusMessage, type StartupFailure, type StartupStage } from "../../features/startup/model";
+import { type StartupFailure, type StartupStage } from "../../features/startup/model";
 import { formatDownloadProgress } from "../../features/updates/model";
 import type { InnoUpdateProgress } from "../../features/updates/inno";
 import "./StartupScreen.css";
@@ -18,7 +19,6 @@ export async function verifyStartupLogo() {
   } catch {
     throw {
       code: "requiredResourceUnavailable",
-      message: "A required launcher resource could not be loaded. Retry launching Fable Launcher.",
       retryable: true,
     };
   }
@@ -40,6 +40,7 @@ interface StartupFailureScreenProps {
 const clipboardAvailable = typeof navigator !== "undefined" && typeof navigator.clipboard?.writeText === "function";
 
 export function StartupScreen({ stage, progress, updateProgress, exiting = false, onVisible }: StartupScreenProps) {
+  const { t } = useTranslation("common");
   useLayoutEffect(() => {
     onVisible?.();
   }, [onVisible]);
@@ -55,22 +56,22 @@ export function StartupScreen({ stage, progress, updateProgress, exiting = false
   ].includes(updateProgress.status);
   const updateStatusMessage = updateBusy ? (() => {
     switch (updateProgress.status) {
-      case "checking": return "Checking for updates...";
-      case "updateAvailable": return updateProgress.message ?? "An update is available...";
+      case "checking": return t("startup.checkingUpdates");
+      case "updateAvailable": return updateProgress.message ?? t("startup.updateAvailable");
       case "downloading": {
         const amount = formatDownloadProgress(updateProgress.downloadedBytes, updateProgress.totalBytes);
         const speed = updateProgress.bytesPerSecond
           ? ` · ${(updateProgress.bytesPerSecond / 1_000_000).toFixed(1)} MB/s`
           : "";
-        return `Downloading update... ${amount}${speed}`;
+        return t("startup.downloadingUpdate", { amount, speed });
       }
-      case "verifying": return "Verifying update...";
-      case "preparingInstall": return "Preparing update...";
-      case "installing": return "Installing update...";
-      case "restarting": return "Restarting Fable Launcher...";
-      default: return startupStatusMessage(stage);
+      case "verifying": return t("startup.verifyingUpdate");
+      case "preparingInstall": return t("startup.preparingUpdate");
+      case "installing": return t("startup.installingUpdate");
+      case "restarting": return t("startup.restarting");
+      default: return stage === "checkingUpdates" ? t("startup.checkingUpdates") : t("startup.starting");
     }
-  })() : startupStatusMessage(stage);
+  })() : stage === "checkingUpdates" ? t("startup.checkingUpdates") : t("startup.starting");
   const updatePercentage = updateBusy && updateProgress.totalBytes !== null
     ? updateProgress.percentage
     : null;
@@ -78,12 +79,12 @@ export function StartupScreen({ stage, progress, updateProgress, exiting = false
   const indeterminate = Boolean(updateBusy && updatePercentage === null);
 
   return (
-    <main className={`startup-screen${exiting ? " startup-screen-exiting" : ""}`} aria-label="Fable Launcher starting">
+    <main className={`startup-screen${exiting ? " startup-screen-exiting" : ""}`} aria-label={t("startup.startingAria")}>
       <img className="startup-screen-logo" src={fableLogoUrl} alt="" />
       <div
         className="startup-progress-track"
         role="progressbar"
-        aria-label="Startup progress"
+        aria-label={t("startup.progressAria")}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={indeterminate ? undefined : Math.min(progressValue, 100)}
@@ -99,6 +100,13 @@ export function StartupScreen({ stage, progress, updateProgress, exiting = false
 }
 
 export function StartupFailureScreen({ failure, onRetry }: StartupFailureScreenProps) {
+  const { t } = useTranslation("common");
+  const failureMessage = (() => {
+    if (failure.code === "requiredResourceUnavailable") return t("startup.resourceUnavailable");
+    if (failure.code === "releaseCheckFailed") return t("startup.updateCheckFailed");
+    if (failure.code === "startupFailed") return t("startup.genericFailure");
+    return failure.message;
+  })();
   const copyDiagnostics = async () => {
     if (!clipboardAvailable) return;
     try {
@@ -113,12 +121,12 @@ export function StartupFailureScreen({ failure, onRetry }: StartupFailureScreenP
   return (
     <main className="startup-failure-screen">
       <img className="startup-failure-logo" src={fableLogoUrl} alt="" />
-      <h1>Launcher couldn&apos;t start</h1>
-      <p role="alert">{failure.message}</p>
-      <small>Diagnostic code: {failure.code}</small>
+      <h1>{t("startup.failureTitle")}</h1>
+      <p role="alert">{failureMessage}</p>
+      <small>{t("startup.diagnosticCode", { code: failure.code })}</small>
       <div className="startup-failure-actions">
-        {failure.retryable ? <Button type="button" onClick={onRetry}>Retry</Button> : null}
-        {clipboardAvailable ? <Button type="button" variant="secondary" onClick={() => void copyDiagnostics()}>Copy diagnostics</Button> : null}
+        {failure.retryable ? <Button type="button" onClick={onRetry}>{t("startup.retry")}</Button> : null}
+        {clipboardAvailable ? <Button type="button" variant="secondary" onClick={() => void copyDiagnostics()}>{t("startup.copyDiagnostics")}</Button> : null}
       </div>
     </main>
   );

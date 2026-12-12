@@ -57,6 +57,8 @@ function createId() {
 const INSTALLATION_QUEUE_STORAGE_KEY = "fable.installationQueue.v1";
 const COMPLETED_JOB_RETENTION_MS = 60_000;
 const INTERRUPTED_JOB_ERROR = "Installation was interrupted when Fable Launcher closed. Automatic retry is disabled; inspect the target instance before removing this job.";
+const INSTALLATION_CANCELLED_ERROR = "Installation cancelled.";
+const INSTANCE_INSTALL_CONFLICT_ERROR = "Another queued installation is already running for this instance.";
 
 export function conciseInstallationError(error: string) {
   const containsTechnicalDetails = /https?:\/\/|[A-Za-z]:\\|(?:^|\s)\/(?:[^/\s]+\/)+|(?:^|\s)[^\s"'<>]+\.(?:jar|zip|mrpack|json|toml|xml|png|sha1|sha256|dat|properties|class|dll|exe)\b/i
@@ -64,6 +66,27 @@ export function conciseInstallationError(error: string) {
   if (containsTechnicalDetails) return "Installation failed. Check the launcher logs for details.";
   return error.replace(/\s+/g, " ").trim().slice(0, 240)
     || "Installation failed. Check the launcher logs for details.";
+}
+
+export type InstallationQueueErrorKey =
+  | "errors.interrupted"
+  | "errors.cancelled"
+  | "errors.concurrent"
+  | "errors.generic";
+
+export function installationErrorKey(
+  error: string | null,
+  status: InstallationQueueStatus,
+): InstallationQueueErrorKey | null {
+  if (!error) return null;
+  if (error === INTERRUPTED_JOB_ERROR) return "errors.interrupted";
+  if (error === INSTALLATION_CANCELLED_ERROR || status === "Cancelled") return "errors.cancelled";
+  if (error === INSTANCE_INSTALL_CONFLICT_ERROR) return "errors.concurrent";
+  return "errors.generic";
+}
+
+export function installationRetryDisabled(error: string | null) {
+  return error === INTERRUPTED_JOB_ERROR;
 }
 
 // Weighted phase estimates use real stage completion or in-stage download progress; only job success reaches 100%.
@@ -243,7 +266,7 @@ export class InstallationQueueManager {
       });
       return true;
     }
-    this.update(jobId, { status: "Cancelled", error: "Installation cancelled." });
+    this.update(jobId, { status: "Cancelled", error: INSTALLATION_CANCELLED_ERROR });
     return true;
   }
 
@@ -386,9 +409,9 @@ export class InstallationQueueManager {
       this.update(job.id, { status: "Resolving dependencies" });
       const execution: InstallationQueueExecution = {
         setTarget: (instanceId) => {
-          if (this.cancellationRequests.has(job.id)) throw new Error("Installation cancelled.");
+          if (this.cancellationRequests.has(job.id)) throw new Error(INSTALLATION_CANCELLED_ERROR);
           if (this.activeInstances.has(instanceId) && job.instanceId !== instanceId) {
-            throw new Error("Another queued installation is already running for this instance.");
+            throw new Error(INSTANCE_INSTALL_CONFLICT_ERROR);
           }
           if (job.instanceId) this.activeInstances.delete(job.instanceId);
           this.activeInstances.add(instanceId);

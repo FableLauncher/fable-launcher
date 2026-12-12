@@ -1,0 +1,57 @@
+{
+  "items": {
+    "home": "Home",
+    "library": "Library",
+    "browse": "Browse",
+    "skins": "Skins",
+    "downloads": "Downloads",
+    "settings": "Settings"
+  },
+  "labels": {
+    "primaryNavigation": "Primary navigation",
+    "mainNavigation": "Main navigation",
+    "activeQueueAccessible_one": "{{label}}, {{count}} active item",
+    "activeQueueAccessible_other": "{{label}}, {{count}} active items"
+  },
+  "pageTitles": {
+    "instanceDetails": "Instance Details",
+    "servers": "Servers"
+  },
+  "home": {
+      "slide": "slide",
+    "morning": "Good morning",
+    "afternoon": "Good afternoon",
+    "evening": "Good evening",
+    "greetingPrefix": "{{greeting}}, ",
+    "defaultPlayer": "Player",
+    "welcomePrompt": "What would you like to do today?",
+    "featuredProjectsLabel": "Featured {{provider}} modpacks",
+    "carousel": "carousel",
+    "slidePosition": "{{position}} of {{count}}: {{title}}",
+    "featuredModpack": "Featured modpack",
+    "explore": "Explore",
+    "featuredNavigation": "Featured modpack navigation",
+    "previousFeaturedModpack": "Previous featured modpack",
+    "selectFeaturedModpack": "Select featured modpack",
+    "showProject": "Show {{title}}",
+    "nextFeaturedModpack": "Next featured modpack",
+    "retry": "Retry",
+    "loadingFeaturedModpacks": "Loading featured modpacks",
+    "findingPopularModrinthModpacks": "Finding popular Modrinth modpacks…",
+    "featuredLoadFailed": "Featured modpacks could not be loaded.",
+    "cachedFeaturedRefreshFailed": "Saved featured modpacks are shown. Refresh failed.",
+    "featuredModpacks": "Featured modpacks",
+    "topDownloads": "Top downloads",
+    "browseLibrary": "Browse library",
+    "loadingTopDownloads": "Loading top downloads",
+    "topDownloadsLoadFailed": "Top downloads could not be loaded.",
+    "topDownloadsUnavailable": "Top downloads are unavailable.",
+    "viewProjectDetails": "View details for {{title}}",
+    "openProjectOnProvider": "Open {{title}} on {{provider}}",
+    "openProject": "Open {{title}}",
+    "unavailable": "Unavailable",
+    "noTopModpacks": "No top modpacks found.",
+    "localInstancesAvailable": "Your local instances remain available in your library.",
+    "browseModrinth": "Browse Modrinth"
+  }
+}

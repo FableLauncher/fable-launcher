@@ -3,6 +3,7 @@
 
 import { Box, Check, Circle, Download, Ellipsis, Gamepad2, Pin, Play, Plus, Square } from "lucide-react";
 import type { KeyboardEvent, MouseEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { loaderLabels } from "../../types/instance";
 import { Button } from "../ui/Button";
 import { InstanceIconImage } from "./InstanceIconImage";
@@ -29,28 +30,29 @@ interface InstanceCardProps {
 }
 
 export function InstanceCard({ instance, isSelected = false, launchState = "ready", installationProgress, onSelect, onPlay, onStop, onInstall, onMore, onInstanceAction, onOpenDetails, groups = [], onGroupMembershipChange, compact = false, libraryTile = false, organization }: InstanceCardProps) {
+  const { t } = useTranslation("instances");
   const installed = instance.status === "ready";
   const installing = instance.status === "installing";
   const running = launchState === "running";
   const launching = launchState === "launching";
   const stopping = launchState === "stopping";
   const launchFailed = launchState === "error";
-  const visibleStatus = running ? "Running" : launching ? "Launching" : stopping ? "Stopping" : launchFailed ? "Launch failed" : installing ? "Installing" : instance.status === "failed" ? "Install failed" : installed ? "Ready" : "Not installed";
+  const visibleStatus = running ? t("card.status.running") : launching ? t("card.status.launching") : stopping ? t("card.status.stopping") : launchFailed ? t("card.status.launchFailed") : installing ? t("card.status.installing") : instance.status === "failed" ? t("card.status.installFailed") : installed ? t("card.status.ready") : t("card.status.notInstalled");
   const versionPolicyLabel = instance.versionPolicy === "latest_release"
-    ? "Following latest release"
-    : instance.versionPolicy === "latest_snapshot" ? "Following latest snapshot" : null;
+    ? t("card.followingLatestRelease")
+    : instance.versionPolicy === "latest_snapshot" ? t("card.followingLatestSnapshot") : null;
   const versionWarning = instance.versionUpdateError
-    ?? (versionPolicyLabel && !instance.versionResolved ? "Waiting for official version verification." : null);
+    ?? (versionPolicyLabel && !instance.versionResolved ? t("card.waitingForOfficialVersion") : null);
   const statusClass = running ? "running" : launching || stopping || installing ? "busy" : launchFailed || instance.status === "failed" ? "failed" : "ready";
   const action = running ? onStop : installed ? onPlay : onInstall;
   const managedVersionUnresolved = instance.versionPolicy !== "pinned" && !instance.versionResolved;
-  const actionLabel = managedVersionUnresolved ? "Waiting for version" : running ? "Stop" : launching ? "Launching..." : stopping ? "Stopping..." : installed ? "Play" : installing ? "Installing..." : instance.status === "failed" ? "Retry install" : "Install";
+  const actionLabel = managedVersionUnresolved ? t("card.waitingForVersion") : running ? t("card.actions.stop") : launching ? t("card.actions.launching") : stopping ? t("card.actions.stopping") : installed ? t("card.actions.play") : installing ? t("card.actions.installing") : instance.status === "failed" ? t("card.actions.retryInstall") : t("card.actions.install");
   const actionIcon = running ? <Square size={14} /> : installed ? <Play size={14} /> : <Download size={14} />;
   const actionDisabled = installing || launching || stopping;
   const openDetails = () => onOpenDetails?.(instance.id);
   const stopCardClick = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => event.stopPropagation();
-  const lastPlayed = instance.lastPlayed ? new Date(instance.lastPlayed * 1000).toLocaleDateString() : "Never played";
-  const displayedVersion = instance.minecraftVersion || "Checking version";
+  const lastPlayed = instance.lastPlayed ? new Date(instance.lastPlayed * 1000).toLocaleDateString() : t("card.neverPlayed");
+  const displayedVersion = instance.minecraftVersion || t("card.checkingVersion");
 
   if (libraryTile) {
     return (
@@ -77,7 +79,7 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
               groupIds={organization?.groupIds ?? (organization?.groupId ? [organization.groupId] : [])}
               onGroupToggle={(groupId, included) => onGroupMembershipChange?.(instance.id, groupId, included)}
               onAction={(selectedAction) => onInstanceAction(instance.id, selectedAction)}
-            /> : <button type="button" className="icon-button" aria-label={`More actions for ${instance.name}`} onClick={(event) => { stopCardClick(event); onMore(instance.id); }}><Ellipsis size={16} /></button>}
+            /> : <button type="button" className="icon-button"             aria-label={t("libraryActions.moreActionsFor", { instanceName: instance.name })} onClick={(event) => { stopCardClick(event); onMore(instance.id); }}><Ellipsis size={16} /></button>}
           </div>
           <button
             type="button"
@@ -98,10 +100,10 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
           {versionWarning ? <small className="library-instance-version-warning" role="status" title={versionWarning}>{versionWarning}</small> : null}
           <div className="library-instance-status-row">
             <span className={`library-instance-state ${statusClass}`}><i aria-hidden="true" />{visibleStatus}</span>
-            {organization?.pinned ? <span className="library-instance-pin"><Pin size={13} aria-hidden="true" />Pinned</span> : null}
+            {organization?.pinned ? <span className="library-instance-pin"><Pin size={13} aria-hidden="true" />{t("card.pinned")}</span> : null}
           </div>
-          {installing ? <div className="library-instance-progress" aria-label="Installation progress">
-            <span>{installationProgress?.phase ?? "Preparing"}{installationProgress && installationProgress.total > 0 ? ` · ${Math.round(installationProgress.percentage)}%` : ""}</span>
+          {installing ? <div className="library-instance-progress" aria-label={t("card.installationProgress")}>
+            <span>{installationProgress?.phase ?? t("card.preparing")}{installationProgress && installationProgress.total > 0 ? ` · ${Math.round(installationProgress.percentage)}%` : ""}</span>
             {installationProgress && installationProgress.total > 0 ? <progress max={100} value={installationProgress.percentage} /> : <progress />}
           </div> : null}
         </div>
@@ -128,21 +130,21 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
         <div className="instance-row-main">
           <div>
             <strong>{instance.name}</strong>
-            <span>Minecraft {displayedVersion} · {loaderLabels[instance.loader]}</span>
+            <span>{t("card.minecraft")} {displayedVersion} · {loaderLabels[instance.loader]}</span>
           </div>
           <span className={`instance-state ${statusClass}`}>{visibleStatus}</span>
           <small>{lastPlayed}</small>
           <span>{instance.memoryMax / 1024} GB</span>
         </div>
         <div className="instance-row-actions">
-          <button type="button" className={`instance-select-button ${isSelected ? "active" : ""}`} aria-label={`Select ${instance.name}`} aria-pressed={isSelected} onClick={(event) => { stopCardClick(event); onSelect(instance.id); }}>
+          <button type="button" className={`instance-select-button ${isSelected ? "active" : ""}`} aria-label={t("card.selectInstance", { instanceName: instance.name })} aria-pressed={isSelected} onClick={(event) => { stopCardClick(event); onSelect(instance.id); }}>
             {isSelected ? <Check size={15} /> : <Circle size={15} />}
           </button>
           <Button type="button" variant={running ? "danger" : "secondary"} icon={actionIcon} onClick={(event) => { stopCardClick(event); action(instance.id); }} disabled={actionDisabled}>
             {actionLabel}
           </Button>
           {onInstanceAction ? <InstanceActionMenu instanceName={instance.name} onAction={(action) => onInstanceAction(instance.id, action)} /> : (
-            <button type="button" className="icon-button" aria-label={`More actions for ${instance.name}`} onClick={(event) => { stopCardClick(event); onMore(instance.id); }}>
+            <button type="button" className="icon-button" aria-label={t("libraryActions.moreActionsFor", { instanceName: instance.name })} onClick={(event) => { stopCardClick(event); onMore(instance.id); }}>
               <Ellipsis size={16} />
             </button>
           )}
@@ -168,7 +170,7 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
       <div className="instance-card-media">
         <InstanceIconImage icon={instance.icon} fallback={<div className="instance-card-media-fallback">{instance.name.slice(0, 1).toUpperCase()}</div>} />
         {onInstanceAction ? <InstanceActionMenu instanceName={instance.name} onAction={(action) => onInstanceAction(instance.id, action)} /> : (
-          <button type="button" className="instance-card-menu" aria-label={`More actions for ${instance.name}`} onClick={(event) => { stopCardClick(event); onMore(instance.id); }}>
+          <button type="button" className="instance-card-menu" aria-label={t("libraryActions.moreActionsFor", { instanceName: instance.name })} onClick={(event) => { stopCardClick(event); onMore(instance.id); }}>
             <Ellipsis size={15} />
           </button>
         )}
@@ -181,7 +183,7 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
             <div>
               <h4>{instance.name}</h4>
               {instance.modpackInstall?.projectTitle ? <small className="instance-card-original-title" title={instance.modpackInstall.projectTitle}>{instance.modpackInstall.projectTitle}</small> : null}
-              <span>Minecraft {displayedVersion}</span>
+              <span>{t("card.minecraft")} {displayedVersion}</span>
             </div>
           </div>
         </div>
@@ -206,11 +208,12 @@ interface CreateInstanceCardProps {
 }
 
 export function CreateInstanceCard({ onCreate }: CreateInstanceCardProps) {
+  const { t } = useTranslation("instances");
   return (
     <button type="button" className="instance-create-card" onClick={onCreate}>
       <div className="create-plus"><Plus size={38} /></div>
-      <strong>Create New Instance</strong>
-      <span>Start something new</span>
+      <strong>{t("card.createNew")}</strong>
+      <span>{t("card.startSomethingNew")}</span>
     </button>
   );
 }

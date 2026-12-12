@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { lstat, mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, open, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -134,26 +134,34 @@ function commandAvailable(command) {
   return !result.error && result.status === 0;
 }
 
-function ensureBuildTools() {
-  for (const command of ["node", "npm", "cargo", "powershell"]) {
-    if (!commandAvailable(command)) throw new Error(`Required build tool was not found: ${command}.`);
-  }
+function findInnoCompiler() {
   const candidates = [
     process.env.ISCC_PATH,
     process.env.ISCC,
     ...(process.env.ProgramFiles ? [join(process.env.ProgramFiles, "Inno Setup 6", "ISCC.exe")] : []),
     process.env["ProgramFiles(x86)"] ? join(process.env["ProgramFiles(x86)"], "Inno Setup 6", "ISCC.exe") : null,
   ].filter(Boolean);
-  const foundOnPath = spawnSync("where.exe", ["ISCC.exe"], { stdio: "ignore" });
-  if (!candidates.some((candidate) => {
+  for (const candidate of candidates) {
     try {
-      return lstatSync(candidate).isFile();
+      if (lstatSync(candidate).isFile()) return candidate;
     } catch {
-      return false;
+      // Check the remaining configured locations and PATH.
     }
-  }) && (foundOnPath.error || foundOnPath.status !== 0)) {
-    throw new Error("Inno Setup 6 compiler ISCC.exe was not found.");
   }
+
+  const foundOnPath = spawnSync("where.exe", ["ISCC.exe"], { encoding: "utf8" });
+  if (!foundOnPath.error && foundOnPath.status === 0) {
+    const pathCandidate = foundOnPath.stdout.split(/\r?\n/).map((candidate) => candidate.trim()).find(Boolean);
+    if (pathCandidate) return pathCandidate;
+  }
+  throw new Error("Inno Setup 6 compiler ISCC.exe was not found.");
+}
+
+function ensureBuildTools() {
+  for (const command of ["node", "npm", "cargo", "powershell"]) {
+    if (!commandAvailable(command)) throw new Error(`Required build tool was not found: ${command}.`);
+  }
+  return findInnoCompiler();
 }
 
 function runCommand(executable, args, options, failureMessage) {
@@ -173,22 +181,109 @@ async function syncVersionMetadata(root) {
   }, "Version metadata synchronization failed");
 }
 
-export async function runManualInnoBuilder(root, outputDirectory) {
-  const builderPath = join(root, "build-inno-release.cmd");
-  runCommand("powershell.exe", [
-    "-NoProfile",
-    "-NonInteractive",
-    "-Command",
-    "& $env:FABLE_RELEASE_INNO_BUILDER; exit $LASTEXITCODE",
+function isValidWindowsPe(dosHeader, peHeader, fileSize, peOffset) {
+  if (fileSize < 90 || fileSize > 512 * 1024 * 1024) return false;
+  if (dosHeader.length < 64 || dosHeader.toString("ascii", 0, 2) !== "MZ") return false;
+  if (peOffset < 64 || peOffset + 26 > fileSize || peHeader.length < 26) return false;
+  if (peHeader.toString("binary", 0, 4) !== "PE\0\0") return false;
+
+  const machine = peHeader.readUInt16LE(4);
+  const optionalHeaderMagic = peHeader.readUInt16LE(24);
+  return (machine === 0x014c && optionalHeaderMagic === 0x010b)
+    || (machine === 0x8664 && optionalHeaderMagic === 0x020b);
+}
+
+export async function runManualInnoBuilder(
+  root,
+  outputDirectory,
+  configuration,
+  { isccPath = findInnoCompiler(), execute = runCommand, hashFile = hashFileWithPowerShell } = {},
+) {
+  const binaryDirectory = join(root, "src-tauri", "target", "release");
+  const buildEnvironment = { ...process.env, FABLE_TAURI_UPDATER_ENABLED: "0" };
+  const npmBuild = process.platform === "win32"
+    ? { executable: process.env.ComSpec || "cmd.exe", args: ["/d", "/s", "/c", "npm run build"] }
+    : { executable: "npm", args: ["run", "build"] };
+  await execute(npmBuild.executable, npmBuild.args, {
+    cwd: root,
+    stdio: "inherit",
+    env: buildEnvironment,
+  }, "Frontend production build failed");
+  await execute("cargo", [
+    "build",
+    "--manifest-path",
+    join(root, "src-tauri", "Cargo.toml"),
+    "--release",
+    "--features",
+    "custom-protocol",
+    "--bin",
+    "fable-launcher",
+  ], {
+    cwd: root,
+    stdio: "inherit",
+    env: buildEnvironment,
+  }, "Rust launcher build failed");
+  await execute("cargo", [
+    "build",
+    "--manifest-path",
+    join(root, "src-tauri", "Cargo.toml"),
+    "--release",
+    "--bin",
+    "fable-launcher-updater",
+  ], {
+    cwd: root,
+    stdio: "inherit",
+    env: buildEnvironment,
+  }, "Rust updater build failed");
+
+  const resourcesDirectory = join(binaryDirectory, "resources");
+  await mkdir(resourcesDirectory, { recursive: true });
+  await copyFile(
+    join(root, "src-tauri", "icons", "icon.ico"),
+    join(resourcesDirectory, "icon.ico"),
+  );
+  await mkdir(outputDirectory, { recursive: true });
+  const installerBaseFilename = configuration.installerName.replace(/\.exe$/i, "");
+  await execute(isccPath, [
+    "/Qp",
+    `/DAppVersion=${configuration.version}`,
+    `/DAppChannel=${configuration.beta ? "beta" : "stable"}`,
+    `/DAppBuildType=${configuration.releaseType}`,
+    `/DAppInstallerBaseFilename=${installerBaseFilename}`,
+    `/O${outputDirectory}`,
+    join(root, "installer", "FableLauncher-Inno.iss"),
   ], {
     cwd: root,
     stdio: "inherit",
     env: {
       ...process.env,
-      FABLE_INNO_RELEASE_OUTPUT_DIR: outputDirectory,
-      FABLE_RELEASE_INNO_BUILDER: builderPath,
+      FABLE_INNO_APP_DIR: binaryDirectory,
+      FABLE_PROJECT_ROOT: root,
     },
-  }, "Manual Inno installer build failed");
+  }, "Inno Setup compiler failed");
+
+  const installerPath = join(outputDirectory, configuration.installerName);
+  if (await pathKind(installerPath) !== "file") throw new Error("Inno Setup did not produce the expected installer.");
+  const installerInfo = await lstat(installerPath);
+  const installerFile = await open(installerPath, "r");
+  let validInstaller;
+  try {
+    const dosHeader = Buffer.alloc(64);
+    const { bytesRead: dosBytesRead } = await installerFile.read(dosHeader, 0, dosHeader.length, 0);
+    if (dosBytesRead === dosHeader.length) {
+      const peOffset = dosHeader.readUInt32LE(0x3c);
+      if (peOffset >= 64 && peOffset + 26 <= installerInfo.size) {
+        const peHeader = Buffer.alloc(26);
+        const { bytesRead } = await installerFile.read(peHeader, 0, peHeader.length, peOffset);
+        validInstaller = isValidWindowsPe(dosHeader, peHeader.subarray(0, bytesRead), installerInfo.size, peOffset);
+      }
+    }
+  } finally {
+    await installerFile.close();
+  }
+  if (!validInstaller) throw new Error("Inno Setup did not produce a valid Windows PE executable.");
+  const checksum = await hashFile(installerPath);
+  await writeFile(`${installerPath}.sha256`, `${checksum}  ${configuration.installerName}\n`, "ascii");
 }
 
 async function hashFileWithPowerShell(filePath) {
@@ -324,7 +419,7 @@ export async function runInteractiveReleaseBuilder({
     return { status: "cancelled" };
   }
 
-  preflight();
+  const isccPath = preflight();
   const configPath = join(root, versionConfigPath);
   const originalConfig = await readFile(configPath, "utf8");
   const updatedConfig = updateAppVersionSource(originalConfig, configuration.version, configuration.beta);
@@ -340,7 +435,7 @@ export async function runInteractiveReleaseBuilder({
   const stageChecksum = `${stageInstaller}.sha256`;
   let verifiedHash;
   try {
-    await buildInno(root, stageDirectory);
+    await buildInno(root, stageDirectory, configuration, { isccPath, hashFile });
 
     if (await pathKind(stageInstaller) !== "file") throw new Error("The Inno build did not produce the expected installer.");
     if (await pathKind(stageChecksum) !== "file") throw new Error("The Inno build did not produce the expected checksum file.");

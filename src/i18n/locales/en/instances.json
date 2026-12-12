@@ -1,0 +1,898 @@
+{
+  "browser": {
+    "search": "Search instances",
+    "searchPlaceholder": "Search instances...",
+    "viewToggle": "Instance view toggle",
+    "gridView": "Grid view",
+    "listView": "List view",
+    "loading": "Loading instances…",
+    "empty": {
+      "searchTitle": "No instances match your search.",
+      "searchMessage": "Try a different keyword.",
+      "libraryTitle": "No instances yet",
+      "libraryMessage": "Create an instance to start building your library.",
+      "genericTitle": "No Minecraft instances yet.",
+      "genericMessage": "Create a Vanilla profile to get started."
+    },
+    "create": "Create instance"
+  },
+  "libraryActions": {
+    "actions": {
+      "export": "Export",
+      "duplicate": "Duplicate",
+      "rename": "Rename",
+      "repair": "Repair",
+      "delete": "Delete"
+    },
+    "moreActionsFor": "More actions for {{instanceName}}",
+    "instanceActions": "{{instanceName}} actions",
+    "duplicateInstance": "Duplicate instance",
+    "openFolder": "Open folder",
+    "copyPath": "Copy path",
+    "editIcon": "Edit icon",
+    "addToGroup": "Add to group",
+    "addInstanceToGroup": "Add instance to group",
+    "noGroups": "No groups yet"
+  },
+  "createDialog": {
+    "title": "New Instance",
+    "loadingVersions": "Loading version...",
+    "chooseVersion": "Select a Minecraft version",
+    "loadingCompatibleVersions": "Loading compatible versions...",
+    "noCompatibleVersions": "No compatible versions",
+    "noMatchingVersions": "No matching versions.",
+    "loaderNames": {
+      "vanilla": "Vanilla"
+    },
+    "errors": {
+      "desktopOnly": "Instance management is only available in the Fable desktop app.",
+      "retrieveVersions": "Unable to retrieve Minecraft version information.",
+      "noLoaderVersions": "No compatible {{loader}} versions are available for Minecraft {{version}}.",
+      "retrieveLoaderVersions": "Unable to retrieve {{loader}} versions.",
+      "javaRequirementMissing": "Minecraft {{version}} metadata did not specify a Java requirement.",
+      "verifyJava": "Unable to verify Java compatibility for this version.",
+      "invalidName": "Choose a valid instance name.",
+      "duplicateName": "An instance with this name already exists. Choose a different name.",
+      "javaStillChecking": "Minecraft Java compatibility is still being checked. Try again in a moment.",
+      "incompatibleJava": "Java Manager returned a runtime that is incompatible with Java {{major}}.",
+      "createInstance": "Unable to create the Minecraft instance.",
+      "iconProcess": "Unable to process the selected icon.",
+      "iconRead": "Unable to read the selected icon dimensions.",
+      "iconTooLarge": "Choose a simpler image that can fit in an instance icon.",
+      "useIcon": "Unable to use this image as an instance icon.",
+      "browseDesktopOnly": "Game directory browsing is available in the Fable desktop app.",
+      "chooseGameDirectory": "Unable to choose a game directory."
+    },
+    "fields": {
+      "instanceName": "Instance name",
+      "minecraftVersion": "Minecraft version",
+      "modLoader": "Mod loader",
+      "minecraftVersions": "Minecraft versions",
+      "searchVersions": "Search versions",
+      "searchMinecraftVersions": "Search Minecraft versions",
+      "loaderVersion": "Loader version",
+      "loaderVersionPreference": "Loader version preference",
+      "loaderVersionFor": "{{loader}} version",
+      "minimumRam": "Minimum RAM (MB)",
+      "maximumRam": "Maximum RAM (MB)",
+      "gameDirectory": "Game directory",
+      "gameDirectoryPlaceholder": "Fable default (unique folder per instance)",
+      "chooseGameDirectory": "Choose game directory"
+    },
+    "actions": {
+      "chooseIcon": "Choose instance icon",
+      "preparing": "Preparing...",
+      "uploadIcon": "Upload Icon",
+      "randomize": "Randomize",
+      "showReleaseVersions": "Show release versions",
+      "showAllVersions": "Show all versions",
+      "moreOptions": "More Options",
+      "includeSnapshots": "Include snapshots and historical versions",
+      "browse": "Browse",
+      "retry": "Retry",
+      "cancel": "Cancel",
+      "creating": "Creating...",
+      "createInstance": "Create Instance",
+      "choose": "Choose"
+    },
+    "versionTypes": {
+      "release": "Release",
+      "snapshot": "Snapshot"
+    },
+    "javaStatus": {
+      "idle": "Java {{major}} — Checking when you create",
+      "checking": "Java {{major}} — Checking...",
+      "installing": "Java {{major}} — Installing...",
+      "ready": "Java {{major}} — Ready",
+      "failed": "Java {{major}} — Installation failed",
+      "checkingRequirement": "Checking Minecraft Java requirement..."
+    },
+    "versionPreferences": {
+      "stable": "Stable",
+      "latest": "Latest",
+      "other": "Other",
+      "beta": "Beta"
+    },
+    "systemMemory": "System memory: {{total}} GB · Recommended maximum: {{recommended}} GB",
+    "readingSystemMemory": "Reading system memory...",
+    "defaultDirectory": "Default: {{directory}} · unique folder per instance",
+    "fableManagedStorage": "Fable-managed instance storage",
+    "iconLibrary": {
+      "title": "Choose Instance Icon",
+      "search": "Search icons...",
+      "builtInIcons": "Built-in instance icons",
+      "noMatchingIcons": "No matching icons."
+    }
+  },
+  "actionsDialog": {
+    "title": {
+      "rename": "Rename Instance",
+      "delete": "Delete Instance",
+      "duplicate": "Duplicate Instance",
+      "settings": "Instance Settings"
+    },
+    "errors": {
+      "loadSettings": "Unable to load Java and memory settings.",
+      "renameFailed": "Unable to rename the instance.",
+      "deleteFailed": "Unable to delete the instance.",
+      "duplicateFailed": "Unable to duplicate the instance.",
+      "settingsFailed": "Unable to save instance settings."
+    },
+    "fields": {
+      "instanceName": "Instance name",
+      "newInstanceName": "New instance name",
+      "iconPathOrUrl": "Icon path or URL",
+      "keepOriginalIcon": "Keep original icon",
+      "copyContent": "Copy installed content and configuration",
+      "copyWorlds": "Copy worlds",
+      "javaRuntime": "Java runtime",
+      "gameDirectory": "Game directory",
+      "jvmArguments": "JVM arguments, one per line"
+    },
+    "duplicateNote": "A new ID and isolated game directory will be created. Runtime caches are not copied.",
+    "instanceVersion": "Minecraft {{version}} · {{loader}}",
+    "javaRuntime": {
+      "automatic": "Automatic selection",
+      "unavailable": "Unavailable · {{path}}",
+      "version": "Java {{major}} · {{vendor}}"
+    },
+    "deleteConfirmation": "Delete “{{name}}”? This will remove the instance and its local files.",
+    "actions": {
+      "working": "Working...",
+      "delete": "Delete Instance",
+      "settings": "Save Settings",
+      "duplicate": "Duplicate Instance",
+      "rename": "Save Name"
+    }
+  },
+  "settingsView": {
+    "title": "Instance Settings",
+    "navigation": {
+      "categories": "Instance settings categories"
+    },
+    "categories": {
+      "general": "General",
+      "installation": "Installation",
+      "window": "Window",
+      "javaMemory": "Java & Memory",
+      "launchHooks": "Launch Hooks",
+      "legacyOptions": "Legacy Options"
+    },
+    "categoryDescriptions": {
+      "general": "Instance name, icon and actions",
+      "installation": "Minecraft version and mod loader",
+      "window": "Window size and launch behavior",
+      "javaMemory": "Runtime, memory allocation and JVM options",
+      "launchHooks": "Commands and environment configuration",
+      "legacyOptions": "Additional compatibility settings"
+    },
+    "loaderNames": {
+      "vanilla": "Vanilla"
+    },
+    "errors": {
+      "loadJava": "Unable to load Java runtime information.",
+      "noLoaderVersions": "No compatible {{loader}} versions exist for Minecraft {{minecraftVersion}}.",
+      "retrieveLoaderVersions": "Unable to retrieve {{loader}} versions.",
+      "loadMinecraftVersions": "Unable to load Minecraft versions.",
+      "save": "Unable to save instance settings."
+    },
+    "actions": {
+      "close": "Close instance settings",
+      "closeTitle": "Close",
+      "retry": "Retry",
+      "cancel": "Cancel",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "add": "Add"
+    },
+    "installation": {
+      "checkingOfficialVersion": "Checking official version",
+      "minecraftVersionWithValue": "Minecraft {{version}}",
+      "versionTypes": {
+        "release": "Release",
+        "snapshot": "Snapshot"
+      },
+      "configurationNote": "Changing Minecraft or loader configuration does not delete files, but marks this instance uninstalled. Reinstall to apply the selected Minecraft and loader versions.",
+      "versionTracking": "Version tracking",
+      "managedInstanceNote": "This default instance always follows the official Minecraft manifest. New game files are installed only when you choose Install or Repair.",
+      "versionCheckFailed": "The official Minecraft version could not be verified.",
+      "waitingForVerification": "Waiting for official version verification.",
+      "minecraftVersion": "Minecraft Version",
+      "loadingVersions": "Loading versions…",
+      "versionOption": "{{id}} · {{versionType}}",
+      "modLoader": "Mod Loader",
+      "loaderVersion": "Loader Version",
+      "loadingCompatibleVersions": "Loading compatible versions…",
+      "noCompatibleVersions": "No compatible versions",
+      "loaderVersionOption": "{{version}} · {{stability}}",
+      "stability": {
+        "stable": "Stable",
+        "beta": "Beta"
+      },
+      "versionSelectionNote": "Selecting a Minecraft version pins this instance to that version. Historical releases are included where available. Local versions are not enumerated by the current metadata provider.",
+      "metadataUnavailable": "Version metadata is currently unavailable."
+    },
+    "versionPolicy": {
+      "latestRelease": "Latest stable release",
+      "latestSnapshot": "Latest snapshot",
+      "pinned": "Manually pinned"
+    },
+    "window": {
+      "savedOnlyNote": "These preferences are saved per instance but are not yet applied during launch.",
+      "fullscreen": "Fullscreen",
+      "resolution": "Resolution",
+      "auto": "Auto",
+      "custom": "Custom",
+      "width": "Width",
+      "height": "Height",
+      "launcherVisibilitySavedOnly": "Launcher visibility · Saved only",
+      "launcherVisibility": "Launcher visibility",
+      "keepLauncherOpen": "Keep launcher open",
+      "minimizeLauncher": "Minimize/hide launcher",
+      "restoreAfterExit": "Restore after game exits",
+      "discordRichPresence": "Discord Rich Presence",
+      "unavailable": "Unavailable"
+    },
+    "java": {
+      "javaRuntime": "Java Runtime",
+      "automaticSelection": "Automatic selection",
+      "currentlySelected": "Currently selected · {{path}}",
+      "runtimeVersion": "Java {{major}} · {{vendor}}",
+      "detectingRuntimes": "Detecting Java runtimes…",
+      "systemMemory": "System memory: {{total}} GB · Recommended maximum: {{recommended}} GB",
+      "customPathUnavailable": "Custom Java path browsing is unavailable. Choose a detected runtime; its version and architecture are verified by the existing detector.",
+      "runtimeDetails": "Java {{major}} · {{architecture}} · {{vendor}}",
+      "ramPreset": "RAM Preset",
+      "auto": "Auto",
+      "customMemory": "Custom · {{memoryMax}} MB",
+      "minimumRam": "Minimum RAM (MB)",
+      "maximumRam": "Maximum RAM (MB)",
+      "jvmArguments": "JVM Arguments · one per line",
+      "environmentVariables": "Environment Variables",
+      "environmentVariablesSavedOnly": "Saved only; variables are not passed to Minecraft.",
+      "environmentVariableName": "Environment variable name",
+      "environmentVariableValue": "Environment variable value",
+      "valuePlaceholder": "Value",
+      "removeEnvironmentVariable": "Remove environment variable"
+    },
+    "general": {
+      "icon": "Icon",
+      "instanceName": "Instance Name",
+      "iconPathOrUrl": "Instance icon path or URL",
+      "optional": "Optional",
+      "actionsTitle": "Instance Actions",
+      "actionsDescription": "Repair or delete this instance. These actions cannot be undone.",
+      "repairUnavailable": "Repair is not implemented yet",
+      "repair": "Repair Instance",
+      "repairDescription": "Fix corrupted files and download missing assets",
+      "delete": "Delete Instance",
+      "deleteDescription": "Permanently remove this instance and its files"
+    },
+    "launchHooks": {
+      "warning": "Commands are stored as configuration only and will never be executed. Hook execution is unavailable.",
+      "enable": "Enable custom launch hooks",
+      "executionUnavailable": "Execution unavailable",
+      "preLaunch": "Pre-launch command · saved only",
+      "wrapper": "Wrapper command · saved only",
+      "postExit": "Post-exit command · saved only"
+    },
+    "legacyOptions": {
+      "emptyTitle": "No legacy options available.",
+      "emptyDescription": "No supported compatibility options are currently available for this instance."
+    },
+    "installationPolicy": {
+      "pinnedNote": "This instance keeps the Minecraft version selected below.",
+      "followsPolicy": "This instance follows {{policy}}. New game files are installed only when you choose Install or Repair.",
+      "stableReleasesOnly": "stable releases only",
+      "latestSnapshots": "the latest snapshots"
+    }
+  },
+  "detail": {
+    "breadcrumbLibrary": "Library",
+    "sectionsAria": "Instance sections",
+    "modUploadTitle": "Upload mod files",
+    "modJarFilter": "Minecraft mod JARs",
+    "breadcrumbAria": "Breadcrumb",
+    "checkingVersion": "Checking version",
+    "installed": "Installed",
+    "neverPlayed": "Never played",
+    "lastPlayedToday": "Last played today",
+    "lastPlayedDaysAgo": "Last played {{count}}d ago",
+    "lastPlayedMonthsAgo": "Last played {{count}}mo ago",
+    "lastPlayedYearsAgo": "Last played {{count}}y ago",
+    "tabs": {
+      "content": "Content",
+      "files": "Files",
+      "worlds": "Worlds",
+      "logs": "Logs",
+      "share": "Share"
+    },
+    "actions": {
+      "console": "Console",
+      "stop": "Stop",
+      "stopInstance": "Stop instance",
+      "waitingForVersionVerification": "Waiting for version verification",
+      "playInstance": "Play instance",
+      "launching": "Launching...",
+      "stopping": "Stopping...",
+      "waitingForVersion": "Waiting for version",
+      "play": "Play",
+      "installFirst": "Install first"
+    },
+    "errors": {
+      "filesDesktopOnly": "Instance files are available in the Fable desktop app.",
+      "filesRead": "Unable to read this instance directory.",
+      "contentRead": "Unable to read installed content for this instance.",
+      "worldsRead": "Unable to read worlds for this instance.",
+      "folderDesktopOnly": "Opening instance folders is available in the Fable desktop app.",
+      "openFolder": "Unable to open the instance folder.",
+      "worldImportDesktopOnly": "World import is available in the Fable desktop app.",
+      "worldImport": "Unable to import the selected world.",
+      "worldExportDesktopOnly": "World export is available in the Fable desktop app.",
+      "worldExportDialog": "Unable to open the world export dialog.",
+      "worldExport": "Unable to export this world.",
+      "worldDelete": "Unable to delete this world.",
+      "modUploadDesktopOnly": "Local mod uploads are available in the Fable desktop app.",
+      "modUpload": "Unable to upload selected mod files.",
+      "logsRefresh": "Unable to refresh Minecraft logs.",
+      "checkUpdates": "Unable to check for updates. Check your connection and retry.",
+      "fabricInstall": "Fabric API installation failed.",
+      "updateFailed": "Update failed. The installed version was preserved.",
+      "duplicate": "Unable to duplicate this instance.",
+      "archiveDesktopOnly": "Archive export is available in the Fable desktop app.",
+      "inspectExport": "Unable to inspect instance files for export.",
+      "packIconDesktopOnly": "Choosing a custom pack icon is available in the Fable desktop app.",
+      "packIcon": "Unable to use the selected pack icon.",
+      "exportDialog": "Unable to open the export file dialog.",
+      "export": "Unable to export this instance."
+    },
+    "updateSummary": {
+      "counts": "{{updated}} updated · {{current}} already current · {{failed}} failed · {{skipped}} skipped due to compatibility",
+      "withFailure": "{{counts}}. {{firstFailure}}",
+      "unable": "Some updates could not be checked.",
+      "updates_one": "{{count}} update available.",
+      "updates_other": "{{count}} updates available.",
+      "incompatible_one": "No compatible updates available for {{count}} item.",
+      "incompatible_other": "No compatible updates available for {{count}} items.",
+      "current": "Everything is up to date.",
+      "noSupported": "No supported Modrinth content to check."
+    },
+    "fabric": {
+      "checking": "Checking for a compatible Fabric API release...",
+      "upToDate": "Fabric API is up to date.",
+      "installed": "Fabric API was installed or updated."
+    },
+    "updateMessages": {
+      "versionAlreadyInstalled": "{{version}} is already installed.",
+      "installed": "Installed {{name}} v{{version}}.",
+      "alreadyCurrent": "{{version}} is already current.",
+      "updated": "Updated to v{{version}}."
+    },
+    "files": {
+      "sectionAria": "Instance files",
+      "refresh": "Refresh files",
+      "filter": "Filter files in this folder",
+      "parent": "Parent folder",
+      "loading": "Loading files…",
+      "unavailable": "Files unavailable",
+      "emptyFolder": "This folder is empty.",
+      "noMatches": "No files match your filter.",
+      "footer_one": "{{count}} item, {{size}}",
+      "footer_other": "{{count}} items, {{size}}",
+      "columns": {
+        "name": "Name",
+        "size": "Size",
+        "modified": "Modified"
+      }
+    },
+    "worlds": {
+      "sectionAria": "Instance worlds",
+      "importArchiveTitle": "Import Minecraft world archive",
+      "importFolderTitle": "Import Minecraft world folder",
+      "zipArchives": "ZIP archives",
+      "zipArchive": "ZIP archive",
+      "imported": "World “{{name}}” imported.",
+      "exported": "World “{{name}}” downloaded.",
+      "deleted": "World “{{name}}” deleted.",
+      "description": "Saved worlds in this instance.",
+      "add": "Add world",
+      "browse": "Browse worlds",
+      "loading": "Loading worlds...",
+      "errorTitle": "Unable to read worlds",
+      "emptyTitle": "No worlds found",
+      "emptyMessage": "No saves are installed in this instance. Worlds remain separate from Modrinth content.",
+      "downloadWorld": "Download world",
+      "downloadWorldAria": "Download {{name}}",
+      "deleteWorld": "Delete world",
+      "deleteWorldAria": "Delete {{name}}",
+      "addModalTitle": "Add a world",
+      "importHelp": "Import a Minecraft world folder or a ZIP archive containing one world.",
+      "importing": "Importing…",
+      "chooseFolder": "Choose folder",
+      "chooseZip": "Choose ZIP",
+      "deleteConfirm": "Delete “{{name}}” and all of its saved data from this instance? This cannot be undone.",
+      "deleting": "Deleting…"
+    },
+    "logs": {
+      "sectionAria": "Minecraft logs",
+      "title": "Minecraft logs",
+      "description": "Recent output for {{instanceName}}.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing...",
+      "loading": "Loading logs...",
+      "emptyTitle": "No logs yet",
+      "emptyMessage": "Minecraft output will appear here after this instance starts."
+    },
+    "share": {
+      "sectionAria": "Instance sharing",
+      "description": "Sharing options for {{instanceName}}.",
+      "unavailableTitle": "Sharing is not available yet",
+      "unavailableMessage": "Fable does not currently provide instance sharing."
+    },
+    "overview": {
+      "sectionAria": "Instance overview and actions",
+      "settings": "Settings",
+      "title": "Instance overview",
+      "name": "Name",
+      "rename": "Rename",
+      "renameAccessible": "Rename {{instanceName}}",
+      "gameVersion": "Game version",
+      "loader": "Loader",
+      "gameDirectory": "Game directory",
+      "openFolder": "Open instance folder",
+      "openFolderTitle": "Open folder",
+      "java": "Java",
+      "javaVersion": "Java {{major}}",
+      "javaAuto": "Java (Auto)",
+      "memory": "Memory",
+      "memoryValue": "{{value}} GB"
+    },
+    "versionPolicy": {
+      "stable": "Following the latest stable release.",
+      "snapshot": "Following the latest snapshot.",
+      "waiting": "Waiting for official version verification."
+    },
+    "manage": {
+      "title": "Manage instance",
+      "duplicate": "Duplicate instance",
+      "export": "Export instance",
+      "openFolder": "Open folder",
+      "copyPath": "Copy path",
+      "delete": "Delete instance",
+      "clipboardUnavailable": "Clipboard access is unavailable.",
+      "pathCopied": "Instance path copied to clipboard.",
+      "copyFailed": "Unable to copy the instance path."
+    },
+    "duplicate": {
+      "title": "Duplicate Instance",
+      "name": "New instance name",
+      "icon": "Icon path or URL",
+      "keepIcon": "Keep original icon",
+      "copyContent": "Copy installed content and configuration",
+      "copyWorlds": "Copy worlds",
+      "note": "The duplicate gets a new ID and game directory. Minecraft runtime caches are not copied; install the new instance before playing.",
+      "duplicating": "Duplicating…",
+      "action": "Duplicate"
+    },
+    "export": {
+      "title": "Export instance",
+      "includeName": "Include {{name}}",
+      "collapseName": "Collapse {{name}}",
+      "expandName": "Expand {{name}}",
+      "invalidVersion": "Enter a valid version such as 1.0.0.",
+      "selectFiles": "Select at least one file or folder to export.",
+      "archiveFilter": "Fable Instance Archive",
+      "preparingArchive": "Preparing archive",
+      "completed": "Instance export completed.",
+      "imageFiles": "Image files",
+      "subtitle": "Share this instance as a Fable Launcher pack file.",
+      "chooseIcon": "Choose pack icon",
+      "packName": "Pack name",
+      "packVersion": "Version number",
+      "configureFiles": "Configure which files are included in this export",
+      "folderSizeNote": "Folder sizes are approximate before compression.",
+      "estimatedSize": "Estimated size",
+      "includeAll": "Include all exportable files",
+      "columns": { "name": "Name", "size": "Size" },
+      "scanning": "Scanning instance files…",
+      "noFiles": "No exportable files were found.",
+      "exporting": "Exporting…",
+      "action": "Export",
+      "progressTitle": "Exporting Instance",
+      "percent": "{{percent}}%",
+      "preparing": "Preparing…"
+    },
+    "remove": {
+      "confirmOne": "{{worldPrefix}}Remove “{{name}}” from {{instanceName}}? Only files tracked for this content in this instance will be removed.",
+      "worldPrefix": "This permanently removes the world and its data. ",
+      "confirmMany": "Remove {{count}} selected items from {{instanceName}}? Only files tracked for these items in this instance will be removed.",
+      "title": "Remove {{name}}",
+      "content": "Content",
+      "removing": "Removing…",
+      "action": "Remove"
+    },
+    "versions": {
+      "title": "Versions · {{name}}",
+      "loading": "Loading compatible versions…",
+      "empty": "No compatible versions are available for this instance.",
+      "current": "Current",
+      "installed": "Installed",
+      "install": "Install version",
+      "dateUnavailable": "date unavailable"
+    }
+  },
+  "content": {
+    "sectionAria": "Installed content",
+    "searchPlaceholder": "Search installed content...",
+    "searchAria": "Search installed content",
+    "upload": "Upload files",
+    "browse": "Browse content",
+    "sortAria": "Sort installed content: {{selectedSortLabel}}",
+    "sortMenuAria": "Sort installed content",
+    "sort": { "nameAsc": "Name (A-Z)", "nameDesc": "Name (Z-A)", "recent": "Recently installed" },
+    "filter": "Filter",
+    "filtersAria": "Content filters",
+    "filters": { "updates": "Updates available", "enabledMods": "Enabled mods" },
+    "typeAria": "Installed content type",
+    "removeSelected": "Remove {{count}} selected",
+    "updating": "Updating...",
+    "updateAll": "Update all",
+    "refresh": "Refresh",
+    "selectAll": "Select all installed content",
+    "columns": { "project": "Project", "version": "Version", "actions": "Actions" },
+    "loading": "Loading installed content...",
+    "loadError": "Unable to load installed content",
+    "empty": {
+      "noCategory": "No {{category}} installed",
+      "modsDescription": "Add mods built for Minecraft {{minecraftVersion}} and {{loader}}.",
+      "categoryDescription": "{{category}} for Minecraft {{minecraftVersion}} will appear here when installed.",
+      "noMatches": "No matching content",
+      "adjust": "Try a different search or filter."
+    },
+    "localFile": "Local file",
+    "installed": "Installed content",
+    "metadataUnavailable": "File present in this instance · provider metadata unavailable",
+    "select": "Select {{name}}",
+    "status": {
+      "missing": "File missing · stale installed record",
+      "updateAvailable": "Update available · {{current}} → {{latest}}",
+      "upToDate": "Up to date",
+      "checkUnavailable": "Update check unavailable"
+    },
+    "updateAria": "Update {{name}}",
+    "update": "Update",
+    "disableAria": "Disable {{name}}",
+    "enableAria": "Enable {{name}}",
+    "disable": "Disable",
+    "enable": "Enable",
+    "removeAria": "Remove {{name}}",
+    "remove": "Remove",
+    "moreAria": "More actions for {{name}}",
+    "actionsAria": "{{name}} actions",
+    "browseCompatible": "Browse compatible content",
+    "chooseVersion": "Choose version…"
+  },
+  "card": {
+    "status": {
+      "running": "Running",
+      "launching": "Launching",
+      "stopping": "Stopping",
+      "launchFailed": "Launch failed",
+      "installing": "Installing",
+      "installFailed": "Install failed",
+      "ready": "Ready",
+      "notInstalled": "Not installed"
+    },
+    "actions": {
+      "stop": "Stop",
+      "launching": "Launching...",
+      "stopping": "Stopping...",
+      "play": "Play",
+      "installing": "Installing...",
+      "retryInstall": "Retry install",
+      "install": "Install"
+    },
+    "followingLatestRelease": "Following latest release",
+    "followingLatestSnapshot": "Following latest snapshot",
+    "waitingForOfficialVersion": "Waiting for official version verification.",
+    "waitingForVersion": "Waiting for version",
+    "neverPlayed": "Never played",
+    "checkingVersion": "Checking version",
+    "pinned": "Pinned",
+    "installationProgress": "Installation progress",
+    "preparing": "Preparing",
+    "selectInstance": "Select {{instanceName}}",
+    "minecraft": "Minecraft",
+    "createNew": "Create New Instance",
+    "startSomethingNew": "Start something new"
+  },
+  "library": {
+    "title": "Library",
+    "search": "Search instances",
+    "searchPlaceholder": "Search",
+    "newGroup": "New group",
+    "createInstance": "Create Instance",
+    "sort": {
+      "name": "Name",
+      "lastPlayed": "Last played",
+      "dateCreated": "Date created",
+      "minecraftVersion": "Minecraft version",
+      "loader": "Loader"
+    },
+    "direction": {
+      "alphaAsc": "A to Z",
+      "alphaDesc": "Z to A",
+      "oldest": "Oldest",
+      "newest": "Newest"
+    },
+    "sortBy": "Sort by",
+    "sortInstances": "Sort instances",
+    "sortDirection": "{{sort}} sort direction",
+    "all": "All",
+    "ungrouped": "Ungrouped",
+    "moveUp": "Move up",
+    "moveUpAria": "Move {{name}} up",
+    "moveDown": "Move down",
+    "moveDownAria": "Move {{name}} down",
+    "renameGroup": "Rename group",
+    "renameAria": "Rename {{name}}",
+    "addInstance": "Add instance",
+    "addInstanceAria": "Add instance to {{name}}",
+    "deleteGroup": "Delete group",
+    "deleteAria": "Delete {{name}}",
+    "instancesIn": "Instances in {{name}}",
+    "noInstancesAvailable": "No instances available",
+    "showInstances": "Show instances",
+    "groups": "Groups",
+    "filterActive_one": "Filter, {{count}} active filter",
+    "filterActive_other": "Filter, {{count}} active filters",
+    "filter": "Filter",
+    "loader": "Loader",
+    "noLoaders": "No loaders available",
+    "minecraftVersion": "Minecraft version",
+    "status": "Status",
+    "installed": "Installed",
+    "notInstalled": "Not installed",
+    "import": "Import",
+    "activeFilters": "Active filters",
+    "clearAll": "Clear all",
+    "clearFilters": "Clear filters",
+    "empty": {
+      "groupTitle": "No instances in this group",
+      "groupMessage": "Move an instance here from its instance menu.",
+      "searchTitle": "No instances found",
+      "searchMessage": "No instances match your current search and filters."
+    },
+    "errors": {
+      "groupNameRequired": "Enter a group name.",
+      "groupNameTooLong": "Group names can be up to 40 characters.",
+      "ungroupedReserved": "Ungrouped is reserved for instances without a group.",
+      "groupNameTaken": "A group with that name already exists.",
+      "saveFailed": "Unable to save this group.",
+      "deleteFailed": "Unable to delete this group.",
+      "reorderFailed": "Unable to reorder groups."
+    },
+    "createGroup": "Create group",
+    "groupName": "Group name",
+    "cancel": "Cancel",
+    "saving": "Saving...",
+    "save": "Save",
+    "create": "Create"
+  },
+  "import": {
+    "sourceMenu": {
+      "title": "Import",
+      "description": "Choose where you want to import from",
+      "options": {
+        "computer": {
+          "title": "Choose from computer",
+          "description": "Import a modpack or supported file from your computer"
+        },
+        "official": {
+          "title": "Official launcher",
+          "description": "Bring profiles over from the official launcher"
+        },
+        "curseforge": {
+          "title": "CurseForge app",
+          "description": "Bring instances over from the CurseForge app"
+        },
+        "modrinth": {
+          "title": "Modrinth app",
+          "description": "Bring instances over from the Modrinth App"
+        }
+      }
+    },
+    "title": {
+      "modpack": "Import Modpack",
+      "launchers": "Import from a launcher",
+      "launcherReview": "Review launcher import",
+      "fromLauncher": "Import from {{launcherName}}",
+      "fromLauncherFallback": "Import from a launcher"
+    },
+    "defaultInstanceName": "Imported Instance",
+    "file": {
+      "subtitle": "Install a modpack from a local file",
+      "dropPrompt": "Drop a modpack file here, or browse",
+      "checkingModpack": "Checking modpack…",
+      "formats": "Modrinth (.mrpack), ZIP (.zip), Fable Pack (.fablepack)",
+      "checkingArchive": "Checking archive",
+      "chooseTitle": "Choose a modpack file",
+      "supportedModpacks": "Supported modpacks",
+      "chooseAnother": "Choose another file",
+      "reviewSubtitle": "Review the pack details before adding it to your library.",
+      "sizeUnavailable": "File size unavailable",
+      "fileCount_one": "{{count}} file",
+      "fileCount_other": "{{count}} files",
+      "packVersion": "Pack {{version}}",
+      "minecraftVersion": "Minecraft {{version}}",
+      "unpacked": "{{size}} unpacked",
+      "instanceName": "Instance name",
+      "trustWarning": "Only import packs you trust. Included mods and other game files may run when Minecraft starts.",
+      "preparing": "Preparing…",
+      "installing": "Installing Minecraft files…",
+      "importing": "Importing…",
+      "progressPercent": "{{percent}}%"
+    },
+    "launchers": {
+      "subtitle": "Choose where your instances are",
+      "description": "Import instances from {{launcherName}}",
+      "chooseProfiles": "Choose profiles to bring into Fable Launcher.",
+      "profilesHeading": "PROFILES ({{count}})"
+    },
+    "profiles": {
+      "back": "Back",
+      "sourceFolder": "Choose a launcher folder",
+      "chooseLauncherFolder": "Choose launcher data folder",
+      "refresh": "Refresh",
+      "chooseFolder": "Choose folder…",
+      "clear": "Clear",
+      "scanning": "Scanning launcher profiles…",
+      "couldNotLoad": "Could not load profiles",
+      "noneFound": "No profiles found",
+      "emptyHelp": "No Minecraft profiles were found in this folder. Choose another folder to try again.",
+      "noneImportable": "No importable profiles",
+      "unsupportedHelp": "The discovered profiles are unsupported or managed by Minecraft Launcher.",
+      "unnamed": "Unnamed profile",
+      "unknownVersion": "Unknown version",
+      "unknownLoader": "Unknown loader",
+      "notImportable": "This profile cannot be imported.",
+      "managedDefault": "Use Fable's existing Latest Release or Latest Snapshot instance.",
+      "sharedDirectory": "Shares a game directory with another profile; this import will copy its files.",
+      "capabilitiesNotice": "Mods, configurations, resource packs, shader packs, worlds, and supported options files from the selected profile are copied into Fable. Source files are left unchanged; mod-provider matching is not included.",
+      "reviewTitle": "Review selected profiles",
+      "reviewSubtitle": "Source files are copied; the original launcher is left unchanged.",
+      "sourceLabel": "Source: {{path}}",
+      "profileFailure": "Profile {{profileName}}: {{error}}",
+      "fableInstanceName": "Fable instance name",
+      "supportedFiles_one": "{{count}} supported file",
+      "supportedFiles_other": "{{count}} supported files",
+      "selected_one": "{{count}} selected",
+      "selected_other": "{{count}} selected",
+      "processedProgress": "Processed {{completed}} of {{total}}"
+    },
+    "results": {
+      "title": "Import results",
+      "successHeading": "Imported instances",
+      "failureHeading": "Could not import",
+      "warningHeading": "Notes",
+      "openInstance": "Open instance",
+      "backToProfiles": "Back to profiles",
+      "returnToInstances": "Return to Instances"
+    },
+    "actions": {
+      "chooseFile": "Choose file",
+      "cancel": "Cancel",
+      "importModpack": "Import Modpack",
+      "importing": "Importing…",
+      "importSelected": "Import selected",
+      "continue": "Continue"
+    },
+    "errors": {
+      "dropOneFile": "Drop one modpack file at a time.",
+      "dragDropUnavailable": "File drag and drop is unavailable.",
+      "unsupportedFile": "Choose a .mrpack, .zip, or .fablepack file.",
+      "fileDesktopOnly": "Modpack files are available in the Fable desktop app.",
+      "malformedArchive": "The selected archive is malformed or uses an unsupported format.",
+      "importDesktopOnly": "Modpack file import is available in the Fable desktop app.",
+      "openFilePicker": "Unable to open the file picker.",
+      "launcherDesktopOnly": "Launcher import is available in the Fable desktop app.",
+      "noLauncherInstallation": "No {{launcherName}} installation was found in its standard or configured locations. Choose its profiles or instances folder to continue.",
+      "detectLauncher": "Unable to detect {{launcherName}}. Choose its data folder to continue.",
+      "inspectProfiles": "Unable to inspect launcher profiles in this folder.",
+      "chooseLauncherFolder": "Unable to choose this launcher folder.",
+      "importModpack": "Unable to import this modpack.",
+      "invalidInstanceName": "Use a valid name for every imported instance.",
+      "duplicateInstanceNames": "Each imported instance needs a different name.",
+      "existingInstanceName": "An instance with one of these names already exists. Choose a different name.",
+      "someProfilesFailed": "Some profiles could not be imported:\n{{profileNames}}",
+      "importProfiles": "Unable to import the selected profiles."
+    }
+  },
+  "servers": {
+    "comingSoon": "Coming soon",
+    "title": "Servers",
+    "browserTitle": "Server browser",
+    "description": "Server discovery and connection tools are not available yet."
+  },
+  "console": {
+    "instanceTitle": "Instance console",
+    "gameVersion": "Minecraft {{version}} · {{loader}}",
+    "outputAria": "Minecraft console output",
+    "values": {
+      "vanilla": "Vanilla"
+    },
+    "status": {
+      "mounting": "Mounting console interface…",
+      "ready": "Console ready",
+      "eventStreamConnected": "Event stream connected; loading session…",
+      "initializationFailed": "Console initialization failed",
+      "eventSubscriptionFailed": "Event subscription failed",
+      "mountedSubscribing": "Console interface mounted; subscribing to output…"
+    },
+    "states": {
+      "noSession": "No session",
+      "starting": "Starting",
+      "running": "Running",
+      "stopping": "Stopping",
+      "exited": "Exited",
+      "failed": "Failed",
+      "unknown": "Unknown state"
+    },
+    "errors": {
+      "loadSession": "Unable to load the Minecraft console session.",
+      "loadFinalStatus": "Unable to load the final Minecraft session status.",
+      "loadInformation": "Unable to load Minecraft console information.",
+      "subscribe": "Unable to subscribe to Minecraft console output.",
+      "clipboard": "Clipboard access was denied. Select and copy the console text instead.",
+      "stopSession": "Unable to stop this Minecraft session.",
+      "frontendFailure": "The console encountered an unexpected error. Reopen it from the instance overview."
+    },
+    "renderFailure": {
+      "title": "Minecraft Console could not be displayed",
+      "description": "Close this window and reopen Console from the instance overview."
+    },
+    "actions": {
+      "stop": "Stop",
+      "copied": "Copied",
+      "copy": "Copy Console",
+      "latestOutput": "Latest output"
+    },
+    "empty": {
+      "waitingTitle": "Waiting for Minecraft output",
+      "noOutputTitle": "No output captured",
+      "noSessionTitle": "No launch session yet",
+      "waitingDescription": "Output from this session will appear here.",
+      "sessionEndedDescription": "This session ended without captured output.",
+      "noSessionDescription": "Launch this instance to capture its console output."
+    },
+    "footer": {
+      "capturedLines_one": "{{formattedCount}} line captured",
+      "capturedLines_other": "{{formattedCount}} lines captured",
+      "errors_one": "Error: {{formattedCount}}",
+      "errors_other": "Errors: {{formattedCount}}",
+      "warnings_one": "Warning: {{formattedCount}}",
+      "warnings_other": "Warnings: {{formattedCount}}",
+      "stateWithExitCode": "{{state}} · Exit code {{exitCode}}"
+    }
+  }
+}

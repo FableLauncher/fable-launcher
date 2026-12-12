@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { APP_VERSION, getAppReleaseIdentifier } from "../src/config/appVersion.ts";
 import {
@@ -25,6 +26,7 @@ function event(type, severity = "success") {
 }
 
 test("launcher preference defaults match current safe behavior", () => {
+  assert.equal(DEFAULT_LAUNCHER_PREFERENCES.languageLocale, "en");
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.defaultMemoryMinMb, 2048);
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.defaultMemoryMaxMb, 4096);
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.maxParallelDownloads, 6);
@@ -37,8 +39,35 @@ test("launcher preference defaults match current safe behavior", () => {
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.discordRichPresenceEnabled, true);
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.automaticUpdatesEnabled, true);
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.automaticUpdateChecksEnabled, true);
+  assert.equal(DEFAULT_LAUNCHER_PREFERENCES.analyticsEnabled, true);
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.customAccentColor, "#808080");
   assert.equal(DEFAULT_LAUNCHER_PREFERENCES.libraryCardSize, "small");
+});
+
+test("anonymous analytics preference is searchable, saved, and translated in every supported locale", () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(settings, /checked=\{draft\.preferences\.analyticsEnabled\}/);
+  assert.match(settings, /updatePreferences\("analyticsEnabled", checked\)/);
+  assert.match(settings, /searchTerms\.shareAnonymousAnalytics/);
+  assert.match(app, /save_launcher_settings[\s\S]*preferences: draft\.preferences/);
+
+  for (const locale of ["en", "de", "es", "pt-BR", "ru"]) {
+    const translations = JSON.parse(readFileSync(
+      new URL(`../src/i18n/locales/${locale}/settings.json`, import.meta.url),
+      "utf8",
+    ));
+    assert.ok(translations.ui.shareAnonymousAnalytics, `${locale} setting label is missing`);
+    assert.ok(translations.ui.shareAnonymousAnalyticsDescription, `${locale} setting description is missing`);
+    assert.ok(translations.searchLabels.shareAnonymousAnalytics, `${locale} search label is missing`);
+    assert.ok(translations.searchTerms.shareAnonymousAnalytics, `${locale} search terms are missing`);
+  }
+});
+
+test("startup restores the saved language preference and settings save the full preference object", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(app, /initializeI18n\(report\.preferences\.languageLocale\)/);
+  assert.match(app, /"save_launcher_settings"[\s\S]*?preferences: draft\.preferences/);
 });
 
 test("reopening Settings clears the stale closing phase before paint", () => {
@@ -61,12 +90,174 @@ test("Settings returns focus before hiding its exiting backdrop", () => {
   assert.ok(restoreFocus >= 0 && restoreFocus < beginExit);
 });
 
+test("Settings categories and descriptions are rendered from localized keys", () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+
+  assert.match(settings, /aria-label=\{t\("categories\.navigation"\)\}/);
+  assert.match(settings, /<span>\{t\(`categories\.\$\{name\}`\)\}<\/span>/);
+  assert.match(settings, /<h3>\{t\(`categories\.\$\{category\}`\)\}<\/h3>/);
+  assert.match(settings, /<p>\{t\(`descriptions\.\$\{category\}`\)\}<\/p>/);
+});
+
+test("Privacy & Security replaces legacy categories and keeps reset in About", () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const categoryBlock = settings.match(/const categories:[\s\S]*?= \[([\s\S]*?)\n\];/)?.[1] ?? "";
+  const categoryNames = [...categoryBlock.matchAll(/\{ name: "([^"]+)", icon:/g)].map((match) => match[1]);
+  assert.deepEqual(categoryNames, [
+    "Minecraft",
+    "Java & Memory",
+    "Downloads",
+    "Storage",
+    "Appearance",
+    "Application Behavior",
+    "Notifications",
+    "Privacy & Security",
+    "About",
+  ]);
+  assert.doesNotMatch(settings, /name === "(?:Discord|Updates|Advanced)"/);
+
+  const searchableBlock = settings.match(/const searchableSettings:[\s\S]*?= \[([\s\S]*?)\n\];/)?.[1] ?? "";
+  const searchCategories = new Map(
+    [...searchableBlock.matchAll(/\{ id: "([^"]+)", category: "([^"]+)"/g)]
+      .map((match) => [match[1], match[2]]),
+  );
+  for (const id of ["discordPresence", "automaticUpdates", "automaticUpdateChecks", "shareAnonymousAnalytics"]) {
+    assert.equal(searchCategories.get(id), "Privacy & Security", `${id} must open Privacy & Security`);
+  }
+  assert.equal(searchCategories.get("resetPreferences"), "About");
+
+  const privacyStart = settings.indexOf('{name === "Privacy & Security" ?');
+  const aboutStart = settings.indexOf('{name === "About" ?', privacyStart);
+  const privacyPanels = settings.slice(privacyStart, aboutStart);
+  const aboutPanel = settings.slice(aboutStart);
+  assert.ok(privacyPanels.includes("discordRichPresenceEnabled"));
+  assert.ok(privacyPanels.includes("analyticsEnabled"));
+  assert.ok(privacyPanels.includes("automaticUpdateChecksEnabled"));
+  assert.ok(privacyPanels.includes("checkForLauncherUpdates"));
+  assert.doesNotMatch(privacyPanels, /resetPreferences/);
+  assert.ok(aboutPanel.includes('t("ui.resetPreferences")'));
+  assert.doesNotMatch(aboutPanel, /global-settings-about-updates/);
+  assert.match(settings, /const resetToDefaults =/);
+});
+
+test("Settings keeps keyboard and percent symbols as non-linguistic values", () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const english = JSON.parse(readFileSync(new URL("../src/i18n/locales/en/settings.json", import.meta.url), "utf8"));
+
+  assert.match(settings, /<kbd>\/<\/kbd>/);
+  assert.match(settings, /<output>[\s\S]*?%<\/output>/);
+  assert.equal(english.ui.searchShortcut, undefined);
+  assert.equal(english.ui.percentSymbol, undefined);
+});
+
+test("shared-shell source audit accepts no unreviewed Settings UI candidates", () => {
+  const result = spawnSync(process.execPath, [
+    "scripts/audit-i18n-source.mjs",
+    "--batch", "shared-shell",
+    "--json",
+  ], { cwd: process.cwd(), encoding: "utf8" });
+
+  assert.notEqual(result.stdout.trim(), "", result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(result.status, 0, JSON.stringify(report.issues.slice(0, 5)));
+  assert.equal(report.issueCount, 0);
+});
+
 test("switching Settings categories animates the keyed content panel", () => {
   const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
   const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
   const contentPanel = theme.match(/\.global-settings-scroll\s*\{([^}]+)\}/s)?.[1] ?? "";
   assert.match(settings, /className="global-settings-scroll" key=\{category\}/);
   assert.match(contentPanel, /animation:\s*fable-content-enter var\(--fable-motion-duration-fast\) var\(--fable-motion-easing-standard\) both/);
+});
+
+test("Settings previews native-language choices while preserving state and save behavior", async () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const localeDetection = readFileSync(new URL("../src/i18n/localeDetection.ts", import.meta.url), "utf8");
+  const description = 't("language.description")';
+  const descriptionPosition = settings.indexOf(description);
+  const languageRowStart = settings.lastIndexOf("<SettingsRow", descriptionPosition);
+  const languageRowEnd = settings.indexOf("</SettingsRow>", descriptionPosition);
+  const languageRow = languageRowStart >= 0 && languageRowEnd >= 0
+    ? settings.slice(languageRowStart, languageRowEnd)
+    : "";
+
+  assert.ok(descriptionPosition >= 0, "Settings must describe the Language row");
+  assert.ok(languageRow.includes('title={t("language.title")}'), "Language must be an existing localized Settings row");
+  assert.match(languageRow, /<AnchoredSelect\b/);
+  assert.match(languageRow, /ariaLabel=\{t\("language\.title"\)\}/);
+  assert.match(languageRow, /options=\{LANGUAGE_OPTIONS\}/);
+  assert.match(settings, /\{ id: "language", category: "Appearance", termsKey: "searchTerms\.language" \}/);
+  const { LANGUAGE_OPTIONS, SUPPORTED_LOCALES } = await import("../src/i18n/localeDetection.ts");
+  assert.deepEqual(SUPPORTED_LOCALES, ["en", "es", "de", "ru", "pt-BR"]);
+  assert.deepEqual(LANGUAGE_OPTIONS, [
+    { value: "en", label: "English" },
+    { value: "es", label: "Español" },
+    { value: "de", label: "Deutsch" },
+    { value: "ru", label: "Русский" },
+    { value: "pt-BR", label: "Português (Brasil)" },
+  ]);
+  assert.doesNotMatch(localeDetection, /System Default|resolveSystemLocale|navigator\.language|Intl\.Locale/);
+  assert.doesNotMatch(settings, /System Default/);
+  assert.match(languageRow, /updatePreferences\("languageLocale", value as LauncherPreferences\["languageLocale"\]\)/);
+  assert.doesNotMatch(settings, /translationNotice/);
+
+  const changeHandlers = [...languageRow.matchAll(/onValueChange=\{([\s\S]*?)\}/g)].map((match) => match[1]);
+  assert.ok(changeHandlers.length > 0, "Language row must have a change handler");
+  for (const handler of changeHandlers) {
+    assert.doesNotMatch(handler, /navigate|setSelectedInstance|selectInstance|resetInstance/i);
+  }
+
+  assert.match(app, /import\s*\{\s*changeApplicationLocale[\s\S]*?\}\s*from "\.\/i18n"/);
+  assert.match(app, /changeApplicationLocale\(preferences\.languageLocale\)/);
+  assert.match(app, /changeApplicationLocale\(savedLauncherPreferencesRef\.current\.languageLocale\)/);
+  const previewStart = app.indexOf("const previewLauncherAppearance");
+  const previewEnd = app.indexOf("const discardLauncherAppearancePreview", previewStart);
+  const previewHandler = app.slice(previewStart, previewEnd);
+  assert.doesNotMatch(previewHandler, /navigateToPage|setSelectedInstanceId|setInstanceDetailId|setInstanceSettingsDialog/);
+  assert.match(settings, /const savedPreferences = await onSave\(draft\)/);
+  assert.match(settings, /setInitialDraft\(savedDraft\)/);
+});
+
+test("language previews preserve preferences and cancellation or save failure keeps Settings state", () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+
+  const updateStart = settings.indexOf("const updatePreferences =");
+  const updateEnd = settings.indexOf("\n  const updatePreferenceBatch", updateStart);
+  const updatePreferences = settings.slice(updateStart, updateEnd);
+  assert.match(updatePreferences, /\.\.\.draft\.preferences,\s*\[key\]: value/);
+  assert.match(updatePreferences, /onPreviewAppearance\(nextPreferences\)/);
+
+  const previewStart = app.indexOf("const previewLauncherAppearance");
+  const discardStart = app.indexOf("const discardLauncherAppearancePreview", previewStart);
+  const discardEnd = app.indexOf("\n  const saveLibraryGroups", discardStart);
+  const preview = app.slice(previewStart, discardStart);
+  const discard = app.slice(discardStart, discardEnd);
+  assert.match(preview, /setLauncherPreferences\(\(current\)\s*=>\s*\(\{\s*\.\.\.current/);
+  assert.match(preview, /changeApplicationLocale\(preferences\.languageLocale\)/);
+  assert.doesNotMatch(preview, /navigateToPage|setSelectedInstanceId|setInstanceDetailId|setInstanceSettingsDialog/);
+  assert.match(discard, /setLauncherPreferences\(savedLauncherPreferencesRef\.current\)/);
+  assert.match(discard, /changeApplicationLocale\(savedLauncherPreferencesRef\.current\.languageLocale\)/);
+
+  const cancelStart = settings.indexOf("function requestClose()");
+  const updateAfterCancel = settings.indexOf("\n  const updatePreferences", cancelStart);
+  const cancel = settings.slice(cancelStart, updateAfterCancel);
+  assert.match(cancel, /if \(dirty && !window\.confirm\(/);
+  assert.match(cancel, /onDiscardAppearancePreview\(\)/);
+
+  const saveStart = settings.indexOf("const save = async () =>");
+  const resetStart = settings.indexOf("const resetToDefaults", saveStart);
+  const save = settings.slice(saveStart, resetStart);
+  const saveFailure = save.match(/} catch \(reason\) \{([\s\S]*?)\} finally/)?.[1] ?? "";
+  assert.match(save, /const savedPreferences = await onSave\(draft\)[\s\S]*?setInitialDraft\(savedDraft\)[\s\S]*?close\(\)/);
+  assert.match(saveFailure, /setError/);
+  assert.doesNotMatch(saveFailure, /\bclose\(/);
+  assert.match(app, /"save_launcher_settings"[\s\S]*?preferences: draft\.preferences/);
+
+  assert.match(settings, /t\("ui\.defaultMemoryForNewInstances"\)/);
+  assert.match(settings, /<SettingsRow title=\{t\("ui\.accentColor"\)\}/);
 });
 
 test("automatic update checks persist through launcher settings and gate only scheduled checks", () => {

@@ -1,0 +1,254 @@
+{
+  "mockDescriptions": {
+    "skylineRift": "A handcrafted skyblock adventure with performance-focused optimizations.",
+    "vividVoxel": "A bright, stylized survival pack with custom quests and worldgen improvements.",
+    "auroraUtilities": "A utility and QoL mod pack for smoother multiplayer and base management.",
+    "cinderShaders": "Cinematic lighting with subtle shadows and soft atmospheric bloom.",
+    "woodlandTexture": "A warm, natural resource pack inspired by old-growth forests and cliffs.",
+    "driftCore": "Adds inventory organization, quality-of-life enhancements, and optimization.",
+    "emeraldDatapack": "A world-generation datapack with biome tweaks, village updates, and quest hooks.",
+    "emberWorld": "A moody custom survival world with starter structures and high-contrast terrain."
+  },
+  "providerSelect": {
+    "source": "Source",
+    "sourceAria": "Content source: {{name}}",
+    "providersAria": "Content providers",
+    "badges": {
+      "available": "Available",
+      "comingSoon": "Coming Soon"
+    }
+  },
+  "browse": {
+    "page": {
+      "kicker": "Discover",
+      "title": "Browse",
+      "description": "Find and install amazing content from {{provider}}.",
+      "installingTo": "Installing to: {{name}} · {{minecraftVersion}} · {{loader}}",
+      "backToInstance": "Back to instance",
+      "categoriesAria": "Browse categories",
+      "searchAria": "Search {{provider}} projects",
+      "searchPlaceholder": "Search {{provider}} projects...",
+      "layoutAria": "Browse result layout",
+      "listView": "List view",
+      "gridView": "Grid view"
+    },
+    "categories": {
+      "modpacks": "Modpacks",
+      "mods": "Mods",
+      "resourcePacks": "Resource Packs",
+      "shaders": "Shaders",
+      "dataPacks": "Data Packs",
+      "worlds": "Worlds"
+    },
+    "filters": {
+      "minecraftVersion": "Minecraft version",
+      "anyVersion": "Any version",
+      "loader": "Loader",
+      "any": "Any",
+      "category": "Category",
+      "anyCategory": "Any category",
+      "environment": "Environment",
+      "anyEnvironment": "Any environment",
+      "client": "Client",
+      "server": "Server",
+      "clientAndServer": "Client & Server",
+      "vanilla": "Vanilla",
+      "sortBy": "Sort by",
+      "relevance": "Relevance",
+      "downloads": "Downloads",
+      "followers": "Follows",
+      "recentlyUpdated": "Recently Updated",
+      "newest": "Newest"
+    },
+    "providerStatus": {
+      "catalog": "{{provider}} catalog",
+      "unavailable": "{{provider}} unavailable"
+    },
+    "results": {
+      "count_one": "{{formattedCount}} result",
+      "count_other": "{{formattedCount}} results",
+      "heading": {
+        "downloads": "Showing Top Downloads",
+        "updated": "Showing Recently Updated",
+        "created": "Showing Newest Projects",
+        "followers": "Showing Most Followed",
+        "relevance": "Showing Best Matches"
+      },
+      "latestUpdated": "Latest Updated",
+      "recentlyUpdatedFrom": "Recently updated projects from {{provider}}",
+      "projectCount_one": "{{formattedCount}} project",
+      "projectCount_other": "{{formattedCount}} projects",
+      "loadingRecentlyUpdated": "Loading recently updated projects",
+      "minimumUpdatedQuery": "Enter at least {{count}} characters to search updated projects.",
+      "noRecentlyUpdated": "No recently updated projects match these filters.",
+      "searching": "Searching {{provider}}...",
+      "keepSearching": "Keep searching",
+      "minimumSearchQuery": "Enter at least {{count}} characters to search {{provider}}.",
+      "noProjects": "No projects found.",
+      "noCompatibleProjects": "No compatible projects match these filters.",
+      "adjustSearch": "Try a different search or adjust your filters.",
+      "paginationSummary_one": "Showing {{visible}} of {{formattedCount}} project",
+      "paginationSummary_other": "Showing {{visible}} of {{formattedCount}} projects"
+    },
+    "installationStatus": {
+      "queued": "Queued",
+      "resolving": "Resolving…",
+      "downloading": "Downloading…",
+      "installing": "Installing…",
+      "installed": "Installed",
+      "retry": "Retry",
+      "install": "Install"
+    },
+    "project": {
+      "thumbnailAlt": "{{title}} thumbnail",
+      "openOnProviderAria": "Open {{title}} on {{provider}}",
+      "openTitle": "Open {{title}}",
+      "totalDownloads": "Total downloads",
+      "authorLine": "by {{author}}",
+      "updateAvailable": "Update available in an instance",
+      "installedIn_one": "Installed in {{count}} instance",
+      "installedIn_other": "Installed in {{count}} instances",
+      "installStatusAria": "{{title}}: {{status}}",
+      "retryInstallAria": "Retry installation of {{title}}",
+      "installActionAria": "{{action}} {{title}}"
+    },
+    "states": {
+      "worldCatalogTitle": "World catalog unavailable",
+      "worldCatalogUnavailable": "{{provider}} does not currently expose searchable world projects.",
+      "providerUnavailableTitle": "Provider unavailable",
+      "providerUnavailable": "{{provider}} is not currently available.",
+      "modpacksNotInstallableHere": "Modpacks cannot be installed into an existing instance."
+    },
+    "errors": {
+      "latestUpdated": "Recently updated projects could not be loaded. Check your connection and try again.",
+      "loadResultsTitle": "Unable to load {{provider}} results.",
+      "loadResults": "The project search could not be completed. Check your connection and try again.",
+      "loadMore": "More projects could not be loaded. Try again.",
+      "resolveVersion": "Could not check compatible content versions. Try again.",
+      "loadWorlds": "Worlds for this instance could not be loaded. Try again."
+    },
+    "actions": {
+      "retry": "Retry",
+      "cancel": "Cancel",
+      "loadingMore": "Loading more...",
+      "loadMore": "Load more"
+    },
+    "installDialog": {
+      "titleToNamedInstance": "Install {{projectTitle}} to {{instanceName}}",
+      "titleToInstance": "Install {{projectTitle}} to an instance",
+      "content": "content",
+      "checkingCompatible": "Checking compatible instances…",
+      "noCompatibleInstanceTitle": "No compatible instance available",
+      "noCompatibleInstanceDescription": "No installed instance supports a compatible {{type}} version. Install or create an instance with a supported Minecraft version and loader, then try again.",
+      "noCompatibleVersionTitle": "No compatible version available",
+      "noCompatibleVersion": "No compatible version of {{projectTitle}} is available for {{instanceName}}.",
+      "compatibleInstances": "Compatible instances",
+      "instanceVersion": "Minecraft {{version}} · {{loader}}",
+      "versionAlreadyInstalled": "{{versionNumber}} · Already installed",
+      "alreadyInstalled": "Already installed",
+      "installDataPackIntoWorld": "Install data pack into world",
+      "loadingWorlds": "Loading worlds…",
+      "selectWorld": "Select a world",
+      "noWorldsAvailable": "No worlds available",
+      "noWorldsYet": "This instance has no worlds yet. Create a world in Minecraft before installing a data pack.",
+      "selectWorldRequired": "Select a world for this data pack."
+    }
+  },
+  "projectDetails": {
+    "states": {
+      "loading": "Loading project details…",
+      "unavailable": "Project details unavailable",
+      "renderingDescription": "Rendering project description…",
+      "renderingChangelog": "Rendering changelog…"
+    },
+    "errors": {
+      "loadFailed": "Could not load project details. Check your connection and try again."
+    },
+    "labels": {
+      "projectCategories": "Project categories",
+      "versionFilters": "Version filters",
+      "sections": "Project details sections",
+      "information": "Project information",
+      "author": "Author",
+      "creator": "Creator",
+      "details": "Details",
+      "source": "Source",
+      "type": "Type",
+      "downloads": "Downloads",
+      "latestVersion": "Latest version",
+      "loaders": "Loaders",
+      "gameVersions": "Game versions",
+      "categories": "Categories"
+    },
+    "sections": {
+      "overview": "Overview",
+      "gallery": "Gallery",
+      "versions": "Versions"
+    },
+    "filters": {
+      "loader": "Loader",
+      "anyLoader": "Any loader",
+      "minecraftVersion": "Minecraft version",
+      "anyVersion": "Any version",
+      "channel": "Channel",
+      "anyChannel": "Any channel",
+      "release": "Release",
+      "beta": "Beta",
+      "alpha": "Alpha"
+    },
+    "versions": {
+      "summary_one": "{{visible}} of {{count}} version",
+      "summary_other": "{{visible}} of {{count}} versions",
+      "range": "{{start}} – {{end}}",
+      "noMatches": "No versions match these filters.",
+      "version": "Version",
+      "channel": "Channel",
+      "published": "Published",
+      "minecraftVersions": "Minecraft versions",
+      "action": "Action",
+      "selectVersion": "Select version",
+      "selectVersionAria": "Select version {{versionNumber}}",
+      "installVersionAria": "Install version {{versionNumber}}"
+    },
+    "gallery": {
+      "empty": "No gallery images available"
+    },
+    "changelog": {
+      "title": "Changelog",
+      "emptyTitle": "No changelog available.",
+      "emptyDescription": "The provider has not supplied a changelog for the selected version."
+    },
+    "install": {
+      "title": "Install {{projectTitle}}",
+      "description": "Fable will create an instance using this pack's required Minecraft version and loader, then install its files.",
+      "button": "Install",
+      "createAndInstall": "Create instance and install",
+      "preparing": "Preparing…"
+    },
+    "navigation": {
+      "backToBrowse": "Back to Browse",
+      "openSource": "Open project source"
+    },
+    "authorLine": "by {{author}} · {{provider}}",
+    "projectTypes": {
+      "modpack": "Modpack",
+      "mod": "Mod",
+      "resourcepack": "Resource pack",
+      "shader": "Shader",
+      "datapack": "Data pack",
+      "world": "World"
+    },
+    "project": {
+      "supportedVersions_one": "{{count}} supported version",
+      "supportedVersions_other": "{{count}} supported versions"
+    },
+    "values": {
+      "notSpecified": "Not specified",
+      "unavailable": "Unavailable",
+      "versionInfoUnavailable": "Version information unavailable",
+      "dateUnavailable": "Date unavailable",
+      "noProjectDescription": "No project description is available.",
+      "noShortDescription": "No short description is available."
+    }
+  }
+}

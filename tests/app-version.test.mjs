@@ -58,7 +58,9 @@ test("central application version matches the package version and retains its be
   assert.equal(APP_VERSION.beta, true);
 });
 
-test("the shared version label renders the configured version and beta badge", () => {
+test("the shared version label renders the configured version and beta badge", async () => {
+  const { initializeI18n } = await import("../src/i18n/index.ts");
+  await initializeI18n("en");
   const markup = renderToStaticMarkup(createElement(AppVersionLabel, { className: "version", prefix: "v" }));
   assert.match(markup, new RegExp(`v${APP_VERSION.version.replaceAll(".", "\\.")}`));
   assert.match(markup, /aria-label="Beta release"/);
@@ -79,8 +81,9 @@ test("the title bar uses the shared version label and About reads the configured
   const betaWarning = await readFile(new URL("../src/components/layout/BetaWarningDialog.tsx", import.meta.url), "utf8");
 
   assert.match(topBar, /<AppVersionLabel className="topbar-version" prefix="v" \/>/);
-  assert.match(settings, /Version<\/span><strong>\{APP_VERSION\.version\}<\/strong>/);
-  assert.match(settings, /Build channel<\/span><strong>\{APP_VERSION\.beta \? "Beta" : "Stable"\}<\/strong>/);
+  assert.match(settings, /t\("ui\.version"\)/);
+  assert.match(settings, /<strong>\{APP_VERSION\.version\}<\/strong>/);
+  assert.match(settings, /t\(APP_VERSION\.beta \? "ui\.beta" : "ui\.stable"\)/);
   assert.doesNotMatch(`${topBar}\n${settings}\n${betaWarning}`, /0\.1\.0-beta|Fable Launcher\/0\.1\.0/);
 });
 

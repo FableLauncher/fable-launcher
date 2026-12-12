@@ -24,6 +24,7 @@ installer/Output
 *.cer
 *.env
 .tmp-pdf-read
+.copilot/
 
 # Editor directories and files
 .vscode/*

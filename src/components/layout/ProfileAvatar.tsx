@@ -5,6 +5,7 @@ import type { Account } from "../../types/instance";
 import { useEffect, useState } from "react";
 import { MinecraftSkinHead } from "./MinecraftSkinHead";
 import { useAccountAvatarSource } from "./useAccountAvatarSource";
+import { useTranslation } from "react-i18next";
 
 const headRows = [
   "HHHHHHHH",
@@ -36,13 +37,14 @@ function SteveHead() {
 }
 
 export function ProfileAvatar({ account, refreshKey }: { account: Account | null; refreshKey?: number }) {
+  const { t } = useTranslation("common");
   const { source, isHeadThumbnail } = useAccountAvatarSource(account, refreshKey);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
-  const label = account?.accountType === "microsoft" ? account.minecraftProfile?.name ?? account.displayName : account?.username ?? "Player";
+  const label = account?.accountType === "microsoft" ? account.minecraftProfile?.name ?? account.displayName : account?.username ?? t("profile.player");
   useEffect(() => setThumbnailFailed(false), [source]);
   if (source && isHeadThumbnail) {
     return (
-      <span className="minecraft-skin-head profile-avatar-image profile-avatar-head-thumbnail" role="img" aria-label={`${label} skin avatar`}>
+      <span className="minecraft-skin-head profile-avatar-image profile-avatar-head-thumbnail" role="img" aria-label={t("profile.skinAvatar", { label })}>
         {thumbnailFailed
           ? <SteveHead />
           : <img src={source} alt="" draggable={false} onError={() => setThumbnailFailed(true)} />}

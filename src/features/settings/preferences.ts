@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { NotificationInput } from "../notifications/model";
+import type { LocalePreference } from "../../i18n/types.ts";
 
 export interface LauncherPreferences {
+  languageLocale: LocalePreference;
   defaultMemoryMinMb: number;
   defaultMemoryMaxMb: number;
   defaultMinecraftDirectory: string | null;
@@ -21,6 +23,7 @@ export interface LauncherPreferences {
   discordRichPresenceEnabled: boolean;
   automaticUpdatesEnabled: boolean;
   automaticUpdateChecksEnabled: boolean;
+  analyticsEnabled: boolean;
   customAccentColor: string;
   interfaceScalePercent: number;
   densityPreset: "compact" | "comfortable" | "spacious";
@@ -38,6 +41,7 @@ export interface LauncherPreferences {
 export const DEFAULT_ACCENT_COLOR = "#808080";
 
 export const DEFAULT_LAUNCHER_PREFERENCES: LauncherPreferences = {
+  languageLocale: "en",
   defaultMemoryMinMb: 2048,
   defaultMemoryMaxMb: 4096,
   defaultMinecraftDirectory: null,
@@ -55,6 +59,7 @@ export const DEFAULT_LAUNCHER_PREFERENCES: LauncherPreferences = {
   discordRichPresenceEnabled: true,
   automaticUpdatesEnabled: true,
   automaticUpdateChecksEnabled: true,
+  analyticsEnabled: true,
   customAccentColor: DEFAULT_ACCENT_COLOR,
   interfaceScalePercent: 100,
   densityPreset: "comfortable",

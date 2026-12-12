@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useReducer, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Check, RefreshCw, Shirt, X } from "lucide-react";
 import type { Account } from "../../types/instance";
@@ -27,11 +28,15 @@ const EMPTY_LIBRARY: CapeLibrary = {
 };
 
 export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicrosoftRateLimit, runMicrosoftApplication, onCapePreviewChange, onSignIn }: CapeLibrarySectionProps) {
+  const { t } = useTranslation("accounts");
+  const applicationCooldownMessage = applicationCooldown.message === "SKIN_COOLDOWN_WAIT"
+    ? t("capes.cooldownWait", { seconds: Math.ceil(applicationCooldown.remainingMs / 1000) })
+    : applicationCooldown.message;
   const accountId = activeAccount?.id ?? null;
   const accountType = activeAccount?.accountType ?? null;
   const profileName = activeAccount?.accountType === "microsoft"
     ? activeAccount.minecraftProfile?.name ?? activeAccount.displayName
-    : "your Microsoft account";
+    : t("capes.yourAccount");
   const canLoadCapes = activeAccount?.accountType === "microsoft"
     && Boolean(activeAccount.minecraftProfile)
     && !activeAccount.requiresReauthentication;
@@ -70,7 +75,7 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
       setLibraryState(null);
       setLoading(false);
       setSyncing(false);
-      setLibraryError(accountType === "microsoft" && canLoadCapes ? "Capes are available in the Fable Launcher desktop app." : null);
+      setLibraryError(accountType === "microsoft" && canLoadCapes ? t("capes.desktopOnly") : null);
       setSyncError(null);
       setActionError(null);
       onCapePreviewChange(null);
@@ -106,7 +111,7 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
       } catch (error) {
         const rateLimit = parseMinecraftRateLimitError(error);
         if (rateLimit) onMicrosoftRateLimit(accountId, rateLimit.retryAfterMs);
-        if (current) setSyncError(rateLimit?.message ?? (error instanceof Error ? error.message : String(error)));
+        if (current) setSyncError(rateLimit ? t("capes.rateLimit") : t("capes.syncFailed"));
       } finally {
         if (current) setSyncing(false);
       }
@@ -129,7 +134,7 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
       const rateLimit = parseMinecraftRateLimitError(error);
       if (rateLimit) onMicrosoftRateLimit(accountId, rateLimit.retryAfterMs);
       if (activeAccountId.current === accountId) {
-        setSyncError(rateLimit?.message ?? (error instanceof Error ? error.message : String(error)));
+        setSyncError(rateLimit ? t("capes.rateLimit") : t("capes.syncFailed"));
       }
     } finally {
       if (activeAccountId.current === accountId) setSyncing(false);
@@ -168,7 +173,7 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
         dispatchApplication({
           type: "failure",
           selectionKey,
-          error: error instanceof Error ? error.message : "Unable to apply this cape.",
+          error: error instanceof Error ? error.message : t("capes.applyFailed"),
         });
       }
     } finally {
@@ -178,27 +183,27 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
 
   if (!canLoadCapes) {
     return (
-      <section className="cape-library-panel" aria-label="Minecraft account capes">
-        <header className="cape-library-header"><div><h3>Capes</h3></div></header>
+      <section className="cape-library-panel" aria-label={t("capes.sectionAria")}>
+        <header className="cape-library-header"><div><h3>{t("capes.title")}</h3></div></header>
         <div className="skin-empty-state cape-empty-state">
           <Shirt size={25} aria-hidden="true" />
-          <p>Sign in to view your capes</p>
-          <span>Your Minecraft capes are linked to your Microsoft account. Sign in to view capes owned by your account.</span>
-          <Button type="button" onClick={onSignIn}>Sign in with Microsoft</Button>
+          <p>{t("capes.signInPrompt")}</p>
+          <span>{t("capes.signInHelp")}</span>
+          <Button type="button" onClick={onSignIn}>{t("capes.signIn")}</Button>
         </div>
       </section>
     );
   }
 
   return (
-    <section className="cape-library-panel" aria-label="Minecraft account capes">
+    <section className="cape-library-panel" aria-label={t("capes.sectionAria")}>
       <header className="cape-library-header">
         <div>
-          <h3>Capes</h3>
-          <p>Owned Minecraft capes for {profileName}.</p>
+          <h3>{t("capes.title")}</h3>
+          <p>{t("capes.ownedFor", { profileName })}</p>
         </div>
         <div className="cape-library-actions">
-          <span className="cape-count" aria-live="polite">{ownedCapes.length} {ownedCapes.length === 1 ? "cape" : "capes"}</span>
+          <span className="cape-count" aria-live="polite">{t("capes.count", { count: ownedCapes.length })}</span>
           {ownedCapes.length ? (
             <Button
               type="button"
@@ -206,34 +211,34 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
               onClick={() => void applyCape()}
               disabled={loading || syncing || applicationPhase === "applying" || applicationPhase === "applied" || selectedCapeIsActive || !selectedCapeKey || applicationCooldown.blocked}
             >
-              {applicationCooldown.message ?? (applicationCooldown.blocked ? "Applying..." : applicationPhase === "applying" ? "Applying..." : selectedCapeIsActive || applicationPhase === "applied" ? "Applied" : applicationPhase === "failed" ? "Retry Apply" : "Apply Cape")}
+              {applicationCooldownMessage ?? (applicationCooldown.blocked ? t("capes.applying") : applicationPhase === "applying" ? t("capes.applying") : selectedCapeIsActive || applicationPhase === "applied" ? t("capes.applied") : applicationPhase === "failed" ? t("capes.retry") : t("capes.apply"))}
             </Button>
           ) : null}
           <Button type="button" variant="secondary" onClick={() => void refreshOfficialCapes()} disabled={syncing || loading}>
             <RefreshCw size={15} className={syncing ? "cape-refreshing" : ""} />
-            {syncing ? "Refreshing..." : "Refresh"}
+            {syncing ? t("capes.refreshing") : t("capes.refresh")}
           </Button>
         </div>
       </header>
 
-      {applicationCooldown.message && !ownedCapes.length ? (
-        <p className="skin-inline-message" role="status" aria-live="polite">{applicationCooldown.message}</p>
+      {applicationCooldownMessage && !ownedCapes.length ? (
+        <p className="skin-inline-message" role="status" aria-live="polite">{applicationCooldownMessage}</p>
       ) : null}
 
       {loading ? (
         <div className="skin-library-loading" role="status" aria-live="polite">
           <span className="skin-loading-block" />
-          <span>Loading your Minecraft capes...</span>
+          <span>{t("capes.loading")}</span>
         </div>
       ) : null}
-      {syncing ? <div className="cape-sync-status" role="status" aria-live="polite">Checking the authenticated Minecraft profile...</div> : null}
+      {syncing ? <div className="cape-sync-status" role="status" aria-live="polite">{t("capes.checking")}</div> : null}
       {libraryError ? <p className="skin-inline-message error" role="alert">{libraryError}</p> : null}
       {library.warning ? <p className="skin-inline-message" role="status">{library.warning}</p> : null}
       {syncError ? (
         <div className="skin-inline-message error" role="alert">
-          <span>{syncError} Previously synchronized capes for this account are kept.</span>
-          <Button type="button" variant="secondary" onClick={() => void refreshOfficialCapes()} disabled={syncing}>Retry</Button>
-          {/sign in again|requires sign-in|expired|authentication/i.test(syncError) ? <Button type="button" onClick={onSignIn}>Sign in with Microsoft</Button> : null}
+          <span>{syncError} {t("capes.keepSynchronized")}</span>
+          <Button type="button" variant="secondary" onClick={() => void refreshOfficialCapes()} disabled={syncing}>{t("capes.retry")}</Button>
+          {/sign in again|requires sign-in|expired|authentication/i.test(syncError) ? <Button type="button" onClick={onSignIn}>{t("capes.signIn")}</Button> : null}
         </div>
       ) : null}
       {actionError ? <p className="skin-inline-message error" role="alert">{actionError}</p> : null}
@@ -246,13 +251,13 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
             className={`cape-card cape-system-card${library.selectedCapeId === NO_CAPE_ID ? " selected" : ""}`}
             onClick={() => void chooseCape(NO_CAPE_ID)}
             aria-pressed={library.selectedCapeId === NO_CAPE_ID}
-            aria-label="Preview without a Minecraft cape"
+            aria-label={t("capes.previewNoCape")}
             disabled={syncing || applicationPhase === "applying"}
           >
             <span className="cape-card-art cape-no-cape-art"><X size={82} strokeWidth={2} aria-hidden="true" /></span>
             <span className="cape-card-footer">
-              <span className="cape-card-name">No Cape</span>
-              {library.selectedCapeId === NO_CAPE_ID && library.activeOfficialCapeId === null ? <span className="cape-card-selected"><Check size={13} /> Applied</span> : library.selectedCapeId === NO_CAPE_ID ? <span className="cape-card-selected">Selected</span> : null}
+              <span className="cape-card-name">{t("capes.noCape")}</span>
+              {library.selectedCapeId === NO_CAPE_ID && library.activeOfficialCapeId === null ? <span className="cape-card-selected"><Check size={13} /> {t("capes.applied")}</span> : library.selectedCapeId === NO_CAPE_ID ? <span className="cape-card-selected">{t("capes.selected")}</span> : null}
             </span>
           </button>
           {ownedCapes.map((cape) => (
@@ -263,16 +268,16 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
                 onClick={() => void chooseCape(cape.id)}
                 disabled={syncing || applicationPhase === "applying"}
                 aria-pressed={library.selectedCapeId === cape.id}
-                aria-label={`Preview ${cape.name} on the player`}
+                aria-label={t("capes.previewCapeAria", { name: cape.name })}
               >
                 <span className="cape-card-art">
                   <span className="cape-artwork-crop" aria-hidden="true"><img src={cape.textureDataUrl} alt="" draggable={false} /></span>
                 </span>
                 <span className="cape-card-footer">
                   <span className="cape-card-name">{cape.name}</span>
-                  {library.selectedCapeId === cape.id && library.activeOfficialCapeId !== cape.id ? <span className="cape-card-selected"><Check size={13} /> Selected</span> : null}
-                  {library.activeOfficialCapeId === cape.id ? <span className="cape-card-selected"><Check size={13} /> Active on account</span> : null}
-                  <span className="cape-source-label official">Minecraft account</span>
+                  {library.selectedCapeId === cape.id && library.activeOfficialCapeId !== cape.id ? <span className="cape-card-selected"><Check size={13} /> {t("capes.selected")}</span> : null}
+                  {library.activeOfficialCapeId === cape.id ? <span className="cape-card-selected"><Check size={13} /> {t("capes.activeOnAccount")}</span> : null}
+                  <span className="cape-source-label official">{t("capes.minecraftAccount")}</span>
                 </span>
               </button>
             </article>
@@ -283,11 +288,11 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
       {!loading && !syncing && !syncError && !libraryError && ownedCapes.length === 0 ? (
         <div className="skin-empty-state cape-empty-state">
           <Shirt size={25} aria-hidden="true" />
-          <p>No capes found</p>
-          <span>Your Minecraft account does not currently have any owned capes.</span>
+          <p>{t("capes.noCapes")}</p>
+          <span>{t("capes.noCapesHelp")}</span>
         </div>
       ) : null}
-      <p className="skin-runtime-note"><Shirt size={14} aria-hidden="true" />Only capes returned by the authenticated Minecraft profile are shown. Selection changes the preview; apply to change the active account cape.</p>
+      <p className="skin-runtime-note"><Shirt size={14} aria-hidden="true" />{t("capes.runtimeNote")}</p>
     </section>
   );
 }

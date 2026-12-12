@@ -76,7 +76,5 @@ test("Microsoft profile names are not subject to the offline profanity policy", 
 
 test("replacing a blocked legacy profile is explicit and preserves the original account", () => {
   assert.match(rustSource, /if is_blocked_username\(&existing_profile\.username\) \{[\s\S]*?state\.add_offline\(profile\)[\s\S]*?write_account_state/);
-  assert.match(dialogSource, /This saved offline profile name does not meet the current policy/);
-  assert.match(dialogSource, /the existing profile remains saved/);
-  assert.match(dialogSource, /Worlds and instance data are not changed/);
+  assert.match(dialogSource, /t\("offlineProfile\.replacementNote"\)/);
 });

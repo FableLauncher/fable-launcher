@@ -6,15 +6,25 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { ArrowLeft, Box, ChevronLeft, ChevronRight, FileArchive, FileText, FolderOpen, LoaderCircle, RefreshCw, Rocket, Upload } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, FileArchive, FileText, FolderOpen, LoaderCircle, RefreshCw, Rocket, Upload } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { InstanceIconImage } from "./InstanceIconImage";
+import { translateStructuredError, type StructuredError } from "../../i18n";
+import {
+  getLauncherImportAction,
+  getLauncherImportDiagnostic,
+  type LauncherImportSource,
+  type LauncherProfile,
+} from "../../features/instances/importFlow";
 import type { Instance, MinecraftInstallProgress } from "../../types/instance";
+import { LauncherImportResults, type LauncherImportFailure } from "./LauncherImportResults";
+import { LauncherProfileRow } from "./LauncherProfileRow";
 
 export type ImportMode = "modpack" | "launcher";
-type LauncherKey = "official" | "curseforge" | "modrinth";
-type ImportStep = "file" | "file-review" | "launchers" | "profiles" | "launcher-review";
+type LauncherKey = LauncherImportSource;
+type ImportStep = "file" | "file-review" | "launchers" | "profiles" | "launcher-review" | "launcher-results";
 
 interface ImportPreview {
   name: string;
@@ -34,64 +44,66 @@ interface ArchiveProgress {
   currentFile: string;
 }
 
-interface LauncherProfile {
-  profileId: string;
-  sourceDirectory: string;
-  name: string;
-  minecraftVersion: string | null;
-  loader: string | null;
-  loaderVersion: string | null;
-  sourcePath: string | null;
-  supported: boolean;
-  reason: string | null;
-  sharedDirectory?: boolean;
-  sharedDirectoryHint: string | null;
-  fileCount: number;
-  totalBytes: number;
-}
-
 interface LauncherInfo {
   key: LauncherKey;
   name: string;
   title: string;
-  description: string;
 }
 
 const launchers: LauncherInfo[] = [
-  { key: "official", name: "Minecraft Launcher", title: "Minecraft Launcher", description: "Import instances from Minecraft Launcher" },
-  { key: "curseforge", name: "CurseForge", title: "CurseForge", description: "Import instances from CurseForge" },
-  { key: "modrinth", name: "Modrinth", title: "Modrinth", description: "Import instances from Modrinth" },
+  { key: "official", name: "Minecraft Launcher", title: "Minecraft Launcher" },
+  { key: "curseforge", name: "CurseForge", title: "CurseForge" },
+  { key: "modrinth", name: "Modrinth", title: "Modrinth" },
 ];
 
 interface InstanceImportDialogProps {
   mode: ImportMode | null;
+  initialLauncher?: LauncherImportSource | null;
   instances: Instance[];
   onClose: () => void;
+  onBackToSources?: () => void;
   onImported: (instance: Instance) => void;
+  onOpenImported: (instanceId: string) => void;
 }
 
 function filenameFromPath(path: string) {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
-function formatBytes(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes < 0) return "Size unavailable";
+function formatBytes(bytes: number, locale: string, unavailable: string) {
+  if (!Number.isFinite(bytes) || bytes < 0) return unavailable;
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB", "TB"];
   const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)) - 1, units.length - 1);
-  return `${(bytes / 1024 ** (index + 1)).toFixed(index === 0 ? 1 : 2)} ${units[index]}`;
+  const value = new Intl.NumberFormat(locale, {
+    maximumFractionDigits: index === 0 ? 1 : 2,
+  }).format(bytes / 1024 ** (index + 1));
+  return `${value} ${units[index]}`;
 }
 
-function uniqueName(name: string, names: Set<string>) {
-  const baseName = name.trim() || "Imported Instance";
+function uniqueName(name: string, names: Set<string>, fallbackName: string) {
+  const baseName = name.trim() || fallbackName;
   if (!names.has(baseName.toLocaleLowerCase())) return baseName;
   let suffix = 2;
   while (names.has(`${baseName} (${suffix})`.toLocaleLowerCase())) suffix += 1;
   return `${baseName} (${suffix})`;
 }
 
-export function InstanceImportDialog({ mode, instances, onClose, onImported }: InstanceImportDialogProps) {
-  const [step, setStep] = useState<ImportStep>("file");
+function getStructuredError(value: unknown): StructuredError | null {
+  if (!value || typeof value !== "object" || !("code" in value) || typeof value.code !== "string") return null;
+  if (!("params" in value) || value.params === undefined) return { code: value.code };
+  if (!value.params || typeof value.params !== "object" || Array.isArray(value.params)) return null;
+  const params: Record<string, string | number> = {};
+  for (const [key, param] of Object.entries(value.params)) {
+    if (typeof param !== "string" && typeof param !== "number") return null;
+    params[key] = param;
+  }
+  return { code: value.code, params };
+}
+
+export function InstanceImportDialog({ mode, initialLauncher = null, instances, onClose, onBackToSources, onImported, onOpenImported }: InstanceImportDialogProps) {
+  const { t, i18n } = useTranslation("instances");
+  const [step, setStep] = useState<ImportStep>(() => mode === "modpack" ? "file" : initialLauncher ? "profiles" : "launchers");
   const [archivePath, setArchivePath] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [name, setName] = useState("");
@@ -100,18 +112,39 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [launcher, setLauncher] = useState<LauncherKey | null>(null);
+  const [launcher, setLauncher] = useState<LauncherKey | null>(initialLauncher);
   const [sourceDirectory, setSourceDirectory] = useState("");
   const [profiles, setProfiles] = useState<LauncherProfile[]>([]);
   const [selectedProfiles, setSelectedProfiles] = useState<Set<string>>(new Set());
   const [targetNames, setTargetNames] = useState<Record<string, string>>({});
-  const [discoveryLoading, setDiscoveryLoading] = useState(false);
+  const [discoveryLoading, setDiscoveryLoading] = useState(Boolean(initialLauncher));
   const [discoveryComplete, setDiscoveryComplete] = useState(false);
   const [launcherImportProgress, setLauncherImportProgress] = useState<{ completed: number; total: number } | null>(null);
+  const [launcherImportResults, setLauncherImportResults] = useState<{ instances: Instance[]; failures: LauncherImportFailure[] } | null>(null);
   const operationInProgress = useRef(false);
   const discoveryRequestId = useRef(0);
 
+  const translateImport = (key: string, params?: Record<string, string | number>) =>
+    params ? i18n.t(key, { ns: "instances", ...params }) : i18n.t(key, { ns: "instances" });
+  const localizeFailure = (reason: unknown, fallbackKey: string, params?: Record<string, string | number>) => {
+    const fallback = translateImport(fallbackKey, params);
+    const structured = getStructuredError(reason);
+    if (structured) {
+      const diagnostic = getLauncherImportDiagnostic(reason);
+      if (diagnostic) console.warn("Launcher profile discovery diagnostic", diagnostic);
+      return translateStructuredError(structured, fallback);
+    }
+    console.error("Instance import operation failed", reason);
+    return fallback;
+  };
+  const localizedFormatBytes = (bytes: number) => formatBytes(
+    bytes,
+    i18n.resolvedLanguage ?? "en",
+    t("import.file.sizeUnavailable"),
+  );
+
   const selectedLauncher = launchers.find((item) => item.key === launcher) ?? null;
+  const launcherImportAction = launcher ? getLauncherImportAction(launcher) : null;
   const isManagedDefaultProfile = (profile: LauncherProfile) => launcher === "official"
     && ["latest release", "latest snapshot"].includes(profile.name.trim().toLocaleLowerCase());
   const selectedProfileList = useMemo(
@@ -130,21 +163,24 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
   useEffect(() => {
     if (!mode) return;
     discoveryRequestId.current += 1;
-    setStep(mode === "modpack" ? "file" : "launchers");
+    setStep(mode === "modpack" ? "file" : initialLauncher ? "profiles" : "launchers");
     setArchivePath(null);
     setPreview(null);
     setName("");
     setProgress(null);
     setError(null);
     setDragging(false);
-    setLauncher(null);
+    setLauncher(initialLauncher);
     setSourceDirectory("");
     setProfiles([]);
     setSelectedProfiles(new Set());
     setTargetNames({});
     setDiscoveryComplete(false);
+    setDiscoveryLoading(false);
     setLauncherImportProgress(null);
-  }, [mode]);
+    setLauncherImportResults(null);
+    if (mode === "launcher" && initialLauncher) void chooseLauncher(initialLauncher);
+  }, [initialLauncher, mode]);
 
   useEffect(() => {
     if (mode !== "modpack" || step !== "file" || !isTauri()) return;
@@ -156,7 +192,7 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
       if (event.payload.type === "drop") {
         setDragging(false);
         if (event.payload.paths.length !== 1) {
-          setError("Drop one modpack file at a time.");
+        setError(translateImport("import.errors.dropOneFile"));
           return;
         }
         void inspectFile(event.payload.paths[0]);
@@ -165,7 +201,7 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
       if (active) unlisten = stop;
       else stop();
     }).catch((reason: unknown) => {
-      setError(typeof reason === "string" ? reason : "File drag and drop is unavailable.");
+      setError(localizeFailure(reason, "import.errors.dragDropUnavailable"));
     });
     return () => {
       active = false;
@@ -177,11 +213,11 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
     if (operationInProgress.current) return;
     const extension = filenameFromPath(path).split(".").pop()?.toLowerCase();
     if (!extension || !["mrpack", "zip", "fablepack"].includes(extension)) {
-      setError("Choose a .mrpack, .zip, or .fablepack file.");
+      setError(translateImport("import.errors.unsupportedFile"));
       return;
     }
     if (!isTauri()) {
-      setError("Modpack files are available in the Fable desktop app.");
+      setError(translateImport("import.errors.fileDesktopOnly"));
       return;
     }
     operationInProgress.current = true;
@@ -197,9 +233,7 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
       setName(inspected.name);
       setStep("file-review");
     } catch (reason) {
-      setError(typeof reason === "string"
-        ? reason
-        : "The selected archive is malformed or uses an unsupported format.");
+      setError(localizeFailure(reason, "import.errors.malformedArchive"));
     } finally {
       operationInProgress.current = false;
       setBusy(false);
@@ -208,18 +242,18 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
 
   const chooseFile = async () => {
     if (!isTauri()) {
-      setError("Modpack file import is available in the Fable desktop app.");
+      setError(translateImport("import.errors.importDesktopOnly"));
       return;
     }
     try {
       const selected = await open({
         multiple: false,
-        title: "Choose a modpack file",
-        filters: [{ name: "Supported modpacks", extensions: ["mrpack", "zip", "fablepack"] }],
+        title: t("import.file.chooseTitle"),
+        filters: [{ name: t("import.file.supportedModpacks"), extensions: ["mrpack", "zip", "fablepack"] }],
       });
       if (selected && !Array.isArray(selected)) await inspectFile(selected);
     } catch (reason) {
-      setError(typeof reason === "string" ? reason : "Unable to open the file picker.");
+      setError(localizeFailure(reason, "import.errors.openFilePicker"));
     }
   };
 
@@ -236,13 +270,14 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
 
   const chooseLauncher = async (key: LauncherKey) => {
     if (!isTauri()) {
-      setError("Launcher import is available in the Fable desktop app.");
+      setError(translateImport("import.errors.launcherDesktopOnly"));
       return;
     }
     setLauncher(key);
     setSourceDirectory("");
     setProfiles([]);
     setSelectedProfiles(new Set());
+    setLauncherImportResults(null);
     setStep("profiles");
     setError(null);
     setDiscoveryComplete(false);
@@ -254,7 +289,8 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
       if (!detected) {
         setSourceDirectory("");
         setProfiles([]);
-        setError(`No ${launchers.find((item) => item.key === key)?.name ?? "launcher"} installation was found in its standard or configured locations. Choose its profiles or instances folder to continue.`);
+        const launcherName = launchers.find((item) => item.key === key)?.name ?? translateImport("import.title.fromLauncherFallback");
+        setError(translateImport("import.errors.noLauncherInstallation", { launcherName }));
         setDiscoveryComplete(true);
         return;
       }
@@ -262,7 +298,8 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
       await discoverProfiles(key, detected);
     } catch (reason) {
       if (requestId === discoveryRequestId.current) {
-        setError(typeof reason === "string" ? reason : `Unable to detect ${launchers.find((item) => item.key === key)?.name ?? "the launcher"}. Choose its data folder to continue.`);
+        const launcherName = launchers.find((item) => item.key === key)?.name ?? translateImport("import.title.fromLauncherFallback");
+        setError(localizeFailure(reason, "import.errors.detectLauncher", { launcherName }));
         setDiscoveryComplete(true);
       }
     } finally {
@@ -284,19 +321,22 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
       });
       if (requestId !== discoveryRequestId.current) return;
       setProfiles(found);
+      for (const profile of found) {
+        if (profile.reason) console.warn("Launcher profile could not be imported", { profileId: profile.profileId, reason: profile.reason });
+      }
       setSelectedProfiles(new Set(found.filter((profile) => profile.supported && !isManagedDefaultProfile(profile)).map((profile) => profile.profileId)));
       const usedNames = new Set(instances.map((instance) => instance.name.toLocaleLowerCase()));
       const names: Record<string, string> = {};
       for (const profile of found) {
         if (!profile.supported || isManagedDefaultProfile(profile)) continue;
-        const targetName = uniqueName(profile.name, usedNames);
+        const targetName = uniqueName(profile.name, usedNames, translateImport("import.defaultInstanceName"));
         names[profile.profileId] = targetName;
         usedNames.add(targetName.toLocaleLowerCase());
       }
       setTargetNames(names);
     } catch (reason) {
       if (requestId === discoveryRequestId.current) {
-        setError(typeof reason === "string" ? reason : "Unable to inspect launcher profiles in this folder.");
+        setError(localizeFailure(reason, "import.errors.inspectProfiles"));
       }
     } finally {
       if (requestId === discoveryRequestId.current) {
@@ -311,13 +351,13 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
     const launcherAtStart = launcher;
     const requestId = ++discoveryRequestId.current;
     try {
-      const selected = await open({ multiple: false, directory: true, title: "Choose launcher data folder" });
+      const selected = await open({ multiple: false, directory: true, title: t("import.profiles.chooseLauncherFolder") });
       if (requestId !== discoveryRequestId.current || !selected || Array.isArray(selected)) return;
       setSourceDirectory(selected);
       await discoverProfiles(launcherAtStart, selected);
     } catch (reason) {
       if (requestId === discoveryRequestId.current) {
-        setError(typeof reason === "string" ? reason : "Unable to choose this launcher folder.");
+        setError(localizeFailure(reason, "import.errors.chooseLauncherFolder"));
       }
     }
   };
@@ -347,7 +387,7 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
       onImported(instance);
       onClose();
     } catch (reason) {
-      setError(typeof reason === "string" ? reason : "Unable to import this modpack.");
+      setError(localizeFailure(reason, "import.errors.importModpack"));
     } finally {
       stopListening?.();
       stopInstallListening?.();
@@ -368,23 +408,24 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
     if (!launcher || !selectedProfileList.length || busy || operationInProgress.current) return;
     const names = selectedProfileList.map((profile) => targetNames[profile.profileId]?.trim() ?? "");
     if (names.some((item) => !item || item.length > 64 || /[<>:"/\\|?*\u0000-\u001f]/.test(item) || /[. ]$/.test(item))) {
-      setError("Use a valid name for every imported instance.");
+      setError(translateImport("import.errors.invalidInstanceName"));
       return;
     }
     const nameKeys = names.map((item) => item.toLocaleLowerCase());
     if (new Set(nameKeys).size !== nameKeys.length) {
-      setError("Each imported instance needs a different name.");
+      setError(translateImport("import.errors.duplicateInstanceNames"));
       return;
     }
     const existingNames = new Set(instances.map((instance) => instance.name.toLocaleLowerCase()));
     if (nameKeys.some((item) => existingNames.has(item))) {
-      setError("An instance with one of these names already exists. Choose a different name.");
+      setError(translateImport("import.errors.existingInstanceName"));
       return;
     }
     operationInProgress.current = true;
     setBusy(true);
     setError(null);
-    const failures: string[] = [];
+    const successes: Instance[] = [];
+    const failures: LauncherImportFailure[] = [];
     let completed = 0;
     setLauncherImportProgress({ completed, total: selectedProfileList.length });
     try {
@@ -400,25 +441,26 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
             }],
           });
           if (!imported.length) throw new Error("The launcher did not return an imported instance.");
-          imported.forEach(onImported);
+          imported.forEach((instance) => {
+            successes.push(instance);
+            onImported(instance);
+          });
           setSelectedProfiles((current) => {
             const next = new Set(current);
             next.delete(profile.profileId);
             return next;
           });
         } catch (reason) {
-          failures.push(`${profile.name}: ${typeof reason === "string" ? reason : reason instanceof Error ? reason.message : "Import failed."}`);
+          const message = localizeFailure(reason, "import.errors.importProfiles");
+          failures.push({ profileId: profile.profileId, profileName: profile.name, message });
         }
         completed += 1;
         setLauncherImportProgress({ completed, total: selectedProfileList.length });
       }
-      if (failures.length) {
-        setError(`Some profiles could not be imported:\n${failures.join("\n")}`);
-      } else {
-        onClose();
-      }
+      setLauncherImportResults({ instances: successes, failures });
+      setStep("launcher-results");
     } catch (reason) {
-      setError(typeof reason === "string" ? reason : "Unable to import the selected profiles.");
+      setError(localizeFailure(reason, "import.errors.importProfiles"));
     } finally {
       operationInProgress.current = false;
       setBusy(false);
@@ -443,134 +485,169 @@ export function InstanceImportDialog({ mode, instances, onClose, onImported }: I
   }, [busy, isOpen, onClose]);
 
   const modalTitle = mode === "modpack"
-    ? "Import Modpack"
+    ? t("import.title.modpack")
     : step === "launchers"
-      ? "Import from a launcher"
+      ? t("import.title.launchers")
       : step === "launcher-review"
-        ? "Review launcher import"
-        : `Import from ${selectedLauncher?.title ?? "a launcher"}`;
+        ? t("import.title.launcherReview")
+        : step === "launcher-results"
+          ? t("import.results.title")
+          : selectedLauncher
+            ? t("import.title.fromLauncher", { launcherName: selectedLauncher.title })
+            : t("import.title.fromLauncherFallback");
 
   return (
     <Modal
       isOpen={isOpen}
       title={modalTitle}
       onClose={close}
-      className="library-import-modal"
+      className={`library-import-modal${mode === "launcher" && step === "profiles" ? " library-import-modal-profiles" : ""}`}
     >
-      {mode === "modpack" && step === "file" ? <div className="library-import-content">
-          <p className="library-import-subtitle">Install a modpack from a local file</p>
+      {mode === "modpack" && step === "file" ? <div key={step} className="library-import-content library-import-step-panel">
+          <p className="library-import-subtitle">{t("import.file.subtitle")}</p>
           <div className={`library-import-dropzone${dragging ? " is-dragging" : ""}`}>
             <span className="library-import-dropzone-icon"><FileArchive size={28} aria-hidden="true" /></span>
-            <h4>{busy ? "Checking modpack…" : "Drop a modpack file here, or browse"}</h4>
-            <p>Modrinth (.mrpack), ZIP (.zip), Fable Pack (.fablepack)</p>
-            {busy ? <LoaderCircle size={18} className="instance-spin" aria-label="Checking archive" /> : <Button type="button" icon={<FileText size={15} />} onClick={() => void chooseFile()}>Choose file</Button>}
+            <h4>{busy ? t("import.file.checkingModpack") : t("import.file.dropPrompt")}</h4>
+            <p>{t("import.file.formats")}</p>
+            {busy ? <LoaderCircle size={18} className="instance-spin" aria-label={t("import.file.checkingArchive")} /> : <Button type="button" icon={<FileText size={15} />} onClick={() => void chooseFile()}>{t("import.actions.chooseFile")}</Button>}
           </div>
           {error ? <p className="instance-form-error" role="alert">{error}</p> : null}
-          <div className="modal-actions"><Button type="button" variant="ghost" onClick={close} disabled={busy}>Cancel</Button></div>
+          <div className="modal-actions"><Button type="button" variant="ghost" onClick={close} disabled={busy}>{t("import.actions.cancel")}</Button></div>
       </div> : null}
-      {mode === "modpack" && step === "file-review" ? <form className="library-import-content" onSubmit={(event) => void submitFileImport(event)}>
-          <button type="button" className="library-import-back" onClick={returnToFileSelection} disabled={busy}><ArrowLeft size={15} />Choose another file</button>
-          <p className="library-import-subtitle">Review the pack details before adding it to your library.</p>
-          {preview ? <>
-            <div className="library-import-file-summary">
-              {preview.icon ? <InstanceIconImage icon={preview.icon} fallback={<FileArchive size={18} />} /> : <FileArchive size={18} />}
-              <span><strong>{filenameFromPath(archivePath ?? "")}</strong><small>{preview.sourceBytes === undefined ? "File size unavailable" : formatBytes(preview.sourceBytes)} · {preview.files} files</small></span>
-            </div>
-            <div className="library-import-pack-summary">
-              <strong>{preview.name}</strong>
-              <span>{preview.packVersion ? `Pack ${preview.packVersion} · ` : ""}Minecraft {preview.minecraftVersion} · {preview.loader} · {formatBytes(preview.totalBytes)} unpacked</span>
-            </div>
-            <label className="library-import-name-field"><span>Instance name</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={64} required disabled={busy} /></label>
-            <p className="instance-settings-warning">Only import packs you trust. Included mods and other game files may run when Minecraft starts.</p>
-          </> : null}
-          {progress ? <div className="instance-export-progress"><p>{progress.currentFile}</p><progress max={progress.total || 1} value={progress.completed} /><small>{progress.total ? `${Math.round(progress.completed / progress.total * 100)}%` : "Preparing…"}</small></div> : null}
-          {installProgress ? <div className="instance-export-progress"><p>{installProgress.phase}{installProgress.currentFile ? ` · ${installProgress.currentFile}` : ""}</p><progress max={100} value={installProgress.percentage} /><small>{Math.round(installProgress.percentage)}%</small></div> : null}
-          {error ? <p className="instance-form-error" role="alert">{error}</p> : null}
-          <div className="modal-actions"><Button type="button" variant="ghost" onClick={close} disabled={busy}>Cancel</Button><Button type="submit" icon={<Upload size={15} />} disabled={busy || !name.trim()}>{busy ? "Importing…" : "Import Modpack"}</Button></div>
+      {mode === "modpack" && step === "file-review" ? <form key={step} className="library-import-content library-import-step-panel" onSubmit={(event) => void submitFileImport(event)}>
+          <button type="button" className="library-import-back" onClick={returnToFileSelection} disabled={busy}><ArrowLeft size={15} />{t("import.file.chooseAnother")}</button>
+          <p className="library-import-subtitle">{t("import.file.reviewSubtitle")}</p>
+          <div className="library-import-step-scroll">
+            {preview ? <>
+              <div className="library-import-file-summary">
+                {preview.icon ? <InstanceIconImage icon={preview.icon} fallback={<FileArchive size={18} />} /> : <FileArchive size={18} />}
+                <span><strong>{filenameFromPath(archivePath ?? "")}</strong><small>{preview.sourceBytes === undefined ? t("import.file.sizeUnavailable") : localizedFormatBytes(preview.sourceBytes)} · {t("import.file.fileCount", { count: preview.files })}</small></span>
+              </div>
+              <div className="library-import-pack-summary">
+                <strong>{preview.name}</strong>
+                <span>{preview.packVersion ? <>{t("import.file.packVersion", { version: preview.packVersion })} · </> : null}{t("import.file.minecraftVersion", { version: preview.minecraftVersion })} · {preview.loader} · {t("import.file.unpacked", { size: localizedFormatBytes(preview.totalBytes) })}</span>
+              </div>
+              <label className="library-import-name-field"><span>{t("import.file.instanceName")}</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={64} required disabled={busy} /></label>
+              <p className="instance-settings-warning">{t("import.file.trustWarning")}</p>
+            </> : null}
+            {progress ? <div className="instance-export-progress"><p>{progress.currentFile}</p><progress max={progress.total || 1} value={progress.completed} /><small>{progress.total ? t("import.file.progressPercent", { percent: Math.round(progress.completed / progress.total * 100) }) : t("import.file.preparing")}</small></div> : null}
+            {installProgress ? <div className="instance-export-progress"><p>{t("import.file.installing")}{installProgress.currentFile ? ` · ${installProgress.currentFile}` : ""}</p><progress max={100} value={installProgress.percentage} /><small>{t("import.file.progressPercent", { percent: Math.round(installProgress.percentage) })}</small></div> : null}
+            {error ? <p className="instance-form-error" role="alert">{error}</p> : null}
+          </div>
+          <div className="modal-actions"><Button type="button" variant="ghost" onClick={close} disabled={busy}>{t("import.actions.cancel")}</Button><Button type="submit" icon={<Upload size={15} />} disabled={busy || !name.trim()}>{busy ? t("import.actions.importing") : t("import.actions.importModpack")}</Button></div>
       </form> : null}
 
       {mode === "launcher" ? <div className="library-import-content" aria-busy={discoveryLoading || busy}>
-        {step === "launchers" ? <>
-          <p className="library-import-subtitle">Choose where your instances are</p>
+        {step === "launchers" ? <div key={step} className="library-import-step-panel">
+          <p className="library-import-subtitle">{t("import.launchers.subtitle")}</p>
           <div className="library-import-launcher-list">
-            {launchers.map(({ key, name: launcherName, description }) => <button key={key} type="button" className="library-import-launcher-option" onClick={() => void chooseLauncher(key)} disabled={busy}>
+            {launchers.map(({ key, name: launcherName }) => <button key={key} type="button" className="library-import-launcher-option" onClick={() => void chooseLauncher(key)} disabled={busy}>
               <span className="library-import-launcher-icon" aria-hidden="true"><FolderOpen size={22} /></span>
-              <span className="library-import-launcher-copy"><strong>{launcherName}</strong><small>{description}</small></span>
+              <span className="library-import-launcher-copy"><strong>{launcherName}</strong><small>{t("import.launchers.description", { launcherName })}</small></span>
               <ChevronRight size={18} aria-hidden="true" />
             </button>)}
           </div>
-        </> : null}
-        {step === "profiles" && selectedLauncher ? <>
+        </div> : null}
+        {step === "profiles" && selectedLauncher ? <div key={step} className="library-import-step-panel">
           <div className="library-import-subpage-heading">
-            <button type="button" className="library-import-back" onClick={() => { setStep("launchers"); setError(null); }} disabled={busy || discoveryLoading}><ChevronLeft size={16} />Back</button>
-            <div><strong>Import from {selectedLauncher.title}</strong><small>Choose profiles to bring into Fable Launcher.</small></div>
+            <button type="button" className="library-import-back" onClick={() => {
+              if (onBackToSources) onBackToSources();
+              else { setStep("launchers"); setError(null); }
+            }} disabled={busy || discoveryLoading}><ChevronLeft size={16} />{t("import.profiles.back")}</button>
+            <div><strong>{t("import.title.fromLauncher", { launcherName: selectedLauncher.title })}</strong><small>{t("import.launchers.chooseProfiles")}</small></div>
           </div>
           <div className="library-import-source-row">
             <FolderOpen size={17} aria-hidden="true" />
-            <code title={sourceDirectory || "Choose a launcher folder"}>{sourceDirectory || "Choose a launcher folder"}</code>
-            <Button type="button" variant="secondary" icon={<RefreshCw size={14} />} onClick={() => sourceDirectory && launcher ? void discoverProfiles(launcher, sourceDirectory) : undefined} disabled={!sourceDirectory || discoveryLoading}>Refresh</Button>
-            <Button type="button" variant="secondary" onClick={() => void chooseSourceDirectory()} disabled={discoveryLoading}>Choose folder...</Button>
+            <code title={sourceDirectory || t("import.profiles.sourceFolder")}>{sourceDirectory || t("import.profiles.sourceFolder")}</code>
+            <Button type="button" variant="secondary" icon={<RefreshCw size={14} />} onClick={() => sourceDirectory && launcher ? void discoverProfiles(launcher, sourceDirectory) : undefined} disabled={!sourceDirectory || discoveryLoading}>{t("import.profiles.refresh")}</Button>
+            <Button type="button" variant="secondary" onClick={() => void chooseSourceDirectory()} disabled={discoveryLoading}>{t("import.profiles.chooseFolder")}</Button>
           </div>
           <div className="library-import-profiles-heading">
-            <strong>PROFILES ({profiles.length})</strong>
-            <button type="button" onClick={() => setSelectedProfiles(new Set())} disabled={!selectedProfiles.size || discoveryLoading}>Clear</button>
+            <strong>{t("import.launchers.profilesHeading", { count: profiles.length })}</strong>
+            <button type="button" onClick={() => setSelectedProfiles(new Set())} disabled={!selectedProfiles.size || discoveryLoading}>{t("import.profiles.clear")}</button>
           </div>
-          {discoveryLoading ? <div className="library-import-state" role="status" aria-live="polite"><RefreshCw size={17} className="instance-spin" />Scanning launcher profiles…</div> : null}
-          {!discoveryLoading && discoveryComplete && profiles.length === 0 ? <div className="library-import-state library-import-empty-state" role={error ? "alert" : "status"}><strong>{error ? "Could not load profiles" : "No profiles found"}</strong><span>{error ?? "No Minecraft profiles were found in this folder. Choose another folder to try again."}</span></div> : null}
-          {!discoveryLoading && profiles.length > 0 && !profiles.some((profile) => profile.supported && !isManagedDefaultProfile(profile)) ? <div className="library-import-state library-import-empty-state" role="status"><strong>No importable profiles</strong><span>The discovered profiles are unsupported or managed by Minecraft Launcher.</span></div> : null}
+          {discoveryLoading ? <div className="library-import-state" role="status" aria-live="polite"><RefreshCw size={17} className="instance-spin" />{t("import.profiles.scanning")}</div> : null}
+          {!discoveryLoading && discoveryComplete && profiles.length === 0 ? <div className="library-import-state library-import-empty-state" role={error ? "alert" : "status"}><strong>{error ? t("import.profiles.couldNotLoad") : t("import.profiles.noneFound")}</strong><span>{error ?? t("import.profiles.emptyHelp")}</span></div> : null}
+          {!discoveryLoading && profiles.length > 0 && !profiles.some((profile) => profile.supported && !isManagedDefaultProfile(profile)) ? <div className="library-import-state library-import-empty-state" role="status"><strong>{t("import.profiles.noneImportable")}</strong><span>{t("import.profiles.unsupportedHelp")}</span></div> : null}
           {!discoveryLoading && profiles.length ? <div className="library-import-profile-list">
             {profiles.map((profile) => {
               const defaultProfile = isManagedDefaultProfile(profile);
-              return <label key={profile.profileId} className={`library-import-profile-row${profile.supported && !defaultProfile ? "" : " is-disabled"}`}>
-              <input
-                type="checkbox"
-                checked={selectedProfiles.has(profile.profileId)}
-                disabled={!profile.supported || defaultProfile || busy}
-                onChange={(event) => setSelectedProfiles((current) => {
+              const disabled = !profile.supported || defaultProfile || busy;
+              return <LauncherProfileRow
+                key={profile.profileId}
+                profile={profile}
+                selected={selectedProfiles.has(profile.profileId)}
+                disabled={disabled}
+                disabledReason={defaultProfile ? t("import.profiles.managedDefault") : !profile.supported ? t("import.profiles.notImportable") : null}
+                destinationName={launcher !== "official" ? targetNames[profile.profileId] ?? null : null}
+                sharedDirectory={profile.sharedDirectory || Boolean(profile.sourcePath && sharedSourcePaths.has(profile.sourcePath))}
+                onSelectionChange={(profileId, selected) => setSelectedProfiles((current) => {
                   const next = new Set(current);
-                  if (event.target.checked) next.add(profile.profileId);
-                  else next.delete(profile.profileId);
+                  if (selected) next.add(profileId);
+                  else next.delete(profileId);
                   return next;
                 })}
-              />
-              <span className="library-import-profile-icon"><Box size={18} /></span>
-              <span className="library-import-profile-info">
-                <strong>{profile.name.trim() || "Unnamed profile"}</strong>
-                <small>{profile.minecraftVersion ?? "Unknown version"} · {profile.loader ?? "Unknown loader"} · {selectedLauncher?.name ?? "Launcher"}</small>
-                {profile.reason || defaultProfile || profile.sourcePath && sharedSourcePaths.has(profile.sourcePath) ? <span className="library-import-profile-warnings">
-                  {profile.reason || defaultProfile ? <small className="library-import-profile-warning">{profile.reason ?? "Use Fable's existing Latest Release or Latest Snapshot instance."}</small> : null}
-                  {profile.sourcePath && sharedSourcePaths.has(profile.sourcePath) ? <small className="library-import-profile-warning">Shares a game directory with another profile; this import will copy its files.</small> : null}
-                </span> : null}
-              </span>
-            </label>;
+              />;
             })}
           </div> : null}
-        </> : null}
-        {step === "launcher-review" ? <>
+          {!discoveryLoading && profiles.length > 0 ? <p className="library-import-capabilities">{t("import.profiles.capabilitiesNotice")}</p> : null}
+          {launcherImportProgress && step === "profiles" ? <div className="library-import-progress">
+            <progress max={launcherImportProgress.total || 1} value={launcherImportProgress.completed} />
+            <small>{t("import.profiles.processedProgress", { completed: launcherImportProgress.completed, total: launcherImportProgress.total })}</small>
+          </div> : null}
+        </div> : null}
+        {step === "launcher-review" ? <div key={step} className="library-import-step-panel">
           <div className="library-import-subpage-heading">
-            <button type="button" className="library-import-back" onClick={() => { setStep("profiles"); setError(null); }} disabled={busy}><ChevronLeft size={16} />Back</button>
-            <div><strong>Review selected profiles</strong><small>Source files are copied; the original launcher is left unchanged.</small></div>
+            <button type="button" className="library-import-back" onClick={() => { setStep("profiles"); setError(null); }} disabled={busy}><ChevronLeft size={16} />{t("import.profiles.back")}</button>
+            <div><strong>{t("import.profiles.reviewTitle")}</strong><small>{t("import.profiles.reviewSubtitle")}</small></div>
           </div>
           <div className="library-import-review-list">
             {selectedProfileList.map((profile) => <article className="library-import-review-card" key={profile.profileId}>
               <strong>{profile.name}</strong>
-              <small className="library-import-review-meta">{profile.minecraftVersion ?? "Unknown version"} · {profile.loader ?? "Unknown loader"} · {selectedLauncher?.name}</small>
-              <small className="library-import-review-meta" title={profile.sourcePath ?? profile.sourceDirectory}>Source: {profile.sourcePath ?? profile.sourceDirectory}</small>
-              <small className="library-import-review-meta">{profile.fileCount} supported files · {formatBytes(profile.totalBytes)}{profile.sharedDirectoryHint ? ` · ${profile.sharedDirectoryHint}` : ""}</small>
-              <label><span>Fable instance name</span><input value={targetNames[profile.profileId] ?? profile.name} maxLength={64} disabled={busy} onChange={(event) => setTargetNames((current) => ({ ...current, [profile.profileId]: event.target.value }))} /></label>
+              <small className="library-import-review-meta">{profile.minecraftVersion ?? t("import.profiles.unknownVersion")} · {profile.loader ?? t("import.profiles.unknownLoader")} · {selectedLauncher?.name}</small>
+              <small className="library-import-review-meta" title={profile.sourcePath ?? profile.sourceDirectory}>{t("import.profiles.sourceLabel", { path: profile.sourcePath ?? profile.sourceDirectory })}</small>
+              <small className="library-import-review-meta">{t("import.profiles.supportedFiles", { count: profile.fileCount })} · {localizedFormatBytes(profile.totalBytes)}{profile.sharedDirectoryHint ? ` · ${t("import.profiles.sharedDirectory")}` : ""}</small>
+              <label><span>{t("import.profiles.fableInstanceName")}</span><input value={targetNames[profile.profileId] ?? profile.name} maxLength={64} disabled={busy} onChange={(event) => setTargetNames((current) => ({ ...current, [profile.profileId]: event.target.value }))} /></label>
             </article>)}
           </div>
           {launcherImportProgress ? <div className="library-import-progress">
             <progress max={launcherImportProgress.total || 1} value={launcherImportProgress.completed} />
-            <small>Processed {launcherImportProgress.completed} of {launcherImportProgress.total} profiles</small>
+            <small>{t("import.profiles.processedProgress", { completed: launcherImportProgress.completed, total: launcherImportProgress.total })}</small>
           </div> : null}
-        </> : null}
+        </div> : null}
         {error && !(step === "profiles" && discoveryComplete && profiles.length === 0) ? <p className="instance-form-error" role="alert">{error}</p> : null}
         {step === "profiles" ? <div className="library-import-footer">
-          <span className="library-import-footer-count">{selectedProfileList.length} selected</span>
-          <div className="modal-actions"><Button type="button" variant="ghost" onClick={close} disabled={busy}>Cancel</Button><Button type="button" icon={<ChevronRight size={15} />} onClick={continueToReview} disabled={!discoveryComplete || discoveryLoading || selectedProfileList.length === 0}>Continue</Button></div>
+          <span className="library-import-footer-count">{t("import.profiles.selected", { count: selectedProfileList.length })}</span>
+          <div className="modal-actions">
+            <Button type="button" variant="ghost" onClick={close} disabled={busy}>{t("import.actions.cancel")}</Button>
+            <Button
+              type="button"
+              icon={launcherImportAction === "continue" ? <ChevronRight size={15} /> : <Rocket size={15} />}
+              onClick={() => {
+                if (!launcherImportAction) return;
+                if (launcherImportAction === "continue") continueToReview();
+                else void submitLauncherImport();
+              }}
+              disabled={!launcherImportAction || !discoveryComplete || discoveryLoading || selectedProfileList.length === 0 || busy}
+            >
+              {busy ? t("import.actions.importing") : launcherImportAction === "continue" ? t("import.actions.continue") : t("import.actions.importSelected")}
+            </Button>
+          </div>
         </div> : null}
-        {step === "launcher-review" ? <div className="modal-actions"><Button type="button" variant="ghost" onClick={close} disabled={busy}>Cancel</Button><Button type="button" icon={<Rocket size={15} />} onClick={() => void submitLauncherImport()} disabled={busy || selectedProfileList.length === 0}>{busy ? "Importing…" : "Import selected"}</Button></div> : null}
+        {step === "launcher-review" ? <div className="modal-actions"><Button type="button" variant="ghost" onClick={close} disabled={busy}>{t("import.actions.cancel")}</Button><Button type="button" icon={<Rocket size={15} />} onClick={() => void submitLauncherImport()} disabled={busy || selectedProfileList.length === 0}>{busy ? t("import.actions.importing") : t("import.actions.importSelected")}</Button></div> : null}
+        {step === "launcher-results" && launcherImportResults ? <div key={step} className="library-import-step-panel"><LauncherImportResults
+          instances={launcherImportResults.instances}
+          failures={launcherImportResults.failures}
+          warnings={[]}
+          onOpenInstance={onOpenImported}
+          onBackToProfiles={() => {
+            setStep("profiles");
+            setLauncherImportResults(null);
+            setLauncherImportProgress(null);
+            setError(null);
+          }}
+          onReturnToInstances={onClose}
+        /></div> : null}
       </div> : null}
     </Modal>
   );

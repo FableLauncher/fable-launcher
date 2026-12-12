@@ -337,7 +337,12 @@ pub fn load_instances(app: &AppHandle) -> Result<Vec<Instance>, String> {
             .map_err(|error| error.to_string())?
             .is_dir()
         {
-            match read_instance(&entry.path()) {
+            let directory = entry.path();
+            if !is_instance_metadata_directory(&directory) {
+                continue;
+            }
+
+            match read_instance(&directory) {
                 Ok(instance) => instances.push(instance),
                 Err(error) => eprintln!("Skipping invalid instance metadata: {error}"),
             }
@@ -345,6 +350,14 @@ pub fn load_instances(app: &AppHandle) -> Result<Vec<Instance>, String> {
     }
     instances.sort_by(|left, right| right.created_at.cmp(&left.created_at));
     Ok(instances)
+}
+
+fn is_instance_metadata_directory(directory: &Path) -> bool {
+    directory
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| Uuid::parse_str(name).is_ok())
+        .unwrap_or(false)
 }
 
 pub fn get_instance(app: &AppHandle, id: &str) -> Result<Instance, String> {
@@ -881,16 +894,29 @@ mod deletion_safety_tests {
 
 #[cfg(test)]
 mod tests {
+    const PROFILE_ICON: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf5sAAAAASUVORK5CYII=";
+
     use super::super::model::{
         EnvironmentVariable, ManagedInstanceKind, MinecraftLoader, MinecraftVersionPolicy,
     };
     use super::{
-        apply_managed_version_state, default_game_directory, migrate_legacy_managed_instances,
-        missing_managed_default_kinds, read_instance, save_instance,
+        apply_managed_version_state, default_game_directory, is_instance_metadata_directory,
+        migrate_legacy_managed_instances, missing_managed_default_kinds, read_instance,
+        save_instance,
     };
     use crate::instances::{Instance, InstanceSettings, InstanceStatus, ModpackInstallInfo};
     use std::fs;
     use std::path::Path;
+
+    #[test]
+    fn imported_game_directories_are_not_instance_metadata_directories() {
+        let instance_directory = Path::new("instances/09c8cf01-37b3-4c1a-85e7-a61ce98d46ed");
+        let imported_game_directory =
+            Path::new("instances/Imported-90a3c225-1b25-4824-a3c1-971f4c5d67ca");
+
+        assert!(is_instance_metadata_directory(instance_directory));
+        assert!(!is_instance_metadata_directory(imported_game_directory));
+    }
 
     #[test]
     fn instance_metadata_round_trips_and_can_be_updated() {
@@ -914,7 +940,7 @@ mod tests {
             game_directory: directory.join(".minecraft").to_string_lossy().into_owned(),
             created_at: 1,
             last_played: None,
-            icon: None,
+            icon: Some(PROFILE_ICON.to_string()),
             status: InstanceStatus::NotInstalled,
             jvm_args: Vec::new(),
             installed_content: Vec::new(),
@@ -931,6 +957,7 @@ mod tests {
         assert_eq!(loaded.version_update_error, None);
         assert_eq!(loaded.fabric_api_checked_at, Some(100));
         assert_eq!(loaded.loader_version, None);
+        assert_eq!(loaded.icon.as_deref(), Some(PROFILE_ICON));
         assert_eq!(loaded.settings.window.resolution, "auto");
         assert!(matches!(loaded.loader, MinecraftLoader::Vanilla));
 
@@ -972,6 +999,7 @@ mod tests {
         );
         assert!(updated.settings.window.fullscreen);
         assert_eq!(updated.settings.environment_variables[0].value, "stored");
+        assert_eq!(updated.icon.as_deref(), Some(PROFILE_ICON));
         fs::remove_dir_all(directory).unwrap();
     }
 

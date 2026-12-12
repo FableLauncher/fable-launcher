@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { UserRound, X } from "lucide-react";
+import { Trans, useTranslation } from "react-i18next";
 import fableLogoUrl from "../../assets/fable-logo.jpeg";
 import { useMotionPresence } from "../../features/motion/useMotionPresence";
 
@@ -26,6 +27,7 @@ export function AddAccountView({
   onOffline,
   onRetryAccounts,
 }: AddAccountViewProps) {
+  const { t } = useTranslation("accounts");
   const presence = useMotionPresence(isOpen, "normal");
   const dialogRef = useRef<HTMLElement>(null);
 
@@ -79,15 +81,15 @@ export function AddAccountView({
     >
       <section ref={dialogRef} className="account-selector fable-motion-dialog" data-motion-phase={presence.phase} role="dialog" aria-modal="true" aria-labelledby="account-selector-title" tabIndex={-1}>
         {!required ? (
-          <button type="button" className="account-selector-close" onClick={onClose} aria-label="Close account selection" title="Close">
+          <button type="button" className="account-selector-close" onClick={onClose} aria-label={t("accountSelector.close")} title={t("accountSelector.closeTitle")}>
             <X size={18} />
           </button>
         ) : null}
 
         <div className="account-selector-content">
           <span className="account-selector-emblem" aria-hidden="true"><img src={fableLogoUrl} alt="" /></span>
-          <h1 id="account-selector-title">Welcome to Fable Launcher</h1>
-          <p>Add a new account to continue</p>
+          <h1 id="account-selector-title">{t("accountSelector.title")}</h1>
+          <p>{t("accountSelector.subtitle")}</p>
 
           <div className="account-selector-options">
             <button type="button" className="account-selector-option microsoft" onClick={onMicrosoft}>
@@ -96,39 +98,33 @@ export function AddAccountView({
             </button>
             <button type="button" className="account-selector-option offline" onClick={onOffline}>
               <UserRound size={21} aria-hidden="true" />
-              <span>Offline</span>
+              <span>{t("accountSelector.offline")}</span>
             </button>
           </div>
           <p className="account-selector-legal-notice">
-            By adding an account to Fable Launcher, you agree to our{" "}
-            <a
-              href="https://fablelauncher.lol/terms"
-              onClick={(event) => {
-                event.preventDefault();
-                void openUrl("https://fablelauncher.lol/terms").catch((error: unknown) => {
-                  console.error("Unable to open the Fable Launcher Terms of Service.", error);
-                });
+            <Trans
+              ns="accounts"
+              i18nKey="accountSelector.legalNotice"
+              components={{
+                terms: <a href="https://fablelauncher.lol/terms" onClick={(event) => {
+                  event.preventDefault();
+                  void openUrl("https://fablelauncher.lol/terms").catch((error: unknown) => {
+                    console.error("Unable to open the Fable Launcher Terms of Service.", error);
+                  });
+                }} />,
+                privacy: <a href="https://fablelauncher.lol/privacy" onClick={(event) => {
+                  event.preventDefault();
+                  void openUrl("https://fablelauncher.lol/privacy").catch((error: unknown) => {
+                    console.error("Unable to open the Fable Launcher Privacy Policy.", error);
+                  });
+                }} />,
               }}
-            >
-              Terms of Service
-            </a>{" "}
-            and acknowledge our{" "}
-            <a
-              href="https://fablelauncher.lol/privacy"
-              onClick={(event) => {
-                event.preventDefault();
-                void openUrl("https://fablelauncher.lol/privacy").catch((error: unknown) => {
-                  console.error("Unable to open the Fable Launcher Privacy Policy.", error);
-                });
-              }}
-            >
-              Privacy Policy
-            </a>.
+            />
           </p>
           {accountLoadError ? (
             <div className="account-selector-error" role="alert">
               <span>{accountLoadError}</span>
-              {onRetryAccounts ? <button type="button" onClick={onRetryAccounts}>Try again</button> : null}
+              {onRetryAccounts ? <button type="button" onClick={onRetryAccounts}>{t("accountSelector.retry")}</button> : null}
             </div>
           ) : null}
         </div>

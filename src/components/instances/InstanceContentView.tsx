@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { ArrowDownUp, Check, ChevronDown, Download, Ellipsis, FileText, Filter, LoaderCircle, PackageOpen, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "../ui/Button";
 import { AnchoredPopover } from "../ui/AnchoredPopover";
@@ -78,6 +79,7 @@ export function InstanceContentView({
   onRemove,
   onRemoveSelected,
 }: InstanceContentViewProps) {
+  const { t } = useTranslation("instances");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"name-asc" | "name-desc" | "newest">("name-asc");
   const [sortOpen, setSortOpen] = useState(false);
@@ -124,11 +126,11 @@ export function InstanceContentView({
   const selectedRecords = [...new Map(rows.flatMap((row) => row.record && selectedIds.has(row.record.id) ? [[row.record.id, row.record] as const] : [])).values()];
   const busy = checkingUpdates || updatingAll || updatingContentId !== null;
   const sortOptions = [
-    { value: "name-asc", label: "Name (A-Z)" },
-    { value: "name-desc", label: "Name (Z-A)" },
-    { value: "newest", label: "Recently installed" },
+    { value: "name-asc", label: t("content.sort.nameAsc") },
+    { value: "name-desc", label: t("content.sort.nameDesc") },
+    { value: "newest", label: t("content.sort.recent") },
   ] as const;
-  const selectedSortLabel = sortOptions.find((option) => option.value === sort)?.label ?? "Name (A-Z)";
+  const selectedSortLabel = sortOptions.find((option) => option.value === sort)?.label ?? t("content.sort.nameAsc");
 
   const toggleAll = (checked: boolean) => {
     setSelectedIds((current) => {
@@ -141,20 +143,20 @@ export function InstanceContentView({
     });
   };
 
-  const titleForEmptyState = `No ${category.toLowerCase()} installed`;
+  const titleForEmptyState = t("content.empty.noCategory", { category: category.toLowerCase() });
   const descriptionForEmptyState = category === "Mods"
-    ? `Add mods built for Minecraft ${minecraftVersion} and ${loader}.`
-    : `${category} for Minecraft ${minecraftVersion} will appear here when installed.`;
+    ? t("content.empty.modsDescription", { minecraftVersion, loader })
+    : t("content.empty.categoryDescription", { category, minecraftVersion });
 
   return (
-    <section className="instance-content-workspace" aria-label="Installed content">
+    <section className="instance-content-workspace" aria-label={t("content.sectionAria")}>
       <div className="instance-content-toolbar">
         <label className="instance-content-search">
           <Search size={17} aria-hidden="true" />
-          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search installed content..." aria-label="Search installed content" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("content.searchPlaceholder")} aria-label={t("content.searchAria")} />
         </label>
-        <Button type="button" variant="secondary" icon={<Upload size={15} />} onClick={onUploadFiles}>Upload files</Button>
-        <Button type="button" className="instance-browse-content" icon={<PackageOpen size={15} />} onClick={() => onBrowseContent(browseCategories[category])}>Browse content</Button>
+        <Button type="button" variant="secondary" icon={<Upload size={15} />} onClick={onUploadFiles}>{t("content.upload")}</Button>
+        <Button type="button" className="instance-browse-content" icon={<PackageOpen size={15} />} onClick={() => onBrowseContent(browseCategories[category])}>{t("content.browse")}</Button>
       </div>
 
       <div className="instance-content-controls">
@@ -163,7 +165,7 @@ export function InstanceContentView({
             ref={sortButtonRef}
             type="button"
             className="instance-content-sort"
-            aria-label={`Sort installed content: ${selectedSortLabel}`}
+            aria-label={t("content.sortAria", { selectedSortLabel })}
             aria-haspopup="menu"
             aria-expanded={sortOpen}
             onClick={() => setSortOpen((open) => !open)}
@@ -179,7 +181,7 @@ export function InstanceContentView({
             align="start"
             className="instance-content-sort-popover"
           >
-            <div role="menu" aria-label="Sort installed content">
+            <div role="menu" aria-label={t("content.sortMenuAria")}>
               {sortOptions.map((option) => <button
                 key={option.value}
                 type="button"
@@ -199,7 +201,7 @@ export function InstanceContentView({
         </div>
         <div className="instance-content-filter-wrap">
           <button ref={filterButtonRef} type="button" className={`instance-content-filter-button ${filtersOpen || updatesOnly || enabledOnly ? "active" : ""}`.trim()} aria-haspopup="dialog" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
-            <Filter size={14} aria-hidden="true" /> Filter{updatesOnly || enabledOnly ? <span className="instance-filter-count">{Number(updatesOnly) + Number(enabledOnly)}</span> : null}
+            <Filter size={14} aria-hidden="true" /> {t("content.filter")}{updatesOnly || enabledOnly ? <span className="instance-filter-count">{Number(updatesOnly) + Number(enabledOnly)}</span> : null}
           </button>
           <AnchoredPopover
             anchorRef={filterButtonRef}
@@ -208,38 +210,38 @@ export function InstanceContentView({
             align="start"
             className="instance-content-filter-popover"
           >
-            <div className="instance-content-filter-options" role="dialog" aria-label="Content filters">
-              <label><input type="checkbox" checked={updatesOnly} onChange={(event) => setUpdatesOnly(event.target.checked)} /> Updates available</label>
-              <label><input type="checkbox" checked={enabledOnly} onChange={(event) => setEnabledOnly(event.target.checked)} /> Enabled mods</label>
+            <div className="instance-content-filter-options" role="dialog" aria-label={t("content.filtersAria")}>
+              <label><input type="checkbox" checked={updatesOnly} onChange={(event) => setUpdatesOnly(event.target.checked)} /> {t("content.filters.updates")}</label>
+              <label><input type="checkbox" checked={enabledOnly} onChange={(event) => setEnabledOnly(event.target.checked)} /> {t("content.filters.enabledMods")}</label>
             </div>
           </AnchoredPopover>
         </div>
-        <div className="instance-content-types" role="group" aria-label="Installed content type">
+        <div className="instance-content-types" role="group" aria-label={t("content.typeAria")}>
           {availableCategories.map((item) => <button key={item} type="button" className={category === item ? "active" : ""} aria-pressed={category === item} onClick={() => onCategoryChange(item)}>{item}</button>)}
         </div>
         <div className="instance-content-control-spacer" />
-        {selectedRecords.length ? <Button type="button" variant="danger" icon={<Trash2 size={14} />} onClick={() => onRemoveSelected(selectedRecords)}>Remove {selectedRecords.length} selected</Button> : null}
-        <Button type="button" variant="primary" className="instance-update-all" icon={<Download size={15} />} disabled={busy || !canUpdateAll} onClick={onUpdateAll}>{updatingAll ? "Updating..." : "Update all"}</Button>
-        <Button type="button" variant="ghost" icon={checkingUpdates ? <LoaderCircle className="instance-spin" size={15} /> : <RefreshCw size={15} />} disabled={busy} onClick={onRefresh}>Refresh</Button>
+        {selectedRecords.length ? <Button type="button" variant="danger" icon={<Trash2 size={14} />} onClick={() => onRemoveSelected(selectedRecords)}>{t("content.removeSelected", { count: selectedRecords.length })}</Button> : null}
+        <Button type="button" variant="primary" className="instance-update-all" icon={<Download size={15} />} disabled={busy || !canUpdateAll} onClick={onUpdateAll}>{updatingAll ? t("content.updating") : t("content.updateAll")}</Button>
+        <Button type="button" variant="ghost" icon={checkingUpdates ? <LoaderCircle className="instance-spin" size={15} /> : <RefreshCw size={15} />} disabled={busy} onClick={onRefresh}>{t("content.refresh")}</Button>
       </div>
 
       {updateMessage ? <p className={`instance-content-message ${updateMessage.toLowerCase().includes("failed") || updateMessage.toLowerCase().includes("unable") ? "error" : ""}`.trim()} role={updateMessage.toLowerCase().includes("failed") || updateMessage.toLowerCase().includes("unable") ? "alert" : "status"}>{updateMessage}</p> : null}
 
       <div className="instance-content-list">
         <div className="instance-content-list-header">
-          <input type="checkbox" checked={allSelected} onChange={(event) => toggleAll(event.target.checked)} aria-label="Select all installed content" />
-          <span>Project <small>{filteredRows.length}</small></span>
-          <span>Version</span>
-          <span>Actions</span>
+          <input type="checkbox" checked={allSelected} onChange={(event) => toggleAll(event.target.checked)} aria-label={t("content.selectAll")} />
+          <span>{t("content.columns.project")} <small>{filteredRows.length}</small></span>
+          <span>{t("content.columns.version")}</span>
+          <span>{t("content.columns.actions")}</span>
         </div>
         <div className="instance-content-list-scroll">
-          {loading ? <div className="instance-content-state"><LoaderCircle className="instance-spin" size={20} /><span>Loading installed content...</span></div> : null}
-          {!loading && error ? <div className="instance-content-state is-error"><strong>Unable to load installed content</strong><span>{error}</span></div> : null}
+          {loading ? <div className="instance-content-state"><LoaderCircle className="instance-spin" size={20} /><span>{t("content.loading")}</span></div> : null}
+          {!loading && error ? <div className="instance-content-state is-error"><strong>{t("content.loadError")}</strong><span>{error}</span></div> : null}
           {!loading && !error && filteredRows.length === 0 ? <div className="instance-content-state">
             <PackageOpen size={22} aria-hidden="true" />
-            <strong>{query || updatesOnly || enabledOnly ? "No matching content" : titleForEmptyState}</strong>
-            <span>{query || updatesOnly || enabledOnly ? "Try a different search or filter." : descriptionForEmptyState}</span>
-            {!query && !updatesOnly && !enabledOnly ? <Button type="button" variant="secondary" icon={<PackageOpen size={14} />} onClick={() => onBrowseContent(browseCategories[category])}>Browse content</Button> : null}
+            <strong>{query || updatesOnly || enabledOnly ? t("content.empty.noMatches") : titleForEmptyState}</strong>
+            <span>{query || updatesOnly || enabledOnly ? t("content.empty.adjust") : descriptionForEmptyState}</span>
+            {!query && !updatesOnly && !enabledOnly ? <Button type="button" variant="secondary" icon={<PackageOpen size={14} />} onClick={() => onBrowseContent(browseCategories[category])}>{t("content.browse")}</Button> : null}
           </div> : null}
           {!loading && !error ? filteredRows.map((row) => <InstanceContentRow
             key={row.entry.path}
@@ -287,13 +289,14 @@ interface InstanceContentRowProps {
 }
 
 function InstanceContentRow({ row, selected, disabled, minecraftRunning, onSelectedChange, onBrowse, onChooseVersion, onUpdate, version, updating, onToggle, onRemove }: InstanceContentRowProps) {
+  const { t } = useTranslation("instances");
   const [menuOpen, setMenuOpen] = useState(false);
   const [iconFailed, setIconFailed] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const record = row.record;
   const metadata = record
-    ? [record.author ?? (record.provider === "local" ? "Local file" : null), record.provider === "local" ? null : record.provider].filter(Boolean).join(" • ") || "Installed content"
-    : "File present in this instance · provider metadata unavailable";
+    ? [record.author ?? (record.provider === "local" ? t("content.localFile") : null), record.provider === "local" ? null : record.provider].filter(Boolean).join(" • ") || t("content.installed")
+    : t("content.metadataUnavailable");
   const isMod = record?.contentType === "mod";
   const isEnabled = record?.enabled !== false;
 
@@ -307,30 +310,30 @@ function InstanceContentRow({ row, selected, disabled, minecraftRunning, onSelec
 
   return (
     <div className={`instance-content-row ${selected ? "selected" : ""}`.trim()}>
-      <input type="checkbox" checked={selected} disabled={!record} onChange={(event) => onSelectedChange(event.target.checked)} aria-label={`Select ${record?.name ?? row.entry.name}`} />
+      <input type="checkbox" checked={selected} disabled={!record} onChange={(event) => onSelectedChange(event.target.checked)} aria-label={t("content.select", { name: record?.name ?? row.entry.name })} />
       <div className="instance-content-icon" aria-hidden="true">{(record?.provider === "modrinth" ? record.iconData : record?.iconUrl) && !iconFailed ? <img src={(record?.provider === "modrinth" ? record.iconData : record?.iconUrl) ?? undefined} alt="" onError={() => setIconFailed(true)} /> : <FileText size={17} />}</div>
       <span className="instance-content-project">
         <strong title={record?.name ?? row.entry.name}>{record?.name ?? row.entry.name}</strong>
         <small title={metadata}>{metadata}</small>
-        {row.missingFile ? <small className="instance-content-update-muted">File missing · stale installed record</small> : null}
-        {row.updateCheck?.status === "updateAvailable" ? <small className="instance-content-update-badge">Update available · {row.updateCheck.currentVersion} → {row.updateCheck.latestVersion}</small> : null}
-        {row.updateCheck?.status === "upToDate" ? <small className="instance-content-update-muted">Up to date</small> : null}
-        {row.updateCheck?.status === "unableToCheck" ? <small className="instance-content-update-muted">Update check unavailable</small> : null}
+        {row.missingFile ? <small className="instance-content-update-muted">{t("content.status.missing")}</small> : null}
+        {row.updateCheck?.status === "updateAvailable" ? <small className="instance-content-update-badge">{t("content.status.updateAvailable", { current: row.updateCheck.currentVersion, latest: row.updateCheck.latestVersion })}</small> : null}
+        {row.updateCheck?.status === "upToDate" ? <small className="instance-content-update-muted">{t("content.status.upToDate")}</small> : null}
+        {row.updateCheck?.status === "unableToCheck" ? <small className="instance-content-update-muted">{t("content.status.checkUnavailable")}</small> : null}
       </span>
       <span className="instance-content-version" title={version}>{version}</span>
       <div className="instance-content-row-actions">
-        {updating ? <LoaderCircle className="instance-spin" size={17} aria-label="Updating" /> : onUpdate ? <button type="button" className="instance-content-update" aria-label={`Update ${record?.name ?? row.entry.name}`} title="Update" disabled={disabled} onClick={onUpdate}><Download size={16} /></button> : <span className="instance-content-action-spacer" />}
-        {onToggle && isMod ? <button type="button" className={`instance-content-switch ${isEnabled ? "enabled" : ""}`.trim()} role="switch" aria-checked={isEnabled} aria-label={`${isEnabled ? "Disable" : "Enable"} ${record?.name ?? row.entry.name}`} disabled={disabled || minecraftRunning} onClick={onToggle}><span /></button> : <span className="instance-content-action-spacer" />}
-        {onRemove ? <button type="button" className="instance-content-remove" aria-label={`Remove ${record?.name ?? row.entry.name}`} title="Remove" disabled={disabled} onClick={onRemove}><Trash2 size={16} /></button> : <span className="instance-content-action-spacer" />}
+        {updating ? <LoaderCircle className="instance-spin" size={17} aria-label={t("content.updating")} /> : onUpdate ? <button type="button" className="instance-content-update" aria-label={t("content.updateAria", { name: record?.name ?? row.entry.name })} title={t("content.update")} disabled={disabled} onClick={onUpdate}><Download size={16} /></button> : <span className="instance-content-action-spacer" />}
+        {onToggle && isMod ? <button type="button" className={`instance-content-switch ${isEnabled ? "enabled" : ""}`.trim()} role="switch" aria-checked={isEnabled} aria-label={t(isEnabled ? "content.disableAria" : "content.enableAria", { name: record?.name ?? row.entry.name })} disabled={disabled || minecraftRunning} onClick={onToggle}><span /></button> : <span className="instance-content-action-spacer" />}
+        {onRemove ? <button type="button" className="instance-content-remove" aria-label={t("content.removeAria", { name: record?.name ?? row.entry.name })} title={t("content.remove")} disabled={disabled} onClick={onRemove}><Trash2 size={16} /></button> : <span className="instance-content-action-spacer" />}
         {record ? <div className="instance-content-more-wrap">
-          <button ref={menuButtonRef} type="button" className="instance-content-more" aria-label={`More actions for ${record.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => { event.stopPropagation(); setMenuOpen((open) => !open); }}><Ellipsis size={17} /></button>
+          <button ref={menuButtonRef} type="button" className="instance-content-more" aria-label={t("content.moreAria", { name: record.name })} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => { event.stopPropagation(); setMenuOpen((open) => !open); }}><Ellipsis size={17} /></button>
           <AnchoredPopover anchorRef={menuButtonRef} open={menuOpen} onClose={() => setMenuOpen(false)} align="end" className="instance-content-context-popover">
-            <div className="instance-content-row-menu" role="menu" aria-label={`${record.name} actions`} onClick={(event) => event.stopPropagation()}>
-              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onBrowse(); }}>Browse compatible content</button>
-              {onChooseVersion ? <button type="button" role="menuitem" disabled={disabled} onClick={() => { setMenuOpen(false); onChooseVersion(); }}>Choose version…</button> : null}
-              {onUpdate ? <button type="button" role="menuitem" disabled={disabled} onClick={() => { setMenuOpen(false); onUpdate(); }}>Update</button> : null}
-              {onToggle && isMod ? <button type="button" role="menuitem" disabled={disabled || minecraftRunning} onClick={() => { setMenuOpen(false); onToggle(); }}>{isEnabled ? "Disable" : "Enable"}</button> : null}
-              {onRemove ? <button type="button" role="menuitem" className="danger" disabled={disabled} onClick={() => { setMenuOpen(false); onRemove(); }}>Remove</button> : null}
+            <div className="instance-content-row-menu" role="menu" aria-label={t("content.actionsAria", { name: record.name })} onClick={(event) => event.stopPropagation()}>
+              <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onBrowse(); }}>{t("content.browseCompatible")}</button>
+              {onChooseVersion ? <button type="button" role="menuitem" disabled={disabled} onClick={() => { setMenuOpen(false); onChooseVersion(); }}>{t("content.chooseVersion")}</button> : null}
+              {onUpdate ? <button type="button" role="menuitem" disabled={disabled} onClick={() => { setMenuOpen(false); onUpdate(); }}>{t("content.update")}</button> : null}
+              {onToggle && isMod ? <button type="button" role="menuitem" disabled={disabled || minecraftRunning} onClick={() => { setMenuOpen(false); onToggle(); }}>{t(isEnabled ? "content.disable" : "content.enable")}</button> : null}
+              {onRemove ? <button type="button" role="menuitem" className="danger" disabled={disabled} onClick={() => { setMenuOpen(false); onRemove(); }}>{t("content.remove")}</button> : null}
             </div>
           </AnchoredPopover>
         </div> : <span className="instance-content-action-spacer" />}

@@ -1,0 +1,61 @@
+{
+  "page": {
+    "kicker": "Библиотека",
+    "title": "Загрузки",
+    "description": "Следите за загрузками и установками для всех экземпляров."
+  },
+  "empty": {
+    "title": "Очередь пуста",
+    "description": "Установите содержимое из раздела «Обзор», и оно появится здесь."
+  },
+  "sections": {
+    "active": "Активные",
+    "completed": "Завершённые",
+    "failed": "С ошибками",
+    "jobs": "Задачи: {{title}}"
+  },
+  "status": {
+    "queued": "В очереди",
+    "resolving": "Разрешение зависимостей",
+    "downloading": "Загрузка",
+    "installing": "Установка",
+    "completed": "Завершено",
+    "failed": "Ошибка",
+    "cancelled": "Отменено"
+  },
+  "kinds": {
+    "minecraft": "Minecraft и загрузчик",
+    "repair": "Восстановление Minecraft",
+    "modpackInstallation": "Установка модпака",
+    "contentUpdate": "Обновление: {{type}}",
+    "fabricApi": "Fabric API"
+  },
+  "contentTypes": {
+    "modpack": "Модпаки",
+    "mod": "Моды",
+    "resourcepack": "Пакеты ресурсов",
+    "shader": "Шейдеры",
+    "datapack": "Пакеты данных",
+    "world": "Миры"
+  },
+  "targets": {
+    "instance": "Экземпляр",
+    "creatingInstance": "Создание экземпляра"
+  },
+  "progress": {
+    "overall": "Общий прогресс: {{percentage}}"
+  },
+  "actions": {
+    "cancel": "Отменить",
+    "cancelProject": "Отменить {{projectTitle}}",
+    "retry": "Повторить",
+    "retryProject": "Повторить {{projectTitle}}",
+    "removeProject": "Удалить {{projectTitle}} из очереди"
+  },
+  "errors": {
+    "interrupted": "Установка прервалась при закрытии Fable Launcher. Автоматический повтор отключён; проверьте целевой экземпляр, прежде чем удалять эту задачу.",
+    "cancelled": "Установка отменена.",
+    "concurrent": "Для этого экземпляра уже выполняется другая установка из очереди.",
+    "generic": "Не удалось выполнить установку. Подробности см. в журналах лаунчера."
+  }
+}

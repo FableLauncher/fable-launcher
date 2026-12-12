@@ -1,12 +1,13 @@
 // Copyright 2026 Wisp Studios
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { save } from "@tauri-apps/plugin-dialog";
 import { CreateInstanceDialog, InstanceActionsDialog } from "./components/instances/InstanceDialogs";
 import { InstanceImportDialog } from "./components/instances/InstanceImportDialog";
+import { ImportSourceDialog } from "./components/instances/ImportSourceDialog";
 import { AddAccountView } from "./components/layout/AddAccountView";
 import { OfflineProfileDialog } from "./components/layout/OfflineProfileDialog";
 import { Sidebar, type NavKey } from "./components/layout/Sidebar";
@@ -37,6 +38,7 @@ import {
   type NotificationInput,
   type NotificationSeverity,
 } from "./features/notifications/model";
+import { insertNotification, mergeNotifications } from "./features/notifications/store";
 import { DEFAULT_LAUNCHER_PREFERENCES, getAccentForeground, shouldShowNotificationToast, type LauncherPreferences } from "./features/settings/preferences";
 import { createStartupState, normalizeStartupFailure, presentStartupSuccess, reduceStartupState, runStartupAttempt, startStartupAttemptAfterCommit, StartupStatusPresenter, type StartupProgressEvent, type StartupReport, type StartupStage } from "./features/startup/model";
 import { Browse } from "./pages/Browse";
@@ -54,11 +56,14 @@ import { compatibleVersionForInstance, type InstallableContentType } from "./fea
 import { InstallationQueueManager, type InstallationQueueJob } from "./features/content/installationQueue";
 import type { InstanceAction } from "./components/instances/InstanceActionMenu";
 import { isUsableAccount } from "./features/accounts/validation";
+import { getImportSelection, type ImportSelection, type ImportSource } from "./features/instances/importFlow";
 import { createProfileSwitchRunner, PROFILE_SWITCH_MINIMUM_VISIBLE_MS } from "./features/accounts/profileSwitch";
 import { ProfileSwitchOverlay } from "./components/layout/ProfileSwitchOverlay";
 import { useMotionPresence } from "./features/motion/useMotionPresence";
-import { checkForInnoUpdates, getInnoUpdateState, startInnoUpdate, type InnoUpdateProgress } from "./features/updates/inno";
+import { checkForInnoUpdates, getDevelopmentUpdateCheckOverride, getInnoUpdateState, startInnoUpdate, type InnoUpdateProgress } from "./features/updates/inno";
 import { shouldBlockLauncherStartupForInnoUpdate } from "./features/updates/model";
+import { changeApplicationLocale, i18n, initializeI18n } from "./i18n";
+import { useTranslation } from "react-i18next";
 import type { AccountState, BrowseCategory, ContentInstallResult, ContentUpdateCheck, CreateInstanceSettings, Instance, InstanceOrganization, InstanceSettingsUpdate, LauncherConfig, LibraryGroup, MinecraftExited, MinecraftInstallProgress, MinecraftLaunchState, MinecraftOutput, OfflineProfile } from "./types/instance";
 import { transitionView } from "./features/motion/viewTransitions.ts";
 import "./App.css";
@@ -66,6 +71,14 @@ import "./fable-theme.css";
 import "./features/motion/foundation.css";
 
 type InstanceActionMode = "settings" | "rename" | "delete" | "duplicate";
+type InstanceImportFlow =
+  | { kind: "sources" }
+  | { kind: "import"; selection: ImportSelection };
+type NotificationMutationCommand =
+  | "mark_notification_read"
+  | "mark_all_notifications_read"
+  | "dismiss_notification"
+  | "clear_notifications";
 
 function initialInnoUpdateProgress(): InnoUpdateProgress {
   return {
@@ -96,6 +109,16 @@ function App() {
 
   const checkAndStartInnoUpdate = useCallback(async () => {
     try {
+      const developmentOverride = getDevelopmentUpdateCheckOverride(
+        import.meta.env.DEV,
+        import.meta.env.VITE_FABLE_UPDATE_CHECK_MODE,
+        APP_VERSION.version,
+        APP_VERSION.beta ? "beta" : "stable",
+      );
+      if (developmentOverride) {
+        setInnoUpdate(developmentOverride);
+        return developmentOverride;
+      }
       const checked = await checkForInnoUpdates();
       setInnoUpdate(checked);
       if (checked.status !== "updateAvailable") return checked;
@@ -113,7 +136,7 @@ function App() {
         totalBytes: null,
         percentage: null,
         bytesPerSecond: null,
-        message: typeof error === "string" ? error : "Unable to check for updates. Check your connection and try again.",
+        message: null,
         errorCode: "updaterUnavailable",
       };
       setInnoUpdate(failed);
@@ -144,7 +167,7 @@ function App() {
         ...current,
         operationId: current.operationId ?? crypto.randomUUID(),
         status: "failed",
-        message: "The Fable Launcher update check could not be completed. You can continue using the launcher.",
+        message: null,
         errorCode: "updaterUnavailable",
       }));
     });
@@ -178,7 +201,7 @@ function App() {
           if (shouldBlockLauncherStartupForInnoUpdate(updateResult)) {
             throw {
               code: updateResult.errorCode ?? "updaterUnavailable",
-              message: updateResult.message ?? "The update check could not be completed. Retry launching Fable Launcher.",
+              message: updateResult.message ?? i18n.t("common:appMessages.updateCheckFailed"),
               retryable: true,
             };
           }
@@ -218,6 +241,8 @@ function App() {
         statusPresenter.push(latestStartupStage ?? "checkingDirectories");
         const report = await reportPromise;
         if (controller.signal.aborted) return;
+        await initializeI18n(report.preferences.languageLocale);
+        if (controller.signal.aborted) return;
         if (isTauri()) {
           const current = report.accountState.accounts.find((account) => account.id === report.accountState.activeAccountId) ?? null;
           if (!isUsableAccount(current)) {
@@ -227,7 +252,7 @@ function App() {
                 report.accountState = await invoke<AccountState>("select_account", { accountId: replacement.id });
               } catch (error: unknown) {
                 console.warn("Unable to select a saved account during startup.", error);
-                report.accountStateError ??= "Saved accounts couldn't be checked. You can still add an account or try again.";
+                report.accountStateError ??= "appMessages.savedAccountsCheckFailed";
               }
             }
           }
@@ -313,17 +338,24 @@ function LauncherApp({
   innoUpdate: InnoUpdateProgress;
   onCheckInnoUpdates: () => Promise<InnoUpdateProgress>;
 }) {
+  const { t, i18n } = useTranslation(["common", "navigation"]);
   const betaRelease = getBetaReleaseInfo();
   const updateAvailable = innoUpdate.status === "updateAvailable";
   const updateBusy = ["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status);
   const updateStatus = innoUpdate.status;
   const [activePage, setActivePage] = useState<NavKey>("home");
+  const mainContentRef = useRef<HTMLElement | null>(null);
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [browseInitialCategory, setBrowseInitialCategory] = useState<BrowseCategory>("Modpacks");
   const [browseInstanceId, setBrowseInstanceId] = useState<string | null>(null);
   const [homeBrowseProject, setHomeBrowseProject] = useState<ContentProject | null>(null);
+  useLayoutEffect(() => {
+    if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
+  }, [activePage]);
   const [addAccountOpen, setAddAccountOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [notifications, setNotifications] = useState<LauncherNotification[]>([]);
+  const [notificationStoreError, setNotificationStoreError] = useState(false);
   const [launcherPreferences, setLauncherPreferences] = useState<LauncherPreferences>(bootstrap.preferences);
   const launcherPreferencesLoading = false;
   const launcherPreferencesRef = useRef(launcherPreferences);
@@ -343,7 +375,7 @@ function LauncherApp({
       window.clearInterval(timer);
     };
   }, [launcherPreferences.automaticUpdateChecksEnabled, onCheckInnoUpdates]);
-  const [modalState, setModalState] = useState<{ title: string; message: string } | null>(null);
+  const [modalState, setModalState] = useState<{ titleKey: string; messageKey: string } | null>(null);
   const [instances, setInstances] = useState<Instance[]>(bootstrap.instances);
   const [libraryGroups, setLibraryGroups] = useState<LibraryGroup[]>(bootstrap.libraryGroups);
   const [libraryOrganization, setLibraryOrganization] = useState<Record<string, InstanceOrganization>>(bootstrap.instanceOrganization);
@@ -356,7 +388,7 @@ function LauncherApp({
   const [instanceDetailId, setInstanceDetailId] = useState<string | null>(null);
   const [createInstanceOpen, setCreateInstanceOpen] = useState(false);
   const [instanceSettingsDialog, setInstanceSettingsDialog] = useState<{ instanceId: string; focusIcon: boolean } | null>(null);
-  const [importMode, setImportMode] = useState<"modpack" | "launcher" | null>(null);
+  const [importFlow, setImportFlow] = useState<InstanceImportFlow | null>(null);
   const [selectedInstance, setSelectedInstance] = useState<Instance | null>(null);
   const [instanceActionMode, setInstanceActionMode] = useState<InstanceActionMode>("settings");
   const [installationProgress, setInstallationProgress] = useState<Record<string, MinecraftInstallProgress>>({});
@@ -369,7 +401,7 @@ function LauncherApp({
   const [profileSwitchPending, setProfileSwitchPending] = useState(false);
   const profileSwitchPresence = useMotionPresence(profileSwitchPending, "normal");
   const [accountStateError, setAccountStateError] = useState<string | null>(
-    bootstrap.accountStateError ?? (!isTauri() ? "Account management is only available in the Fable Launcher desktop app." : null),
+    bootstrap.accountStateError ?? (!isTauri() ? "appMessages.accountManagementDesktopOnly" : null),
   );
   const profileSwitchRunnerRef = useRef<ReturnType<typeof createProfileSwitchRunner> | null>(null);
   if (!profileSwitchRunnerRef.current) {
@@ -383,25 +415,60 @@ function LauncherApp({
   const [avatarRefreshKey, setAvatarRefreshKey] = useState(0);
   const [microsoftAuthOpen, setMicrosoftAuthOpen] = useState(false);
   const [microsoftAuthBusy, setMicrosoftAuthBusy] = useState(false);
-  const [microsoftAuthError, setMicrosoftAuthError] = useState<string | null>(null);
+  const [microsoftAuthError, setMicrosoftAuthError] = useState(false);
   const [launchStates, setLaunchStates] = useState<Record<string, MinecraftLaunchState>>({});
   const [minecraftLogs, setMinecraftLogs] = useState<Record<string, string[]>>({});
   const accountRefreshRef = useRef<(() => void) | null>(null);
 
-  const pushToast = (title: string, message: string, severity: NotificationSeverity = "info") => {
+  const pushToast = useCallback((
+    title: string,
+    message: string,
+    severity: NotificationSeverity = "info",
+    translation?: ToastItem["translation"],
+    titleTranslation?: ToastItem["titleTranslation"],
+  ) => {
     if (!launcherPreferencesRef.current.toastNotificationsEnabled) return;
     const id = Date.now() + Math.random();
-    setToasts((current) => [...current.slice(-2), { id, title, message, severity, duration: severity === "error" ? 7000 : 4500 }]);
-  };
+    setToasts((current) => [...current.slice(-2), { id, title, message, severity, translation, titleTranslation, duration: severity === "error" ? 7000 : 4500 }]);
+  }, []);
 
   const showToast = (message: string) => pushToast("Fable Launcher", message);
+  const showAppToast = (key: string, values?: Record<string, string | number>, severity: NotificationSeverity = "info") =>
+    pushToast("Fable Launcher", "", severity, { namespace: "common", key: `appMessages.${key}`, values });
+  const showNotificationStoreError = useCallback(() => {
+    pushToast(
+      "",
+      "",
+      "error",
+      { namespace: "notifications", key: "controls.storageError" },
+      { namespace: "notifications", key: "controls.title" },
+    );
+  }, [pushToast]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    void invoke<LauncherNotification[]>("get_notifications")
+      .then((savedNotifications) => {
+        if (!active) return;
+        setNotifications((current) => mergeNotifications(current, savedNotifications));
+        setNotificationStoreError(false);
+      })
+      .catch((error: unknown) => {
+        console.error("Unable to load notification history", error);
+        if (!active) return;
+        setNotificationStoreError(true);
+        showNotificationStoreError();
+      });
+    return () => { active = false; };
+  }, [showNotificationStoreError]);
 
   const reportedInnoFailureRef = useRef<string | null>(null);
   useEffect(() => {
     if (innoUpdate.status !== "failed" || !innoUpdate.operationId) return;
     if (reportedInnoFailureRef.current === innoUpdate.operationId) return;
     reportedInnoFailureRef.current = innoUpdate.operationId;
-    showToast(innoUpdate.message ?? "The Fable Launcher update could not be completed.");
+    showAppToast("updaterFailed", undefined, "error");
   }, [innoUpdate.operationId, innoUpdate.status, innoUpdate.message]);
 
   useEffect(() => { instancesRef.current = instances; }, [instances]);
@@ -503,9 +570,41 @@ function LauncherApp({
     try {
       const created = await invoke<LauncherNotification | null>("create_notification", { input });
       if (!created) return;
-      if (showUserToast && shouldShowNotificationToast(input, launcherPreferencesRef.current)) pushToast(created.title, created.message, created.severity);
+      setNotifications((current) => insertNotification(current, created));
+      setNotificationStoreError(false);
+      if (showUserToast && shouldShowNotificationToast(input, launcherPreferencesRef.current)) {
+        pushToast(
+          created.title,
+          created.message,
+          created.severity,
+          created.messageTranslation
+            ? { namespace: "notifications", key: created.messageTranslation.key, values: created.messageTranslation.params }
+            : undefined,
+          created.titleTranslation
+            ? { namespace: "notifications", key: created.titleTranslation.key, values: created.titleTranslation.params }
+            : undefined,
+        );
+      }
     } catch (error) {
       console.error("Unable to save notification", error);
+      setNotificationStoreError(true);
+      showNotificationStoreError();
+    }
+  };
+
+  const mutateNotifications = async (
+    command: NotificationMutationCommand,
+    args?: Record<string, string>,
+  ) => {
+    if (!isTauri()) return;
+    try {
+      const updated = await invoke<LauncherNotification[]>(command, args);
+      setNotifications(updated);
+      setNotificationStoreError(false);
+    } catch (error: unknown) {
+      console.error(`Unable to run notification command: ${command}`, error);
+      setNotificationStoreError(true);
+      showNotificationStoreError();
     }
   };
 
@@ -532,7 +631,7 @@ function LauncherApp({
       } catch (error: unknown) {
         if (!active) return;
         console.warn("Unable to verify saved account state", error);
-        setAccountStateError("Saved accounts couldn't be checked. You can still add an account or try again.");
+        setAccountStateError("appMessages.savedAccountsCheckFailed");
       } finally {
         refreshing = false;
       }
@@ -604,14 +703,12 @@ function LauncherApp({
         void invoke<Instance[]>("get_instances").then(setInstances);
       }),
       listen<{ instanceId: string; message: string }>("minecraft-appearance-warning", (event) => {
-        pushToast("Appearance not applied", event.payload.message, "warning");
+        console.warn("Minecraft appearance could not be applied.", event.payload.message);
+        showAppToast("appearanceNotApplied", undefined, "warning");
       }),
       listen<{ instanceId: string; sessionId: string; message: string }>("minecraft-console-open-failed", (event) => {
         console.warn("Unable to open the automatic Minecraft console.", event.payload.message);
-        setModalState({
-          title: "Console could not open",
-          message: "Minecraft is still running and its output is retained. Open the instance overview and select Console to retry.",
-        });
+        setModalState({ titleKey: "appMessages.consoleOpenFailedTitle", messageKey: "appMessages.consoleOpenFailedBody" });
       }),
       listen<MinecraftOutput>("minecraft-output", (event) => {
         const { instanceId, stream, line, timestamp } = event.payload;
@@ -620,16 +717,14 @@ function LauncherApp({
       }),
     ])
       .then((stops) => {
-        if (current) unlisteners = stops;
+        if (current) {
+          unlisteners = stops;
+        }
         else stops.forEach((stop) => stop());
       })
-      .catch((error: unknown) => console.error("Unable to subscribe to launcher events", error));
-    void invoke<Array<{ instanceId: string; state: string }>>("get_running_minecraft_instances")
-      .then((running) => setLaunchStates((states) => ({
-        ...states,
-        ...Object.fromEntries(running.map((item) => [item.instanceId, item.state as MinecraftLaunchState])),
-      })))
-      .catch((error: unknown) => console.error("Unable to load running Minecraft processes", error));
+      .catch((error: unknown) => {
+        console.error("Unable to subscribe to launcher events", error);
+      });
     return () => {
       current = false;
       unlisteners.forEach((unlisten) => unlisten());
@@ -651,7 +746,7 @@ function LauncherApp({
   const renameInstance = async (id: string, name: string) => {
     const updated = await invoke<Instance>("rename_instance", { id, name });
     setInstances((current) => current.map((instance) => instance.id === id ? updated : instance));
-    showToast("Instance renamed.");
+    showAppToast("instanceRenamed");
   };
 
   const deleteInstance = async (id: string) => {
@@ -666,7 +761,7 @@ function LauncherApp({
     });
     setInstanceDetailId((current) => current === id ? null : current);
     organizationSaveVersions.current.set(id, (organizationSaveVersions.current.get(id) ?? 0) + 1);
-    showToast("Instance deleted.");
+    showAppToast("instanceDeleted");
   };
 
   const updateInstanceSettings = async (
@@ -675,7 +770,7 @@ function LauncherApp({
   ) => {
     const updated = await invoke<Instance>("update_instance_settings", { id, ...settings });
     setInstances((current) => current.map((instance) => instance.id === id ? updated : instance));
-    showToast("Instance settings saved.");
+    showAppToast("instanceSettingsSaved");
   };
 
   const saveInstanceSettings = async (id: string, settings: InstanceSettingsUpdate) => {
@@ -690,25 +785,28 @@ function LauncherApp({
         })
         .catch((error: unknown) => console.warn("Unable to refresh the selected managed Minecraft version", error));
     }
-    showToast("Instance settings saved.");
+    showAppToast("instanceSettingsSaved");
   };
 
   const removeInstanceContent = async (instanceId: string, contentId: string) => {
     const updated = await invoke<Instance>("remove_instance_content", { instanceId, contentId });
     setInstances((current) => current.map((instance) => instance.id === instanceId ? updated : instance));
-    showToast("Content removed from this instance.");
+    showAppToast("contentRemoved");
   };
 
   const setInstanceContentEnabled = async (instanceId: string, contentId: string, enabled: boolean) => {
     const updated = await invoke<Instance>("set_instance_content_enabled", { instanceId, contentId, enabled });
     setInstances((current) => current.map((instance) => instance.id === instanceId ? updated : instance));
-    showToast(enabled ? "Mod enabled." : "Mod disabled.");
+    showAppToast(enabled ? "modEnabled" : "modDisabled");
   };
 
   const installLocalMods = async (instanceId: string, filePaths: string[]) => {
     const updated = await invoke<Instance>("install_local_mods", { instanceId, filePaths });
     setInstances((current) => current.map((instance) => instance.id === instanceId ? updated : instance));
-    showToast(`${filePaths.length} local mod${filePaths.length === 1 ? "" : "s"} added.`);
+    showAppToast("modsAdded", {
+      count: filePaths.length,
+      formattedCount: new Intl.NumberFormat(i18n.language).format(filePaths.length),
+    });
     return updated;
   };
 
@@ -774,7 +872,7 @@ function LauncherApp({
       contentId,
       kind: "content-update",
     });
-    if (added) showToast("Added content update to Downloads.");
+    if (added) showAppToast("contentUpdateQueued");
     const result = await installationQueueRef.current!.waitFor(job.id);
     if (
       !result
@@ -819,7 +917,7 @@ function LauncherApp({
     instancesRef.current = instancesRef.current.map((instance) => instance.id === updated.id ? updated : instance);
     setInstances((current) => current.map((instance) => instance.id === updated.id ? updated : instance));
     if (alreadyInstalled) {
-      showToast("This content is already installed.");
+      showAppToast("contentAlreadyInstalled");
       return;
     }
     const content = [...updated.installedContent].sort((left, right) => right.installedAt - left.installedAt)[0];
@@ -836,7 +934,7 @@ function LauncherApp({
       kind: "content",
     });
     if (added) {
-      showToast("Added to installation queue.");
+      showAppToast("installationQueued");
       console.info("[install-queue] Job enqueued.", { jobId: job.id, contentType: project.type, instanceId });
     }
     return job.id;
@@ -845,7 +943,7 @@ function LauncherApp({
   const enqueueBrowseModpack = (project: ContentProject) => {
     const { job, added } = enqueueModpackJob(project, null, false);
     if (added) {
-      showToast("Added to installation queue.");
+      showAppToast("installationQueued");
       console.info("[install-queue] Modpack job enqueued.", { jobId: job.id, projectId: project.id });
     }
     return job.id;
@@ -918,7 +1016,7 @@ function LauncherApp({
       worldName: null,
       kind: "fabric-api",
     });
-    if (added) showToast("Added Fabric API to Downloads.");
+    if (added) showAppToast("fabricApiDownloads");
     const result = await installationQueueRef.current!.waitFor(job.id);
     if (
       !result
@@ -983,7 +1081,7 @@ function LauncherApp({
       kind,
     });
     if (added) {
-      showToast("Added to Downloads.");
+      showAppToast("downloadsQueued");
       console.info("[install-queue] Minecraft installation enqueued.", {
         jobId: job.id,
         instanceId,
@@ -1039,12 +1137,12 @@ function LauncherApp({
         await refreshInstances();
         const latestInstance = findInstance(instance.id) ?? instance;
         if (job.kind === "minecraft" && latestInstance.status === "ready" && latestInstance.loader === "fabric") {
-          showToast("Checking for a compatible Fabric API release.");
+          showAppToast("checkingFabricApi");
           try {
             await ensureFabricApiDirect(instance.id);
           } catch (error: unknown) {
-            const message = typeof error === "string" ? error : error instanceof Error ? error.message : "Check your connection and retry.";
-            showToast(`Fabric API could not be installed: ${message}`);
+            console.error("Compatible Fabric API could not be installed.", error);
+            showAppToast("fabricApiInstallFailed", undefined, "error");
           }
         }
         if (job.kind === "repair") void createNotification(instanceRepairedNotification(latestInstance));
@@ -1190,7 +1288,7 @@ function LauncherApp({
   const createModpackInstance = async (project: ContentProject, versionId: string) => {
     const { job, added } = enqueueModpackJob(project, versionId, true);
     if (added) {
-      showToast("Added to Downloads.");
+      showAppToast("downloadsQueued");
       console.info("[install-queue] Selected modpack version enqueued.", {
         jobId: job.id,
         projectId: project.id,
@@ -1219,7 +1317,7 @@ function LauncherApp({
       setSelectedInstanceId(duplicate.id);
       setInstanceDetailId(duplicate.id);
     });
-    showToast(`${duplicate.name} duplicated.`);
+    showAppToast("instanceDuplicated", { name: duplicate.name });
     return duplicate;
   };
 
@@ -1235,7 +1333,8 @@ function LauncherApp({
       await invoke("export_instance", { instanceId: id, destination });
       void createNotification(instanceExportedNotification(instance));
     } catch (error) {
-      showToast(typeof error === "string" ? error : "Unable to export this instance.");
+      console.error("Unable to export instance.", error);
+      showAppToast("exportFailed", undefined, "error");
     }
   };
 
@@ -1247,16 +1346,19 @@ function LauncherApp({
     if (action === "copy-path") {
       const instance = findInstance(id);
       if (!instance) {
-        showToast("This instance is no longer available.");
+        showAppToast("instanceUnavailable", undefined, "error");
         return;
       }
       if (!navigator.clipboard?.writeText) {
-        showToast("Clipboard access is unavailable.");
+        showAppToast("clipboardUnavailable", undefined, "error");
         return;
       }
       void navigator.clipboard.writeText(instance.gameDirectory)
-        .then(() => showToast("Instance path copied to clipboard."))
-        .catch((error: unknown) => showToast(typeof error === "string" ? error : "Unable to copy the instance path."));
+        .then(() => showAppToast("instancePathCopied"))
+        .catch((error: unknown) => {
+          console.error("Unable to copy instance path.", error);
+          showAppToast("copyPathFailed", undefined, "error");
+        });
       return;
     }
     if (action === "export") void exportInstance(id);
@@ -1267,7 +1369,10 @@ function LauncherApp({
     if (action === "settings") openInstanceSettings(id);
     if (action === "open-folder") {
       void invoke("open_instance_folder", { instanceId: id })
-        .catch((error: unknown) => showToast(typeof error === "string" ? error : "Unable to open the instance folder."));
+        .catch((error: unknown) => {
+          console.error("Unable to open instance folder.", error);
+          showAppToast("openFolderFailed", undefined, "error");
+        });
     }
   };
 
@@ -1295,13 +1400,14 @@ function LauncherApp({
 
   const openMinecraftConsole = async (instanceId: string) => {
     if (!isTauri()) {
-      showToast("The Minecraft console is available in the Fable desktop app.");
+      showAppToast("consoleDesktopOnly");
       return;
     }
     try {
       await invoke("open_minecraft_console", { instanceId, sessionId: null });
     } catch (error) {
-      showToast(typeof error === "string" ? error : "Unable to open the Minecraft console. Retry from the instance overview.");
+      console.error("Unable to open Minecraft console.", error);
+      showAppToast("openConsoleFailed", undefined, "error");
     }
   };
 
@@ -1311,7 +1417,8 @@ function LauncherApp({
       await invoke("stop_minecraft", { instanceId });
     } catch (error) {
       setLaunchStates((states) => ({ ...states, [instanceId]: "running" }));
-      showToast(typeof error === "string" ? error : "Unable to stop this Minecraft process.");
+      console.error("Unable to stop Minecraft process.", error);
+      showAppToast("stopMinecraftFailed", undefined, "error");
     }
   };
 
@@ -1323,23 +1430,24 @@ function LauncherApp({
     setAccountState(state);
     setAccountStateError(null);
     setOfflineProfileEditingId(null);
-    showToast(`${editingProfile ? "Offline account updated" : "Offline account added"}: ${profile.username}.`);
+    showAppToast(editingProfile ? "offlineAccountUpdated" : "offlineAccountAdded", { username: profile.username });
     return profile;
   };
 
   const beginMicrosoftSignIn = () => {
     setMicrosoftAuthOpen(true);
     setMicrosoftAuthBusy(true);
-    setMicrosoftAuthError(null);
+    setMicrosoftAuthError(false);
     void invoke<AccountState>("microsoft_sign_in")
       .then((state) => {
         setAccountState(state);
         setAccountStateError(null);
         setMicrosoftAuthOpen(false);
-        showToast("Microsoft account connected and Minecraft Java ownership verified.");
+        showAppToast("microsoftAccountConnected", undefined, "success");
       })
       .catch((error: unknown) => {
-        setMicrosoftAuthError(typeof error === "string" ? error : "Microsoft sign-in could not be completed.");
+        console.error("Microsoft sign-in could not be completed.", error);
+        setMicrosoftAuthError(true);
       })
       .finally(() => setMicrosoftAuthBusy(false));
   };
@@ -1356,7 +1464,7 @@ function LauncherApp({
     if (accountId === accountState.activeAccountId) return;
     const requestedAccount = accountState.accounts.find((account) => account.id === accountId);
     if (!isUsableAccount(requestedAccount)) {
-      pushToast("Account unavailable", "Add a valid profile or sign in again.", "error");
+      showAppToast("accountUnavailable", undefined, "error");
       return;
     }
     const controller = new AbortController();
@@ -1375,7 +1483,8 @@ function LauncherApp({
       if (result.status === "busy" || result.status === "aborted") return;
     } catch (error) {
       if (!controller.signal.aborted) {
-        showToast(typeof error === "string" ? error : "Unable to select this account.");
+        console.error("Unable to select account.", error);
+        showAppToast("accountSelectFailed", undefined, "error");
       }
     } finally {
       if (profileSwitchAbortControllerRef.current === controller) {
@@ -1392,9 +1501,10 @@ function LauncherApp({
       setAccountState(state);
       setAccountStateError(null);
       setAccountRemovalId(null);
-      showToast("Account removed.");
+      showAppToast("accountRemoved", undefined, "success");
     } catch (error) {
-      showToast(typeof error === "string" ? error : "Unable to remove this account.");
+      console.error("Unable to remove account.", error);
+      showAppToast("accountRemoveFailed", undefined, "error");
     }
   };
 
@@ -1465,10 +1575,12 @@ function LauncherApp({
       highContrast: preferences.highContrast,
       appearancePreset: preferences.appearancePreset,
     }));
+    void changeApplicationLocale(preferences.languageLocale);
   };
 
   const discardLauncherAppearancePreview = () => {
     setLauncherPreferences(savedLauncherPreferencesRef.current);
+    void changeApplicationLocale(savedLauncherPreferencesRef.current.languageLocale);
   };
 
   const saveLibraryGroups = async (groups: LibraryGroup[]) => {
@@ -1529,7 +1641,8 @@ function LauncherApp({
         libraryOrganizationRef.current = rolledBack;
         setLibraryOrganization(rolledBack);
       }
-      showToast(typeof error === "string" ? error : "Unable to save Library organization.");
+      console.error("Unable to save Library organization.", error);
+      showAppToast("libraryOrganizationSaveFailed", undefined, "error");
     }
   };
 
@@ -1586,18 +1699,18 @@ function LauncherApp({
     setAddAccountOpen(true);
   };
 
-  const pageTitle = activePage === "home" ? "Home"
-    : activePage === "instances" ? instanceDetailId ? "Instance Details" : "Instances"
-      : activePage === "browse" ? "Browse"
-        : activePage === "downloads" ? "Downloads"
-            : activePage === "servers" ? "Servers" : "Skins";
+  const pageTitle = activePage === "home" ? t("navigation:items.home")
+    : activePage === "instances" ? instanceDetailId ? t("navigation:pageTitles.instanceDetails") : t("navigation:items.library")
+      : activePage === "browse" ? t("navigation:items.browse")
+        : activePage === "downloads" ? t("navigation:items.downloads")
+          : activePage === "servers" ? t("navigation:pageTitles.servers") : t("navigation:items.skins");
 
   const activeQueueCount = installationJobs.filter((job) =>
     !["Completed", "Failed", "Cancelled"].includes(job.status)).length;
   const cancelQueuedJob = (jobId: string) => {
     installationQueueRef.current?.cancel(jobId, (instanceId) =>
       invoke<boolean>("cancel_minecraft_install", { instanceId }).then((cancelled) => {
-        if (!cancelled) showToast("This installation can no longer be cancelled.");
+        if (!cancelled) showAppToast("installationCannotCancel", undefined, "warning");
         return cancelled;
       }));
   };
@@ -1664,7 +1777,7 @@ function LauncherApp({
           onStop={stopMinecraft}
           isLoading={instancesLoading}
           onCreate={() => setCreateInstanceOpen(true)}
-          onImport={setImportMode}
+          onImport={() => setImportFlow({ kind: "sources" })}
           onInstall={startInstallation}
           onMore={openInstanceDetail}
           onInstanceAction={handleInstanceCardAction}
@@ -1760,10 +1873,25 @@ function LauncherApp({
           onSelectAccount={handleAccountSelect}
           onRemoveAccount={requestAccountRemoval}
           onAddAccount={handleAddAccount}
+          notifications={notifications}
+          notificationStoreError={notificationStoreError}
+          onMarkNotificationRead={(id) => { void mutateNotifications("mark_notification_read", { notificationId: id }); }}
+          onMarkAllNotificationsRead={() => { void mutateNotifications("mark_all_notifications_read"); }}
+          onDismissNotification={(id) => { void mutateNotifications("dismiss_notification", { notificationId: id }); }}
+          onClearNotifications={() => { void mutateNotifications("clear_notifications"); }}
+          onActivateNotification={(notification) => {
+            if (notification.action?.destination === "downloads") {
+              handleNavigate("downloads");
+              return;
+            }
+            const instanceId = notification.action?.instanceId ?? notification.instanceId;
+            if (instanceId) openInstanceDetail(instanceId);
+            else if (notification.action?.destination === "instance_details") handleNavigate("instances");
+          }}
         />
         <div className="app-workspace">
           <Sidebar active={activePage} onNavigate={handleNavigate} installationQueueCount={activeQueueCount} />
-          <main className="main-content">{renderPage()}</main>
+          <main ref={mainContentRef} className="main-content">{renderPage()}</main>
         </div>
       </div>
 
@@ -1774,7 +1902,7 @@ function LauncherApp({
       <AddAccountView
         isOpen={addAccountOpen || (accountRequired && !offlineProfileOpen && !microsoftAuthOpen)}
         required={accountRequired}
-        accountLoadError={accountStateError}
+        accountLoadError={accountStateError ? t(accountStateError) : null}
         onClose={() => setAddAccountOpen(false)}
         onMicrosoft={() => { setAddAccountOpen(false); beginMicrosoftSignIn(); }}
         onOffline={() => {
@@ -1786,19 +1914,35 @@ function LauncherApp({
 
       <Modal
         isOpen={modalState !== null}
-        title={modalState?.title ?? "Information"}
+        title={modalState ? t(modalState.titleKey) : t("appMessages.information")}
         onClose={() => setModalState(null)}
       >
-        <p>{modalState?.message}</p>
+        <p>{modalState ? t(modalState.messageKey) : null}</p>
         <div className="modal-actions">
           <Button type="button" variant="primary" onClick={() => setModalState(null)}>
-            Close
+            {t("appMessages.close")}
           </Button>
         </div>
       </Modal>
 
       {!accountRequired ? <CreateInstanceDialog isOpen={createInstanceOpen} instances={instances} onClose={() => setCreateInstanceOpen(false)} onCreate={createInstance} /> : null}
-      {!accountRequired ? <InstanceImportDialog mode={importMode} instances={instances} onClose={() => setImportMode(null)} onImported={addImportedInstance} /> : null}
+      {!accountRequired && importFlow?.kind === "sources" ? <ImportSourceDialog
+        isOpen
+        onClose={() => setImportFlow(null)}
+        onSelect={(source: ImportSource) => setImportFlow({ kind: "import", selection: getImportSelection(source) })}
+      /> : null}
+      {!accountRequired && importFlow?.kind === "import" ? <InstanceImportDialog
+        mode={importFlow.selection.mode}
+        initialLauncher={importFlow.selection.mode === "launcher" ? importFlow.selection.launcher : null}
+        instances={instances}
+        onClose={() => setImportFlow(null)}
+        onBackToSources={() => setImportFlow({ kind: "sources" })}
+        onImported={addImportedInstance}
+        onOpenImported={(instanceId) => {
+          setImportFlow(null);
+          openInstanceDetail(instanceId);
+        }}
+      /> : null}
       <OfflineProfileDialog
         isOpen={offlineProfileOpen}
         profile={offlineProfileForDialog}
@@ -1808,27 +1952,31 @@ function LauncherApp({
         }}
         onSave={saveOfflineProfile}
       />
-      <Modal isOpen={!accountRequired && accountRemovalTarget !== null} title="Remove account?" onClose={() => setAccountRemovalId(null)}>
+      <Modal isOpen={!accountRequired && accountRemovalTarget !== null} title={t("appMessages.removeAccountTitle")} onClose={() => setAccountRemovalId(null)}>
         <p>
-          Remove {accountRemovalTarget?.accountType === "offline" ? accountRemovalTarget.username : accountRemovalTarget?.displayName} from this launcher?
+          {t("appMessages.removeAccountPrompt", {
+            name: accountRemovalTarget?.accountType === "offline"
+              ? accountRemovalTarget.username
+              : accountRemovalTarget?.displayName ?? "",
+          })}
           {accountRemovalTarget?.id === accountState.activeAccountId
-            ? accountState.accounts.length === 1
-              ? " This is the last account, so the Welcome screen will return."
-              : " This is the active account. Select another account to continue."
-            : ""}
+            ? <>{accountState.accounts.length === 1
+              ? t("appMessages.removeLastAccountNotice")
+              : t("appMessages.removeActiveAccountNotice")}</>
+            : null}
         </p>
         <div className="modal-actions">
-          <Button type="button" variant="ghost" onClick={() => setAccountRemovalId(null)}>Cancel</Button>
-          <Button type="button" variant="danger" onClick={() => { if (accountRemovalId) void removeAccount(accountRemovalId); }}>Remove account</Button>
+          <Button type="button" variant="ghost" onClick={() => setAccountRemovalId(null)}>{t("appMessages.cancel")}</Button>
+          <Button type="button" variant="danger" onClick={() => { if (accountRemovalId) void removeAccount(accountRemovalId); }}>{t("appMessages.removeAccount")}</Button>
         </div>
       </Modal>
-      <Modal isOpen={microsoftAuthOpen} title="Microsoft Sign-in" onClose={cancelMicrosoftSignIn}>
+      <Modal isOpen={microsoftAuthOpen} title={t("appMessages.microsoftSignIn")} onClose={cancelMicrosoftSignIn}>
         <div className="instance-form">
-          <p>{microsoftAuthBusy ? "Complete sign-in in your system browser. Fable will verify Minecraft Java ownership before adding the account." : "Microsoft sign-in is ready to retry."}</p>
-          {microsoftAuthError ? <p className="instance-form-error" role="alert">{microsoftAuthError}</p> : null}
+          <p>{microsoftAuthBusy ? t("appMessages.microsoftSignInBusy") : t("appMessages.microsoftSignInRetry")}</p>
+          {microsoftAuthError ? <p className="instance-form-error" role="alert">{t("appMessages.microsoftSignInFailed")}</p> : null}
           <div className="modal-actions">
-            <Button type="button" variant="secondary" onClick={cancelMicrosoftSignIn}>{microsoftAuthBusy ? "Cancel sign-in" : "Close"}</Button>
-            {!microsoftAuthBusy && microsoftAuthError ? <Button type="button" onClick={beginMicrosoftSignIn}>Try again</Button> : null}
+            <Button type="button" variant="secondary" onClick={cancelMicrosoftSignIn}>{microsoftAuthBusy ? t("appMessages.cancelSignIn") : t("appMessages.close")}</Button>
+            {!microsoftAuthBusy && microsoftAuthError ? <Button type="button" onClick={beginMicrosoftSignIn}>{t("appMessages.tryAgain")}</Button> : null}
           </div>
         </div>
       </Modal>

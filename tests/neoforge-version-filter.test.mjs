@@ -17,8 +17,8 @@ test("NeoForge selector uses backend compatibility metadata without changing oth
 });
 
 test("NeoForge metadata errors fail closed and disable instance creation", () => {
-  assert.match(dialogSource, /setVersions\(\[\]\);\s*setVersion\(""\);\s*setError\(""\);\s*Promise\.all/);
-  assert.match(dialogSource, /catch\(\(reason: unknown\) => \{\s*if \(current\) setError\(/);
+  assert.match(dialogSource, /setVersions\(\[\]\);\s*setVersion\(""\);\s*setError\(null\);\s*Promise\.all/);
+  assert.match(dialogSource, /\.catch\(\(reason: unknown\) => \{\s*if \(current\) \{\s*console\.error\("Unable to retrieve Minecraft version information\.", reason\);\s*setError\(\{ key: "createDialog\.errors\.retrieveVersions" \}\);\s*\}\s*\}\)/);
   assert.match(dialogSource, /const canCreate = [\s\S]*?Boolean\(version\)/);
   assert.match(dialogSource, /<Button type="submit"/);
   assert.match(dialogSource, /disabled=\{!canCreate\}/);

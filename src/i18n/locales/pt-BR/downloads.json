@@ -1,0 +1,61 @@
+{
+  "page": {
+    "kicker": "Biblioteca",
+    "title": "Transferências",
+    "description": "Acompanhe as transferências e instalações das suas instâncias."
+  },
+  "empty": {
+    "title": "A fila está vazia",
+    "description": "Instale conteúdo em Explorar para que ele apareça aqui."
+  },
+  "sections": {
+    "active": "Ativas",
+    "completed": "Concluídas",
+    "failed": "Com falha",
+    "jobs": "Downloads: {{title}}"
+  },
+  "status": {
+    "queued": "Na fila",
+    "resolving": "Resolvendo dependências",
+    "downloading": "Baixando",
+    "installing": "Instalando",
+    "completed": "Concluído",
+    "failed": "Com falha",
+    "cancelled": "Cancelado"
+  },
+  "kinds": {
+    "minecraft": "Minecraft + carregador",
+    "repair": "Reparo do Minecraft",
+    "modpackInstallation": "Instalação de modpack",
+    "contentUpdate": "Atualização de {{type}}",
+    "fabricApi": "Fabric API"
+  },
+  "contentTypes": {
+    "modpack": "Pacotes de mods",
+    "mod": "Modificações",
+    "resourcepack": "pacotes de recursos",
+    "shader": "Pacotes de shaders",
+    "datapack": "Pacotes de dados",
+    "world": "Mundos"
+  },
+  "targets": {
+    "instance": "Instância",
+    "creatingInstance": "Criando instância"
+  },
+  "progress": {
+    "overall": "Progresso geral: {{percentage}}"
+  },
+  "actions": {
+    "cancel": "Cancelar",
+    "cancelProject": "Cancelar {{projectTitle}}",
+    "retry": "Tentar novamente",
+    "retryProject": "Tentar {{projectTitle}} novamente",
+    "removeProject": "Remover {{projectTitle}} da fila"
+  },
+  "errors": {
+    "interrupted": "A instalação foi interrompida quando o Fable Launcher foi fechado. A repetição automática está desativada; verifique a instância de destino antes de remover esta tarefa.",
+    "cancelled": "Instalação cancelada.",
+    "concurrent": "Outra instalação da fila já está em andamento para esta instância.",
+    "generic": "Falha na instalação. Consulte os logs do launcher para ver os detalhes."
+  }
+}

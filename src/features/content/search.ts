@@ -19,13 +19,15 @@ export const browseCategoryToProjectType: Record<BrowseCategory, ContentProjectT
   Worlds: "world",
 };
 
-export function getSearchResultsHeading(sort: ContentSearchFilters["sort"]): string {
+export type SearchResultsHeadingKey = "downloads" | "updated" | "created" | "followers" | "relevance";
+
+export function getSearchResultsHeadingKey(sort: ContentSearchFilters["sort"]): SearchResultsHeadingKey {
   switch (sort) {
-    case "downloads": return "Showing Top Downloads";
-    case "updated": return "Showing Recently Updated";
-    case "created": return "Showing Newest Projects";
-    case "followers": return "Showing Most Followed";
-    case "relevance": return "Showing Best Matches";
+    case "downloads": return "downloads";
+    case "updated": return "updated";
+    case "created": return "created";
+    case "followers": return "followers";
+    case "relevance": return "relevance";
   }
 }
 

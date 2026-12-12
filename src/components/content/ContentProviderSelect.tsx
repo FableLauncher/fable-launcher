@@ -3,6 +3,7 @@
 
 import { useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import curseforgeLogo from "../../assets/providers/curseforge.svg";
 import modrinthLogo from "../../assets/providers/modrinth.svg";
 import type { ContentProviderId } from "../../features/content/types";
@@ -14,12 +15,13 @@ interface ContentProviderSelectProps {
   onValueChange: (provider: ContentProviderId) => void;
 }
 
-const providers: { id: ContentProviderId; name: string; badge: string; available: boolean; logo: string }[] = [
-  { id: "modrinth", name: "Modrinth", badge: "Available", available: true, logo: modrinthLogo },
-  { id: "curseforge", name: "CurseForge", badge: "Coming Soon", available: false, logo: curseforgeLogo },
+const providers: { id: ContentProviderId; name: string; badgeKey: "available" | "comingSoon"; available: boolean; logo: string }[] = [
+  { id: "modrinth", name: "Modrinth", badgeKey: "available", available: true, logo: modrinthLogo },
+  { id: "curseforge", name: "CurseForge", badgeKey: "comingSoon", available: false, logo: curseforgeLogo },
 ];
 
 export function ContentProviderSelect({ value, onValueChange }: ContentProviderSelectProps) {
+  const { t } = useTranslation("content");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [open, setOpen] = useState(false);
@@ -94,12 +96,12 @@ export function ContentProviderSelect({ value, onValueChange }: ContentProviderS
 
   return (
     <div className="browse-source">
-      <span>Source</span>
+      <span>{t("providerSelect.source")}</span>
       <button
         ref={triggerRef}
         type="button"
         className="browse-source-trigger"
-        aria-label={`Content source: ${selectedProvider.name}`}
+        aria-label={t("providerSelect.sourceAria", { name: selectedProvider.name })}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => open ? closeMenu(false) : openMenu(false)}
@@ -116,7 +118,7 @@ export function ContentProviderSelect({ value, onValueChange }: ContentProviderS
         align="end"
         className="browse-provider-popover"
         role="listbox"
-        ariaLabel="Content providers"
+        ariaLabel={t("providerSelect.providersAria")}
       >
         <div className="browse-provider-options">
           {providers.map((provider) => <button
@@ -134,7 +136,7 @@ export function ContentProviderSelect({ value, onValueChange }: ContentProviderS
           >
             <img className="browse-provider-logo" src={provider.logo} alt="" aria-hidden="true" draggable={false} />
             <span className="browse-provider-option-name">{provider.name}</span>
-            <span className={`browse-provider-badge ${provider.available ? "available" : "coming-soon"}`}>{provider.badge}</span>
+            <span className={`browse-provider-badge ${provider.available ? "available" : "coming-soon"}`}>{t(`providerSelect.badges.${provider.badgeKey}`)}</span>
           </button>)}
         </div>
       </AnchoredPopover>

@@ -7,15 +7,18 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import App from "./App";
 import { MinecraftConsole } from "./pages/MinecraftConsole";
+import { ApplicationI18nProvider, i18n, initializeI18n } from "./i18n";
+
+await initializeI18n();
 
 class ConsoleErrorBoundary extends React.Component<
   { children: React.ReactNode },
-  { error: string | null }
+  { error: boolean }
 > {
-  state: { error: string | null } = { error: null };
+  state: { error: boolean } = { error: false };
 
-  static getDerivedStateFromError(error: unknown) {
-    return { error: error instanceof Error ? error.message : String(error) };
+  static getDerivedStateFromError() {
+    return { error: true };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
@@ -26,9 +29,8 @@ class ConsoleErrorBoundary extends React.Component<
     if (this.state.error) {
       return (
         <main style={{ minHeight: "100vh", padding: 24, background: "#0b0c0e", color: "#f5f6f8", fontFamily: "Segoe UI, sans-serif" }}>
-          <h1>Minecraft Console failed to render</h1>
-          <p role="alert">{this.state.error}</p>
-          <p>Close this window and reopen Console from the instance overview.</p>
+          <h1>{i18n.t("instances:console.renderFailure.title")}</h1>
+          <p role="alert">{i18n.t("instances:console.renderFailure.description")}</p>
         </main>
       );
     }
@@ -55,7 +57,7 @@ if (consoleWindow) {
     const alert = document.createElement("pre");
     alert.setAttribute("role", "alert");
     alert.style.cssText = "position:fixed;z-index:99999;inset:0 auto auto 0;max-width:100%;margin:0;padding:12px;background:#3d1010;color:#fff;white-space:pre-wrap;font:13px Consolas,monospace";
-    alert.textContent = `Console frontend error: ${message}`;
+    alert.textContent = i18n.t("instances:console.errors.frontendFailure");
     root.append(alert);
   };
   window.addEventListener("error", (event) => reportFrontendFailure(event.message || "Unknown JavaScript error"));
@@ -67,9 +69,11 @@ if (consoleWindow) {
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {consoleWindow
-      ? <ConsoleErrorBoundary><MinecraftConsole /></ConsoleErrorBoundary>
-      : <App />}
+    <ApplicationI18nProvider>
+      {consoleWindow
+        ? <ConsoleErrorBoundary><MinecraftConsole /></ConsoleErrorBoundary>
+        : <App />}
+    </ApplicationI18nProvider>
   </React.StrictMode>,
 );
 console.info("Fable React root render requested.", { route: consoleWindow ? "minecraft-console" : "launcher" });

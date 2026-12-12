@@ -10,6 +10,14 @@ export function insertNotification(current: LauncherNotification[], incoming: La
   return [incoming, ...current].slice(0, NOTIFICATION_RETENTION_LIMIT);
 }
 
+export function mergeNotifications(current: LauncherNotification[], persisted: LauncherNotification[]) {
+  const notificationsById = new Map(persisted.map((notification) => [notification.id, notification]));
+  for (const notification of current) notificationsById.set(notification.id, notification);
+  return [...notificationsById.values()]
+    .sort((left, right) => right.timestamp - left.timestamp)
+    .slice(0, NOTIFICATION_RETENTION_LIMIT);
+}
+
 export function markNotificationRead(current: LauncherNotification[], id: string) {
   return current.map((item) => item.id === id ? { ...item, read: true } : item);
 }

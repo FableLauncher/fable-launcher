@@ -16,6 +16,7 @@ import { Modal } from "../components/ui/Modal";
 import { getInstanceIconUrl } from "../features/instanceIcons";
 import { buildExportTree, estimateExportSize, formatExportSize, getExportSelectionStats, isValidPackVersion, safePackFileName, setExportNodeSelection, validateExportPackName, type ExportFileEntry, type ExportSelectionStats, type ExportTreeNode } from "../features/instanceExport";
 import { useMotionPresence } from "../features/motion/useMotionPresence";
+import { useTranslation } from "react-i18next";
 import { loaderLabels, type BrowseCategory, type CompatibleContentVersion, type ContentInstallResult, type ContentUpdateCheck, type Instance, type InstanceFileEntry, type InstalledContent, type MinecraftLaunchState } from "../types/instance";
 
 type DetailSection = "Content" | "Files" | "Worlds" | "Logs" | "Share";
@@ -111,6 +112,7 @@ function ExportTreeChildren({ node, depth, selectionStats, expandedPaths, onTogg
 }
 
 function ExportTreeRow({ node, depth, selectionStats, expandedPaths, onToggleSelected, onToggleExpanded }: ExportTreeRowProps) {
+  const { t } = useTranslation("instances");
   const stats = selectionStats.get(node.path);
   const expanded = expandedPaths.has(node.path);
   const hasChildren = node.isDirectory && node.children.length > 0;
@@ -122,10 +124,10 @@ function ExportTreeRow({ node, depth, selectionStats, expandedPaths, onToggleSel
         checked={stats?.checked ?? false}
         ref={(element) => { if (element) element.indeterminate = Boolean(stats?.indeterminate); }}
         onChange={(event) => onToggleSelected(node, event.target.checked)}
-        aria-label={`Include ${node.name}`}
+        aria-label={t("detail.export.includeName", { name: node.name })}
       />
       {node.isDirectory
-        ? <button type="button" className="instance-export-tree-chevron" aria-label={`${expanded ? "Collapse" : "Expand"} ${node.name}`} onClick={() => onToggleExpanded(node.path)}>
+        ?         <button type="button" className="instance-export-tree-chevron" aria-label={t(expanded ? "detail.export.collapseName" : "detail.export.expandName", { name: node.name })} onClick={() => onToggleExpanded(node.path)}>
           {hasChildren ? expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : <span />}
         </button>
         : <span className="instance-export-tree-chevron-spacer" />}
@@ -148,6 +150,7 @@ function ExportTreeRow({ node, depth, selectionStats, expandedPaths, onToggleSel
 }
 
 export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, onLaunch, onOpenConsole, onStop, onRename, onDuplicate, onRepair, onDelete, onRemoveContent, onSyncContentIcons, onSetContentEnabled, onUploadMods, onCheckContentUpdates, onEnsureFabricApi, onUpdateContent, onContentUpdated, onContentUpdateFailed, onUpdatesCompleted, logs, onRefreshLogs, onBrowseContent, onShowToast }: InstanceDetailProps) {
+  const { t } = useTranslation("instances");
   const [section, setSection] = useState<DetailSection>("Content");
   const [contentCategory, setContentCategory] = useState<InstanceContentCategory>("Mods");
   const activeContentCategory = instance.loader === "vanilla" && contentCategory === "Mods"
@@ -211,7 +214,17 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
   const running = launchState === "running";
   const busy = launchState === "launching" || launchState === "stopping";
   const managedVersionUnresolved = instance.versionPolicy !== "pinned" && !instance.versionResolved;
-  const displayedVersion = instance.minecraftVersion || "Checking version";
+  const displayedVersion = instance.minecraftVersion || t("detail.checkingVersion");
+  const formatLastPlayedLabel = (timestamp: number | null) => {
+    if (!timestamp) return t("detail.neverPlayed");
+    const elapsed = Math.max(0, Date.now() - timestamp * 1000);
+    const days = Math.floor(elapsed / 86_400_000);
+    if (days < 1) return t("detail.lastPlayedToday");
+    if (days < 30) return t("detail.lastPlayedDaysAgo", { count: days });
+    const months = Math.floor(days / 30);
+    if (months < 12) return t("detail.lastPlayedMonthsAgo", { count: months });
+    return t("detail.lastPlayedYearsAgo", { count: Math.floor(months / 12) });
+  };
   const gameDirectoryName = instance.gameDirectory.split(/[\\/]/).filter(Boolean).slice(-1)[0] ?? instance.gameDirectory;
   const exportTree = useMemo(() => buildExportTree(exportEntries), [exportEntries]);
   const exportSelectionStats = useMemo(
@@ -260,7 +273,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
 
   const loadFiles = async () => {
     if (!isTauri()) {
-      setFilesError("Instance files are available in the Fable desktop app.");
+      setFilesError(t("detail.errors.filesDesktopOnly"));
       return;
     }
     setFilesLoading(true);
@@ -272,7 +285,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       });
       setFiles(entries);
     } catch (error) {
-      setFilesError(typeof error === "string" ? error : "Unable to read this instance directory.");
+      setFilesError(t("detail.errors.filesRead"));
     } finally {
       setFilesLoading(false);
     }
@@ -314,10 +327,9 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
     const categories: FileContentCategory[] = [activeContentCategory];
     void Promise.all(categories.map(listCategory))
       .then((entries) => { if (active) setContentFiles(entries.flat()); })
-      .catch((reason: unknown) => {
+      .catch(() => {
         if (!active) return;
-        const message = typeof reason === "string" ? reason : "Unable to read installed content for this instance.";
-        setContentError(message);
+        setContentError(t("detail.errors.contentRead"));
       })
       .finally(() => { if (active) setContentLoading(false); });
     return () => { active = false; };
@@ -332,9 +344,8 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       .then((entries) => { if (active) setWorlds(entries.filter((entry) => entry.isDirectory)); })
       .catch((reason: unknown) => {
         if (!active) return;
-        const message = typeof reason === "string" ? reason : "Unable to read worlds for this instance.";
-        if (message.includes("folder does not exist")) setWorlds([]);
-        else setWorldsError(message);
+        if (typeof reason === "string" && reason.includes("folder does not exist")) setWorlds([]);
+        else setWorldsError(t("detail.errors.worldsRead"));
       })
       .finally(() => { if (active) setWorldsLoading(false); });
     return () => { active = false; };
@@ -342,26 +353,26 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
 
   const openFolder = async () => {
     if (!isTauri()) {
-      onShowToast("Opening instance folders is available in the Fable desktop app.");
+      onShowToast(t("detail.errors.folderDesktopOnly"));
       return;
     }
     try {
       await invoke("open_instance_folder", { instanceId: instance.id });
     } catch (error) {
-      onShowToast(typeof error === "string" ? error : "Unable to open the instance folder.");
+      onShowToast(t("detail.errors.openFolder"));
     }
   };
 
   const importWorld = async (archive: boolean) => {
     if (!isTauri()) {
-      onShowToast("World import is available in the Fable desktop app.");
+      onShowToast(t("detail.errors.worldImportDesktopOnly"));
       return;
     }
     setWorldActionBusy(true);
     try {
       const selected = await open(archive
-        ? { multiple: false, title: "Import Minecraft world archive", filters: [{ name: "ZIP archives", extensions: ["zip"] }] }
-        : { multiple: false, directory: true, title: "Import Minecraft world folder" });
+        ? { multiple: false, title: t("detail.worlds.importArchiveTitle"), filters: [{ name: t("detail.worlds.zipArchives"), extensions: ["zip"] }] }
+        : { multiple: false, directory: true, title: t("detail.worlds.importFolderTitle") });
       if (!selected || Array.isArray(selected)) return;
       const worldName = await invoke<string>("import_instance_world", {
         instanceId: instance.id,
@@ -370,9 +381,9 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       });
       setWorldImportOpen(false);
       setWorldsRefreshKey((value) => value + 1);
-      onShowToast(`World “${worldName}” imported.`);
+      onShowToast(t("detail.worlds.imported", { name: worldName }));
     } catch (error) {
-      onShowToast(typeof error === "string" ? error : "Unable to import the selected world.");
+      onShowToast(t("detail.errors.worldImport"));
     } finally {
       setWorldActionBusy(false);
     }
@@ -380,17 +391,17 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
 
   const exportWorld = async (world: InstanceFileEntry) => {
     if (!isTauri()) {
-      onShowToast("World export is available in the Fable desktop app.");
+      onShowToast(t("detail.errors.worldExportDesktopOnly"));
       return;
     }
     let destination: string | null;
     try {
       destination = await save({
         defaultPath: `${world.name.replace(/[<>:"/\\|?*]/g, "_")}.zip`,
-        filters: [{ name: "ZIP archive", extensions: ["zip"] }],
+        filters: [{ name: t("detail.worlds.zipArchive"), extensions: ["zip"] }],
       });
     } catch (error) {
-      onShowToast(typeof error === "string" ? error : "Unable to open the world export dialog.");
+      onShowToast(t("detail.errors.worldExportDialog"));
       return;
     }
     if (!destination) return;
@@ -401,9 +412,9 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
         worldName: world.name,
         destination,
       });
-      onShowToast(`World “${world.name}” downloaded.`);
+      onShowToast(t("detail.worlds.exported", { name: world.name }));
     } catch (error) {
-      onShowToast(typeof error === "string" ? error : "Unable to export this world.");
+      onShowToast(t("detail.errors.worldExport"));
     } finally {
       setWorldActionBusy(false);
     }
@@ -419,9 +430,9 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       });
       setWorlds((current) => current.filter((world) => world.path !== worldRemovalTarget.path));
       setWorldRemovalTarget(null);
-      onShowToast(`World “${worldRemovalTarget.name}” deleted.`);
+      onShowToast(t("detail.worlds.deleted", { name: worldRemovalTarget.name }));
     } catch (error) {
-      onShowToast(typeof error === "string" ? error : "Unable to delete this world.");
+      onShowToast(t("detail.errors.worldDelete"));
     } finally {
       setWorldActionBusy(false);
     }
@@ -465,15 +476,15 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
 
   const uploadModFiles = async () => {
     if (!isTauri()) {
-      onShowToast("Local mod uploads are available in the Fable desktop app.");
+      onShowToast(t("detail.errors.modUploadDesktopOnly"));
       return;
     }
     setUploadingMods(true);
     try {
       const selected = await open({
         multiple: true,
-        title: "Upload mod files",
-        filters: [{ name: "Minecraft mod JARs", extensions: ["jar"] }],
+        title: t("detail.modUploadTitle"),
+        filters: [{ name: t("detail.modJarFilter"), extensions: ["jar"] }],
       });
       const paths = typeof selected === "string" ? [selected] : selected ?? [];
       if (!paths.length) return;
@@ -481,7 +492,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       setContentCategory("Mods");
       setContentRefreshKey((current) => current + 1);
     } catch (reason) {
-      onShowToast(typeof reason === "string" ? reason : "Unable to upload selected mod files.");
+      onShowToast(t("detail.errors.modUpload"));
     } finally {
       setUploadingMods(false);
     }
@@ -493,7 +504,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
     try {
       await onRefreshLogs();
     } catch (reason) {
-      setLogsError(typeof reason === "string" ? reason : "Unable to refresh Minecraft logs.");
+      setLogsError(t("detail.errors.logsRefresh"));
     } finally {
       setLogsLoading(false);
     }
@@ -523,10 +534,10 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
     const updates = results.filter((result) => result.status === "updateAvailable").length;
     const unable = results.filter((result) => result.status === "unableToCheck").length;
     const incompatible = results.filter((result) => result.status === "incompatible").length;
-    if (unable) return "Some updates could not be checked.";
-    if (updates) return `${updates} update${updates === 1 ? "" : "s"} available.`;
-    if (incompatible) return `No compatible updates available for ${incompatible} item${incompatible === 1 ? "" : "s"}.`;
-    return results.length ? "Everything is up to date." : "No supported Modrinth content to check.";
+    if (unable) return t("detail.updateSummary.unable");
+    if (updates) return t("detail.updateSummary.updates", { count: updates });
+    if (incompatible) return t("detail.updateSummary.incompatible", { count: incompatible });
+    return results.length ? t("detail.updateSummary.current") : t("detail.updateSummary.noSupported");
   };
 
   const checkForUpdates = async () => {
@@ -539,7 +550,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       setUpdateMessage(summarizeUpdateCheck(results));
     } catch (reason) {
       setContentUpdateChecks([]);
-      setUpdateMessage(typeof reason === "string" ? `Unable to check for updates: ${reason}` : "Unable to check for updates. Check your connection and retry.");
+      setUpdateMessage(t("detail.errors.checkUpdates"));
     } finally {
       setCheckingUpdates(false);
     }
@@ -557,18 +568,17 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
     if (autoCheckedFabricApiInstance.current === checkKey) return;
     autoCheckedFabricApiInstance.current = checkKey;
     let active = true;
-    setFabricApiMessage("Checking for a compatible Fabric API release...");
+    setFabricApiMessage(t("detail.fabric.checking"));
     void onEnsureFabricApiRef.current(instance.id)
       .then((result) => {
         if (!active) return;
-        setFabricApiMessage(result.alreadyInstalled ? "Fabric API is up to date." : "Fabric API was installed or updated.");
+        setFabricApiMessage(result.alreadyInstalled ? t("detail.fabric.upToDate") : t("detail.fabric.installed"));
         setContentRefreshKey((current) => current + 1);
       })
-      .catch((reason: unknown) => {
+      .catch(() => {
         if (!active) return;
         autoCheckedFabricApiInstance.current = null;
-        const message = typeof reason === "string" ? reason : "Check your connection and retry.";
-        setFabricApiMessage(`Fabric API installation failed: ${message}`);
+        setFabricApiMessage(t("detail.errors.fabricInstall"));
       });
     return () => { active = false; };
   }, [instance.id, instance.loader, instance.loaderVersion, instance.minecraftVersion, instance.status, section, running]);
@@ -585,7 +595,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       });
       setCompatibleVersions(versions);
     } catch (reason) {
-      setVersionsError(typeof reason === "string" ? reason : "Unable to load compatible versions.");
+      setVersionsError(t("detail.versions.loadError"));
     } finally {
       setVersionsLoading(false);
     }
@@ -599,17 +609,17 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
     try {
       const result = await onUpdateContent(instance.id, record.id, version.versionId);
       if (result.alreadyInstalled) {
-        setUpdateMessage(`${version.version} is already installed.`);
+        setUpdateMessage(t("detail.updateMessages.versionAlreadyInstalled", { version: version.version }));
       } else {
         setContentUpdateChecks((current) => current.filter((item) => item.contentId !== record.id));
-        setUpdateMessage(`Installed ${record.name} v${version.version}.`);
+        setUpdateMessage(t("detail.updateMessages.installed", { name: record.name, version: version.version }));
         onContentUpdated(instance.id, record.name, record.id, version.version);
       }
       setContentRefreshKey((current) => current + 1);
       setVersionSelectionTarget(null);
     } catch (reason) {
       onContentUpdateFailed(instance.id, record.name, record.id);
-      setUpdateMessage(typeof reason === "string" ? `Update failed: ${reason}` : "Update failed. The installed version was preserved.");
+      setUpdateMessage(t("detail.errors.updateFailed"));
     } finally {
       setUpdatingContentId(null);
     }
@@ -630,15 +640,15 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
         && item.contentType === check.contentType
         && (check.contentType !== "datapack" || item.worldName === instance.installedContent.find((old) => old.id === check.contentId)?.worldName));
       if (result.alreadyInstalled) {
-        setUpdateMessage(`${check.currentVersion} is already current.`);
+        setUpdateMessage(t("detail.updateMessages.alreadyCurrent", { version: check.currentVersion }));
       } else {
         setContentUpdateChecks((current) => current.filter((item) => item.contentId !== check.contentId));
-        setUpdateMessage(`Updated to v${updated?.version ?? check.latestVersion}.`);
+        setUpdateMessage(t("detail.updateMessages.updated", { version: updated?.version ?? check.latestVersion }));
         onContentUpdated(instance.id, updated?.name ?? check.projectId, check.contentId, updated?.version ?? check.latestVersion ?? "latest");
       }
     } catch (reason) {
       onContentUpdateFailed(instance.id, instance.installedContent.find((item) => item.id === check.contentId)?.name ?? check.projectId, check.contentId);
-      setUpdateMessage(typeof reason === "string" ? `Update failed: ${reason}` : "Update failed. The installed version was preserved.");
+      setUpdateMessage(t("detail.errors.updateFailed"));
     } finally {
       setUpdatingContentId(null);
     }
@@ -664,15 +674,15 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
           else updatedCount += 1;
         } catch (reason) {
           failedCount += 1;
-          firstFailure ??= typeof reason === "string" ? reason : "Update failed.";
+          firstFailure ??= t("detail.errors.updateFailed");
         }
       }
       setContentUpdateChecks([]);
-      const counts = `${updatedCount} updated · ${currentCount} already current · ${failedCount} failed · ${skippedCount} skipped due to compatibility`;
-      setUpdateMessage(firstFailure ? `${counts}. ${firstFailure}` : `${counts}.`);
+      const counts = t("detail.updateSummary.counts", { updated: updatedCount, current: currentCount, failed: failedCount, skipped: skippedCount });
+      setUpdateMessage(firstFailure ? t("detail.updateSummary.withFailure", { counts, firstFailure }) : counts);
       if (pending.length) onUpdatesCompleted(instance.id, updatedCount, failedCount);
     } catch (reason) {
-      setUpdateMessage(typeof reason === "string" ? `Unable to check for updates: ${reason}` : "Unable to check for updates. Check your connection and retry.");
+      setUpdateMessage(t("detail.errors.checkUpdates"));
     } finally {
       setUpdatingAll(false);
     }
@@ -686,7 +696,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       await onDuplicate(duplicateName.trim(), duplicateIcon.trim() || null, copyContent, copyWorlds);
       setDuplicateOpen(false);
     } catch (error) {
-      setArchiveError(typeof error === "string" ? error : "Unable to duplicate this instance.");
+      setArchiveError(t("detail.errors.duplicate"));
     } finally {
       setArchiveBusy(false);
     }
@@ -707,7 +717,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
 
   const openExportDialog = async () => {
     if (!isTauri()) {
-      onShowToast("Archive export is available in the Fable desktop app.");
+      onShowToast(t("detail.errors.archiveDesktopOnly"));
       return;
     }
     setExportPackName(instance.name);
@@ -727,7 +737,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       setExportEntries(entries);
       setExportSelectedPaths(new Set(entries.filter((entry) => !entry.isDirectory || entry.fileCount === 0).map((entry) => entry.path)));
     } catch (error) {
-      setExportDialogError(typeof error === "string" ? error : "Unable to inspect instance files for export.");
+      setExportDialogError(t("detail.errors.inspectExport"));
     } finally {
       setExportTreeLoading(false);
     }
@@ -735,7 +745,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
 
   const chooseExportIcon = async () => {
     if (!isTauri()) {
-      setExportDialogError("Choosing a custom pack icon is available in the Fable desktop app.");
+      setExportDialogError(t("detail.errors.packIconDesktopOnly"));
       return;
     }
     setExportIconLoading(true);
@@ -743,8 +753,8 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
     try {
       const selected = await open({
         multiple: false,
-        title: "Choose pack icon",
-        filters: [{ name: "Image files", extensions: ["png", "jpg", "jpeg", "gif", "webp"] }],
+        title: t("detail.export.chooseIcon"),
+        filters: [{ name: t("detail.export.imageFiles"), extensions: ["png", "jpg", "jpeg", "gif", "webp"] }],
       });
       if (!selected || Array.isArray(selected)) return;
       const preview = await invoke<{ dataUrl: string; sizeBytes: number }>("inspect_instance_export_icon", { path: selected });
@@ -755,7 +765,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       setExportIconPreview(preview.dataUrl);
       setExportIconSize(preview.sizeBytes);
     } catch (error) {
-      setExportDialogError(typeof error === "string" ? error : "Unable to use the selected pack icon.");
+      setExportDialogError(t("detail.errors.packIcon"));
     } finally {
       setExportIconLoading(false);
     }
@@ -770,11 +780,11 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       return;
     }
     if (!isValidPackVersion(exportPackVersion)) {
-      setExportDialogError("Enter a valid version such as 1.0.0.");
+      setExportDialogError(t("detail.export.invalidVersion"));
       return;
     }
     if (exportSelectedPaths.size === 0) {
-      setExportDialogError("Select at least one file or folder to export.");
+      setExportDialogError(t("detail.export.selectFiles"));
       return;
     }
     setArchiveBusy(true);
@@ -782,10 +792,10 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
     try {
       destination = await save({
         defaultPath: safePackFileName(exportPackName, exportPackVersion),
-        filters: [{ name: "Fable Instance Archive", extensions: ["fablepack"] }],
+        filters: [{ name: t("detail.export.archiveFilter"), extensions: ["fablepack"] }],
       });
     } catch (error) {
-      setExportDialogError(typeof error === "string" ? error : "Unable to open the export file dialog.");
+      setExportDialogError(t("detail.errors.exportDialog"));
       setArchiveBusy(false);
       return;
     }
@@ -795,7 +805,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
     }
     setArchiveError(null);
     setExportDialogError(null);
-    setExportProgress({ instanceId: instance.id, operation: "export", completed: 0, total: 0, currentFile: "Preparing archive" });
+    setExportProgress({ instanceId: instance.id, operation: "export", completed: 0, total: 0, currentFile: t("detail.export.preparingArchive") });
     let stopListening: () => void = () => {};
     try {
       stopListening = await listen<ArchiveProgress>("instance-archive-progress", (event) => {
@@ -810,10 +820,10 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
         iconPath: exportIconPath,
       });
       setExportDialogOpen(false);
-      onShowToast("Instance export completed.");
+      onShowToast(t("detail.export.completed"));
     } catch (error) {
-      setArchiveError(typeof error === "string" ? error : "Unable to export this instance.");
-      setExportDialogError(typeof error === "string" ? error : "Unable to export this instance.");
+      setArchiveError(t("detail.errors.export"));
+      setExportDialogError(t("detail.errors.export"));
     } finally {
       stopListening();
       setArchiveBusy(false);
@@ -824,13 +834,13 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
   const removalRecords = contentRemovalTarget ?? [];
   const removalTitle = removalRecords.length === 1 ? removalRecords[0].name : `${removalRecords.length} content items`;
   const removalMessage = removalRecords.length === 1
-    ? `${removalRecords[0].contentType === "world" ? "This permanently removes the world and its data. " : ""}Remove “${removalRecords[0].name}” from ${instance.name}? Only files tracked for this content in this instance will be removed.`
-    : `Remove ${removalRecords.length} selected items from ${instance.name}? Only files tracked for these items in this instance will be removed.`;
+    ? t("detail.remove.confirmOne", { name: removalRecords[0].name, instanceName: instance.name, worldPrefix: removalRecords[0].contentType === "world" ? t("detail.remove.worldPrefix") : "" })
+    : t("detail.remove.confirmMany", { count: removalRecords.length, instanceName: instance.name });
 
   return (
     <PageContainer className="instance-detail-page">
-      <nav className="instance-detail-breadcrumb" aria-label="Breadcrumb">
-        <button type="button" onClick={onBack}><ArrowLeft size={14} />Library</button>
+      <nav className="instance-detail-breadcrumb" aria-label={t("detail.breadcrumbAria")}>
+        <button type="button" onClick={onBack}><ArrowLeft size={14} />{t("detail.breadcrumbLibrary")}</button>
         <span aria-hidden="true">/</span>
         <span>{instance.name} {displayedVersion}</span>
       </nav>
@@ -843,34 +853,34 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
               {iconSource ? <InstanceIconImage icon={instance.icon} /> : null}
             </div>
             <div className="instance-detail-title-copy">
-              <div className="instance-detail-title-line"><h2>{instance.name}</h2><button type="button" className="instance-detail-rename" aria-label={`Rename ${instance.name}`} title="Rename instance" onClick={onRename}><Pencil size={14} /></button></div>
+              <div className="instance-detail-title-line"><h2>{instance.name}</h2><button type="button" className="instance-detail-rename" aria-label={t("detail.overview.renameAccessible", { instanceName: instance.name })} title={t("detail.overview.rename")} onClick={onRename}><Pencil size={14} /></button></div>
               <div className="instance-detail-meta">
                 <span><Tag size={12} />{formatLoader(instance.loader)} {displayedVersion}{instance.loaderVersion ? ` · ${instance.loaderVersion}` : ""}</span>
-                <span><Box size={12} />{instance.status === "ready" ? "Installed" : instance.status.replace(/_/g, " ")}</span>
-                <span><Clock3 size={12} />{formatLastPlayed(instance.lastPlayed)}</span>
+                <span><Box size={12} />{instance.status === "ready" ? t("detail.installed") : instance.status.replace(/_/g, " ")}</span>
+                <span><Clock3 size={12} />{formatLastPlayedLabel(instance.lastPlayed)}</span>
               </div>
             </div>
           </div>
           <div className="instance-detail-actions">
-            <Button type="button" variant="secondary" icon={<Terminal size={15} />} onClick={onOpenConsole}>Console</Button>
-            <Button type="button" className="instance-detail-play" variant={running ? "danger" : "primary"} icon={running ? <Square size={15} /> : <Play size={15} />} onClick={running ? onStop : onLaunch} disabled={busy || (!running && (instance.status !== "ready" || managedVersionUnresolved))} isLoading={busy} aria-label={running ? "Stop instance" : managedVersionUnresolved ? "Waiting for version verification" : "Play instance"}>
-              {running ? "Stop" : launchState === "launching" ? "Launching..." : launchState === "stopping" ? "Stopping..." : managedVersionUnresolved ? "Waiting for version" : instance.status === "ready" ? "Play" : "Install first"}
+            <Button type="button" variant="secondary" icon={<Terminal size={15} />} onClick={onOpenConsole}>{t("detail.actions.console")}</Button>
+            <Button type="button" className="instance-detail-play" variant={running ? "danger" : "primary"} icon={running ? <Square size={15} /> : <Play size={15} />} onClick={running ? onStop : onLaunch} disabled={busy || (!running && (instance.status !== "ready" || managedVersionUnresolved))} isLoading={busy} aria-label={running ? t("detail.actions.stopInstance") : managedVersionUnresolved ? t("detail.actions.waitingForVersionVerification") : t("detail.actions.playInstance")}>
+              {running ? t("detail.actions.stop") : launchState === "launching" ? t("detail.actions.launching") : launchState === "stopping" ? t("detail.actions.stopping") : managedVersionUnresolved ? t("detail.actions.waitingForVersion") : instance.status === "ready" ? t("detail.actions.play") : t("detail.actions.installFirst")}
             </Button>
-            <Button type="button" className="instance-detail-settings" variant="secondary" icon={<Settings size={15} />} onClick={onOpenSettings} aria-label="Instance settings" title="Settings" />
+            <Button type="button" className="instance-detail-settings" variant="secondary" icon={<Settings size={15} />} onClick={onOpenSettings} aria-label={t("detail.overview.settings")} title={t("detail.overview.settings")} />
           </div>
         </header>
         {instance.versionPolicy !== "pinned" ? <div className="managed-version-banner" role={instance.versionUpdateError || !instance.versionResolved ? "status" : undefined}>
-          <span>{instance.versionPolicy === "latest_release" ? "Following the latest stable release." : "Following the latest snapshot."}</span>
-          {instance.versionUpdateError || !instance.versionResolved ? <span>{instance.versionUpdateError ?? "Waiting for official version verification."}</span> : null}
+          <span>{instance.versionPolicy === "latest_release" ? t("detail.versionPolicy.stable") : t("detail.versionPolicy.snapshot")}</span>
+          {instance.versionUpdateError || !instance.versionResolved ? <span>{instance.versionUpdateError ?? t("detail.versionPolicy.waiting")}</span> : null}
         </div> : null}
-        <nav className="instance-detail-tabs" aria-label="Instance sections">
+        <nav className="instance-detail-tabs" aria-label={t("detail.sectionsAria")}>
           {([
-            { key: "Content", icon: <Box size={16} /> },
-            { key: "Files", icon: <Files size={16} /> },
-            { key: "Worlds", icon: <Globe2 size={16} /> },
-            { key: "Logs", icon: <ScrollText size={16} /> },
-            { key: "Share", icon: <Share2 size={16} /> },
-          ] as const).map(({ key, icon }) => <button key={key} type="button" className={section === key ? "active" : ""} onClick={() => setSection(key)} aria-current={section === key ? "page" : undefined}>{icon}<span>{key}</span></button>)}
+            { key: "Content", label: t("detail.tabs.content"), icon: <Box size={16} /> },
+            { key: "Files", label: t("detail.tabs.files"), icon: <Files size={16} /> },
+            { key: "Worlds", label: t("detail.tabs.worlds"), icon: <Globe2 size={16} /> },
+            { key: "Logs", label: t("detail.tabs.logs"), icon: <ScrollText size={16} /> },
+            { key: "Share", label: t("detail.tabs.share"), icon: <Share2 size={16} /> },
+          ] as const).map(({ key, label, icon }) => <button key={key} type="button" className={section === key ? "active" : ""} onClick={() => setSection(key)} aria-current={section === key ? "page" : undefined}>{icon}<span>{label}</span></button>)}
         </nav>
         {section === "Content" ? <InstanceContentView
           instanceId={instance.id}
@@ -901,31 +911,31 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
           onRemoveSelected={(records) => setContentRemovalTarget(records)}
         /> : null}
 
-        {section === "Files" ? <section className="instance-files-section" aria-label="Instance files">
+        {section === "Files" ? <section className="instance-files-section" aria-label={t("detail.files.sectionAria")}>
           <div className="instance-files-toolbar">
-            <h3>Files</h3>
+            <h3>{t("detail.tabs.files")}</h3>
             <div className="instance-files-toolbar-actions">
               <label className="instance-files-search">
                 <Search size={15} aria-hidden="true" />
                 <input
                   type="search"
-                  aria-label="Filter files in this folder"
-                  placeholder="Filter files in this folder"
+                  aria-label={t("detail.files.filter")}
+                  placeholder={t("detail.files.filter")}
                   value={fileSearch}
                   onChange={(event) => setFileSearch(event.target.value)}
                 />
               </label>
-              <Button type="button" variant="secondary" icon={<FolderOpen size={16} />} iconOnly aria-label="Open instance folder" title="Open instance folder" onClick={() => void openFolder()} />
-              <Button type="button" variant="secondary" icon={<RefreshCw size={16} />} iconOnly aria-label="Refresh files" title="Refresh files" onClick={() => void loadFiles()} disabled={filesLoading} />
+              <Button type="button" variant="secondary" icon={<FolderOpen size={16} />} iconOnly aria-label={t("detail.overview.openFolder")} title={t("detail.overview.openFolder")} onClick={() => void openFolder()} />
+              <Button type="button" variant="secondary" icon={<RefreshCw size={16} />} iconOnly aria-label={t("detail.files.refresh")} title={t("detail.files.refresh")} onClick={() => void loadFiles()} disabled={filesLoading} />
             </div>
           </div>
-          {relativePath ? <button type="button" className="instance-file-parent" onClick={() => setRelativePath(parentPath)}><ArrowLeft size={14} />Parent folder</button> : null}
-          {filesLoading ? <div className="instance-detail-state"><span className="instance-spin"><RefreshCw size={17} /></span>Loading files...</div> : null}
-          {!filesLoading && filesError ? <div className="instance-detail-state is-error"><strong>Files unavailable</strong><span>{filesError}</span></div> : null}
+          {relativePath ? <button type="button" className="instance-file-parent" onClick={() => setRelativePath(parentPath)}><ArrowLeft size={14} />{t("detail.files.parent")}</button> : null}
+          {filesLoading ? <div className="instance-detail-state"><span className="instance-spin"><RefreshCw size={17} /></span>{t("detail.files.loading")}</div> : null}
+          {!filesLoading && filesError ? <div className="instance-detail-state is-error"><strong>{t("detail.files.unavailable")}</strong><span>{filesError}</span></div> : null}
           {!filesLoading && !filesError ? <>
             <div className="instance-files-table-wrap">
               <table className="instance-files-table">
-                <thead><tr><th scope="col">Name</th><th scope="col">Size</th><th scope="col">Modified</th></tr></thead>
+                <thead><tr><th scope="col">{t("detail.files.columns.name")}</th><th scope="col">{t("detail.files.columns.size")}</th><th scope="col">{t("detail.files.columns.modified")}</th></tr></thead>
                 <tbody>
                   {displayedFiles.map((entry) => <tr key={entry.path}>
                     <td className="instance-files-name-cell">
@@ -936,117 +946,117 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
                     <td className="instance-files-size">{entry.isDirectory ? "—" : formatSize(entry.size)}</td>
                     <td className="instance-files-modified">{formatModifiedDate(entry.modifiedAt)}</td>
                   </tr>)}
-                  {displayedFiles.length === 0 ? <tr><td className="instance-files-empty" colSpan={3}>{files.length === 0 ? "This folder is empty." : "No files match your filter."}</td></tr> : null}
+                  {displayedFiles.length === 0 ? <tr><td className="instance-files-empty" colSpan={3}>{files.length === 0 ? t("detail.files.emptyFolder") : t("detail.files.noMatches")}</td></tr> : null}
                 </tbody>
               </table>
             </div>
             <footer className="instance-files-footer">
-              {displayedFiles.length} {displayedFiles.length === 1 ? "item" : "items"}, {formatSize(displayedFilesSize)}
+              {t("detail.files.footer", { count: displayedFiles.length, size: formatSize(displayedFilesSize) })}
             </footer>
           </> : null}
         </section> : null}
 
-        {section === "Worlds" ? <section className="instance-detail-subpage instance-worlds-section" aria-label="Instance worlds">
+        {section === "Worlds" ? <section className="instance-detail-subpage instance-worlds-section" aria-label={t("detail.worlds.sectionAria")}>
           <div className="instance-detail-subpage-heading">
-            <div><h3>Worlds</h3><p>Saved worlds in this instance.</p></div>
+            <div><h3>{t("detail.tabs.worlds")}</h3><p>{t("detail.worlds.description")}</p></div>
             <div className="instance-worlds-heading-actions">
-              <Button type="button" variant="secondary" icon={<Plus size={15} />} onClick={() => setWorldImportOpen(true)}>Add world</Button>
-              <Button type="button" variant="secondary" onClick={() => onBrowseContent("Worlds")}>Browse worlds</Button>
+              <Button type="button" variant="secondary" icon={<Plus size={15} />} onClick={() => setWorldImportOpen(true)}>{t("detail.worlds.add")}</Button>
+              <Button type="button" variant="secondary" onClick={() => onBrowseContent("Worlds")}>{t("detail.worlds.browse")}</Button>
             </div>
           </div>
-          {worldsLoading ? <div className="instance-detail-state instance-worlds-state">Loading worlds...</div> : null}
-          {!worldsLoading && worldsError ? <div className="instance-detail-state instance-worlds-state is-error"><strong>Unable to read worlds</strong><span>{worldsError}</span></div> : null}
-          {!worldsLoading && !worldsError && worlds.length === 0 ? <div className="instance-detail-state instance-worlds-state"><Folder size={18} /><strong>No worlds found</strong><span>No saves are installed in this instance. Worlds remain separate from Modrinth content.</span></div> : null}
+          {worldsLoading ? <div className="instance-detail-state instance-worlds-state">{t("detail.worlds.loading")}</div> : null}
+          {!worldsLoading && worldsError ? <div className="instance-detail-state instance-worlds-state is-error"><strong>{t("detail.worlds.errorTitle")}</strong><span>{worldsError}</span></div> : null}
+          {!worldsLoading && !worldsError && worlds.length === 0 ? <div className="instance-detail-state instance-worlds-state"><Folder size={18} /><strong>{t("detail.worlds.emptyTitle")}</strong><span>{t("detail.worlds.emptyMessage")}</span></div> : null}
           {!worldsLoading && !worldsError && worlds.length ? <div className="instance-world-list">{worlds.map((world) => <div className="instance-world-row" key={world.path}>
             <span className="instance-world-name"><Folder size={16} aria-hidden="true" /><span>{world.name}</span></span>
             <small>{formatModifiedDate(world.modifiedAt)}</small>
             <span className="instance-world-actions">
-              <Button type="button" variant="secondary" icon={<Download size={14} />} iconOnly aria-label={`Download ${world.name}`} title="Download world" onClick={() => void exportWorld(world)} disabled={worldActionBusy} />
-              <Button type="button" variant="danger" icon={<Trash2 size={14} />} iconOnly aria-label={`Delete ${world.name}`} title="Delete world" onClick={() => setWorldRemovalTarget(world)} disabled={worldActionBusy} />
+              <Button type="button" variant="secondary" icon={<Download size={14} />} iconOnly aria-label={t("detail.worlds.downloadWorldAria", { name: world.name })} title={t("detail.worlds.downloadWorld")} onClick={() => void exportWorld(world)} disabled={worldActionBusy} />
+              <Button type="button" variant="danger" icon={<Trash2 size={14} />} iconOnly aria-label={t("detail.worlds.deleteWorldAria", { name: world.name })} title={t("detail.worlds.deleteWorld")} onClick={() => setWorldRemovalTarget(world)} disabled={worldActionBusy} />
             </span>
           </div>)}</div> : null}
         </section> : null}
 
-        {section === "Logs" ? <section className="instance-detail-subpage instance-logs-page" aria-label="Minecraft logs">
-          <div className="instance-detail-subpage-heading"><div><h3>Minecraft logs</h3><p>Recent output for {instance.name}.</p></div><Button type="button" variant="secondary" icon={<RefreshCw size={15} />} onClick={() => void refreshLogs()} disabled={logsLoading}>{logsLoading ? "Refreshing..." : "Refresh"}</Button></div>
+        {section === "Logs" ? <section className="instance-detail-subpage instance-logs-page" aria-label={t("detail.logs.sectionAria")}>
+          <div className="instance-detail-subpage-heading"><div><h3>{t("detail.logs.title")}</h3><p>{t("detail.logs.description", { instanceName: instance.name })}</p></div><Button type="button" variant="secondary" icon={<RefreshCw size={15} />} onClick={() => void refreshLogs()} disabled={logsLoading}>{logsLoading ? t("detail.logs.refreshing") : t("detail.logs.refresh")}</Button></div>
           {logsError ? <div className="instance-detail-state is-error">{logsError}</div> : null}
-          {logsLoading && logs.length === 0 ? <div className="instance-detail-state">Loading logs...</div> : null}
-          {!logsLoading && !logsError && logs.length === 0 ? <div className="instance-detail-state"><ScrollText size={20} /><strong>No logs yet</strong><span>Minecraft output will appear here after this instance starts.</span></div> : null}
+          {logsLoading && logs.length === 0 ? <div className="instance-detail-state">{t("detail.logs.loading")}</div> : null}
+          {!logsLoading && !logsError && logs.length === 0 ? <div className="instance-detail-state"><ScrollText size={20} /><strong>{t("detail.logs.emptyTitle")}</strong><span>{t("detail.logs.emptyMessage")}</span></div> : null}
           {logs.length ? <pre className="instance-log-output">{logs.slice(-500).join("\n")}</pre> : null}
         </section> : null}
 
-        {section === "Share" ? <section className="instance-detail-subpage" aria-label="Instance sharing">
-          <div className="instance-detail-subpage-heading"><div><h3>Share</h3><p>Sharing options for {instance.name}.</p></div></div>
-          <div className="instance-detail-state"><Share2 size={20} /><strong>Sharing is not available yet</strong><span>Fable does not currently provide instance sharing.</span></div>
+        {section === "Share" ? <section className="instance-detail-subpage" aria-label={t("detail.share.sectionAria")}>
+          <div className="instance-detail-subpage-heading"><div><h3>{t("detail.tabs.share")}</h3><p>{t("detail.share.description", { instanceName: instance.name })}</p></div></div>
+          <div className="instance-detail-state"><Share2 size={20} /><strong>{t("detail.share.unavailableTitle")}</strong><span>{t("detail.share.unavailableMessage")}</span></div>
         </section> : null}
       </main>
-      <aside className="instance-detail-sidebar" aria-label="Instance overview and actions">
+      <aside className="instance-detail-sidebar" aria-label={t("detail.overview.sectionAria")}>
         <section className="instance-overview-card">
-          <h3>Instance overview</h3>
+          <h3>{t("detail.overview.title")}</h3>
           <dl>
-            <div><dt>Name</dt><dd><span title={instance.name}>{instance.name}</span><button type="button" aria-label={`Rename ${instance.name}`} title="Rename" onClick={onRename}><Pencil size={13} /></button></dd></div>
-            <div><dt>Game version</dt><dd>{displayedVersion}</dd></div>
-            <div><dt>Loader</dt><dd><span className="instance-overview-loader"><Box size={14} />{formatLoader(instance.loader)}{instance.loaderVersion ? ` ${instance.loaderVersion}` : ""}</span></dd></div>
-            <div><dt>Game directory</dt><dd><span title={instance.gameDirectory}>{gameDirectoryName}</span><button type="button" aria-label="Open instance folder" title="Open folder" onClick={() => void openFolder()}><FolderOpen size={14} /></button></dd></div>
-            <div><dt>Java</dt><dd>{instance.javaVersion ? `Java ${instance.javaVersion}` : "Java (Auto)"}</dd></div>
-            <div><dt>Memory</dt><dd>{(instance.memoryMax / 1024).toFixed(instance.memoryMax % 1024 ? 1 : 0)} GB</dd></div>
+            <div><dt>{t("detail.overview.name")}</dt><dd><span title={instance.name}>{instance.name}</span><button type="button" aria-label={t("detail.overview.renameAccessible", { instanceName: instance.name })} title={t("detail.overview.rename")} onClick={onRename}><Pencil size={13} /></button></dd></div>
+            <div><dt>{t("detail.overview.gameVersion")}</dt><dd>{displayedVersion}</dd></div>
+            <div><dt>{t("detail.overview.loader")}</dt><dd><span className="instance-overview-loader"><Box size={14} />{formatLoader(instance.loader)}{instance.loaderVersion ? ` ${instance.loaderVersion}` : ""}</span></dd></div>
+            <div><dt>{t("detail.overview.gameDirectory")}</dt><dd><span title={instance.gameDirectory}>{gameDirectoryName}</span><button type="button" aria-label={t("detail.overview.openFolder")} title={t("detail.overview.openFolderTitle")} onClick={() => void openFolder()}><FolderOpen size={14} /></button></dd></div>
+            <div><dt>{t("detail.overview.java")}</dt><dd>{instance.javaVersion ? t("detail.overview.javaVersion", { major: instance.javaVersion }) : t("detail.overview.javaAuto")}</dd></div>
+            <div><dt>{t("detail.overview.memory")}</dt><dd>{t("detail.overview.memoryValue", { value: (instance.memoryMax / 1024).toFixed(instance.memoryMax % 1024 ? 1 : 0) })}</dd></div>
           </dl>
         </section>
         <section className="instance-manage-card">
-          <h3>Manage instance</h3>
-          <button type="button" onClick={() => handleInstanceAction("duplicate")}><Copy size={16} />Duplicate instance</button>
-          <button type="button" disabled={archiveBusy} onClick={() => void openExportDialog()}><Upload size={16} />Export instance</button>
-          <button type="button" onClick={() => void openFolder()}><FolderOpen size={16} />Open folder</button>
+          <h3>{t("detail.manage.title")}</h3>
+          <button type="button" onClick={() => handleInstanceAction("duplicate")}><Copy size={16} />{t("detail.manage.duplicate")}</button>
+          <button type="button" disabled={archiveBusy} onClick={() => void openExportDialog()}><Upload size={16} />{t("detail.manage.export")}</button>
+          <button type="button" onClick={() => void openFolder()}><FolderOpen size={16} />{t("detail.manage.openFolder")}</button>
           <button type="button" onClick={() => {
             if (!navigator.clipboard?.writeText) {
-              onShowToast("Clipboard access is unavailable.");
+              onShowToast(t("detail.manage.clipboardUnavailable"));
               return;
             }
             void navigator.clipboard.writeText(instance.gameDirectory)
-              .then(() => onShowToast("Instance path copied to clipboard."))
-              .catch((error: unknown) => onShowToast(typeof error === "string" ? error : "Unable to copy the instance path."));
-          }}><Copy size={16} />Copy path</button>
-          <button type="button" className="danger" onClick={onDelete}><Trash2 size={16} />Delete instance</button>
+              .then(() => onShowToast(t("detail.manage.pathCopied")))
+              .catch((error: unknown) => onShowToast(typeof error === "string" ? error : t("detail.manage.copyFailed")));
+          }}><Copy size={16} />{t("detail.manage.copyPath")}</button>
+          <button type="button" className="danger" onClick={onDelete}><Trash2 size={16} />{t("detail.manage.delete")}</button>
           {exportProgress ? <p className="instance-manage-progress">{exportProgress.currentFile}</p> : null}
         </section>
       </aside>
       </div>
-      <Modal isOpen={duplicateOpen} title="Duplicate Instance" onClose={() => { if (!archiveBusy) setDuplicateOpen(false); }}>
+      <Modal isOpen={duplicateOpen} title={t("detail.duplicate.title")} onClose={() => { if (!archiveBusy) setDuplicateOpen(false); }}>
         <form className="instance-form" onSubmit={(event) => void submitDuplicate(event)}>
-          <label><span>New instance name</span><input value={duplicateName} onChange={(event) => setDuplicateName(event.target.value)} maxLength={64} required autoFocus /></label>
-          <label><span>Icon path or URL</span><input value={duplicateIcon} onChange={(event) => setDuplicateIcon(event.target.value)} maxLength={2048} placeholder="Keep original icon" /></label>
-          <label className="snapshot-option"><input type="checkbox" checked={copyContent} onChange={(event) => setCopyContent(event.target.checked)} /><span>Copy installed content and configuration</span></label>
-          <label className="snapshot-option"><input type="checkbox" checked={copyWorlds} onChange={(event) => setCopyWorlds(event.target.checked)} /><span>Copy worlds</span></label>
-          <p className="instance-form-note">The duplicate gets a new ID and game directory. Minecraft runtime caches are not copied; install the new instance before playing.</p>
+          <label><span>{t("detail.duplicate.name")}</span><input value={duplicateName} onChange={(event) => setDuplicateName(event.target.value)} maxLength={64} required autoFocus /></label>
+          <label><span>{t("detail.duplicate.icon")}</span><input value={duplicateIcon} onChange={(event) => setDuplicateIcon(event.target.value)} maxLength={2048} placeholder={t("detail.duplicate.keepIcon")} /></label>
+          <label className="snapshot-option"><input type="checkbox" checked={copyContent} onChange={(event) => setCopyContent(event.target.checked)} /><span>{t("detail.duplicate.copyContent")}</span></label>
+          <label className="snapshot-option"><input type="checkbox" checked={copyWorlds} onChange={(event) => setCopyWorlds(event.target.checked)} /><span>{t("detail.duplicate.copyWorlds")}</span></label>
+          <p className="instance-form-note">{t("detail.duplicate.note")}</p>
           {archiveError ? <p className="instance-form-error" role="alert">{archiveError}</p> : null}
-          <div className="modal-actions"><Button type="button" variant="ghost" onClick={() => setDuplicateOpen(false)} disabled={archiveBusy}>Cancel</Button><Button type="submit" disabled={archiveBusy || !duplicateName.trim()}>{archiveBusy ? "Duplicating…" : "Duplicate"}</Button></div>
+          <div className="modal-actions"><Button type="button" variant="ghost" onClick={() => setDuplicateOpen(false)} disabled={archiveBusy}>{t("common.cancel")}</Button><Button type="submit" disabled={archiveBusy || !duplicateName.trim()}>{archiveBusy ? t("detail.duplicate.duplicating") : t("detail.duplicate.action")}</Button></div>
         </form>
       </Modal>
       <Modal
         isOpen={exportDialogOpen}
-        title="Export instance"
+        title={t("detail.export.title")}
         onClose={() => { if (!archiveBusy) setExportDialogOpen(false); }}
         className="export-instance-modal"
       >
         <form className="instance-export-form" onSubmit={(event) => void submitExport(event)}>
-          <p className="instance-export-subtitle">Share this instance as a Fable Launcher pack file.</p>
+          <p className="instance-export-subtitle">{t("detail.export.subtitle")}</p>
           <div className="instance-export-identity">
-            <button type="button" className="instance-export-icon-preview" onClick={() => void chooseExportIcon()} disabled={exportIconLoading || archiveBusy} aria-label="Choose pack icon" title="Choose pack icon">
+            <button type="button" className="instance-export-icon-preview" onClick={() => void chooseExportIcon()} disabled={exportIconLoading || archiveBusy} aria-label={t("detail.export.chooseIcon")} title={t("detail.export.chooseIcon")}>
               {exportIconLoading ? <span className="instance-spin"><RefreshCw size={18} /></span> : <InstanceIconImage icon={exportIconPreview ?? instance.icon} fallback={<Box size={32} />} />}
               <span className="instance-export-icon-overlay"><ImagePlus size={15} /></span>
             </button>
             <label className="instance-export-field">
-              <span>Pack name</span>
+              <span>{t("detail.export.packName")}</span>
               <input value={exportPackName} maxLength={64} onChange={(event) => { setExportPackName(event.target.value); setExportDialogError(null); }} disabled={archiveBusy} />
             </label>
             <label className="instance-export-field instance-export-version-field">
-              <span>Version number</span>
+              <span>{t("detail.export.packVersion")}</span>
               <input value={exportPackVersion} maxLength={64} onChange={(event) => { setExportPackVersion(event.target.value); setExportDialogError(null); }} disabled={archiveBusy} />
             </label>
           </div>
           <div className="instance-export-files-heading">
-            <div><strong>Configure which files are included in this export</strong><span>Folder sizes are approximate before compression.</span></div>
-            <div className="instance-export-estimate"><span>Estimated size</span><strong>{formatExportSize(exportEstimate)}</strong></div>
+            <div><strong>{t("detail.export.configureFiles")}</strong><span>{t("detail.export.folderSizeNote")}</span></div>
+            <div className="instance-export-estimate"><span>{t("detail.export.estimatedSize")}</span><strong>{formatExportSize(exportEstimate)}</strong></div>
           </div>
           <div className="instance-export-tree">
             <div className="instance-export-tree-header">
@@ -1057,12 +1067,12 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
                 onChange={(event) => setExportSelectedPaths(event.target.checked
                   ? new Set(exportEntries.filter((entry) => !entry.isDirectory || entry.fileCount === 0).map((entry) => entry.path))
                   : new Set())}
-                aria-label="Include all exportable files"
-              />Name</label>
-              <span>Size</span>
+                aria-label={t("detail.export.includeAll")}
+              />{t("detail.export.columns.name")}</label>
+              <span>{t("detail.export.columns.size")}</span>
             </div>
-            {exportTreeLoading ? <div className="instance-export-tree-state"><span className="instance-spin"><RefreshCw size={16} /></span>Scanning instance files…</div> : null}
-            {!exportTreeLoading && exportTree.length === 0 && !exportDialogError ? <div className="instance-export-tree-state">No exportable files were found.</div> : null}
+            {exportTreeLoading ? <div className="instance-export-tree-state"><span className="instance-spin"><RefreshCw size={16} /></span>{t("detail.export.scanning")}</div> : null}
+            {!exportTreeLoading && exportTree.length === 0 && !exportDialogError ? <div className="instance-export-tree-state">{t("detail.export.noFiles")}</div> : null}
             {!exportTreeLoading ? <div className="instance-export-tree-content">
               {exportTree.map((node) => <ExportTreeRow
                 key={node.path}
@@ -1077,59 +1087,59 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
           </div>
           {exportDialogError ? <p className="instance-form-error" role="alert">{exportDialogError}</p> : null}
           <div className="modal-actions">
-            <Button type="button" variant="ghost" onClick={() => setExportDialogOpen(false)} disabled={archiveBusy}>Cancel</Button>
+            <Button type="button" variant="ghost" onClick={() => setExportDialogOpen(false)} disabled={archiveBusy}>{t("common.cancel")}</Button>
             <Button type="submit" icon={<Upload size={15} />} disabled={archiveBusy || exportTreeLoading || exportSelectedPaths.size === 0}>
-              {archiveBusy ? "Exporting…" : "Export"}
+              {archiveBusy ? t("detail.export.exporting") : t("detail.export.action")}
             </Button>
           </div>
         </form>
       </Modal>
-      <Modal isOpen={exportProgress !== null} title="Exporting Instance" onClose={() => undefined}>
+      <Modal isOpen={exportProgress !== null} title={t("detail.export.progressTitle")} onClose={() => undefined}>
         {exportProgress ? <div className="instance-export-progress">
           <p>{exportProgress.currentFile}</p>
           <progress max={exportProgress.total || 1} value={exportProgress.completed} />
-          <small>{exportProgress.total ? `${Math.round(exportProgress.completed / exportProgress.total * 100)}%` : "Preparing…"}</small>
+          <small>{exportProgress.total ? t("detail.export.percent", { percent: Math.round(exportProgress.completed / exportProgress.total * 100) }) : t("detail.export.preparing")}</small>
           {archiveError ? <p className="instance-form-error" role="alert">{archiveError}</p> : null}
         </div> : null}
       </Modal>
-      <Modal isOpen={contentRemovalTarget !== null} title={`Remove ${removalTitle || "Content"}`} onClose={() => { if (!modRemovalBusy) setContentRemovalTarget(null); }}>
+      <Modal isOpen={contentRemovalTarget !== null} title={t("detail.remove.title", { name: removalTitle || t("detail.remove.content") })} onClose={() => { if (!modRemovalBusy) setContentRemovalTarget(null); }}>
         <p>{removalMessage}</p>
         <div className="modal-actions">
-          <Button type="button" variant="ghost" onClick={() => setContentRemovalTarget(null)} disabled={modRemovalBusy}>Cancel</Button>
-          <Button type="button" variant="danger" onClick={() => void removeSelectedContent()} disabled={modRemovalBusy}>{modRemovalBusy ? "Removing…" : "Remove"}</Button>
+          <Button type="button" variant="ghost" onClick={() => setContentRemovalTarget(null)} disabled={modRemovalBusy}>{t("common.cancel")}</Button>
+          <Button type="button" variant="danger" onClick={() => void removeSelectedContent()} disabled={modRemovalBusy}>{modRemovalBusy ? t("detail.remove.removing") : t("detail.remove.action")}</Button>
         </div>
       </Modal>
-      <Modal isOpen={worldImportOpen} title="Add a world" onClose={() => { if (!worldActionBusy) setWorldImportOpen(false); }}>
-        <p>Import a Minecraft world folder or a ZIP archive containing one world.</p>
+      <Modal isOpen={worldImportOpen} title={t("detail.worlds.addModalTitle")} onClose={() => { if (!worldActionBusy) setWorldImportOpen(false); }}>
+        <p>{t("detail.worlds.importHelp")}</p>
         <div className="modal-actions">
-          <Button type="button" variant="secondary" onClick={() => void importWorld(false)} disabled={worldActionBusy}>{worldActionBusy ? "Importing…" : "Choose folder"}</Button>
-          <Button type="button" variant="secondary" onClick={() => void importWorld(true)} disabled={worldActionBusy}>{worldActionBusy ? "Importing…" : "Choose ZIP"}</Button>
-          <Button type="button" variant="ghost" onClick={() => setWorldImportOpen(false)} disabled={worldActionBusy}>Cancel</Button>
+          <Button type="button" variant="secondary" onClick={() => void importWorld(false)} disabled={worldActionBusy}>{worldActionBusy ? t("detail.worlds.importing") : t("detail.worlds.chooseFolder")}</Button>
+          <Button type="button" variant="secondary" onClick={() => void importWorld(true)} disabled={worldActionBusy}>{worldActionBusy ? t("detail.worlds.importing") : t("detail.worlds.chooseZip")}</Button>
+          <Button type="button" variant="ghost" onClick={() => setWorldImportOpen(false)} disabled={worldActionBusy}>{t("common.cancel")}</Button>
         </div>
       </Modal>
-      <Modal isOpen={worldRemovalTarget !== null} title="Delete world" onClose={() => { if (!worldActionBusy) setWorldRemovalTarget(null); }}>
-        <p>Delete “{worldRemovalTarget?.name}” and all of its saved data from this instance? This cannot be undone.</p>
+      <Modal isOpen={worldRemovalTarget !== null} title={t("detail.worlds.deleteWorld")} onClose={() => { if (!worldActionBusy) setWorldRemovalTarget(null); }}>
+        <p>{t("detail.worlds.deleteConfirm", { name: worldRemovalTarget?.name ?? "" })}</p>
         <div className="modal-actions">
-          <Button type="button" variant="ghost" onClick={() => setWorldRemovalTarget(null)} disabled={worldActionBusy}>Cancel</Button>
-          <Button type="button" variant="danger" icon={<Trash2 size={15} />} onClick={() => void deleteWorld()} disabled={worldActionBusy}>{worldActionBusy ? "Deleting…" : "Delete world"}</Button>
+          <Button type="button" variant="ghost" onClick={() => setWorldRemovalTarget(null)} disabled={worldActionBusy}>{t("common.cancel")}</Button>
+          <Button type="button" variant="danger" icon={<Trash2 size={15} />} onClick={() => void deleteWorld()} disabled={worldActionBusy}>{worldActionBusy ? t("detail.worlds.deleting") : t("detail.worlds.deleteWorld")}</Button>
         </div>
       </Modal>
       <Modal
         isOpen={versionSelectionTarget !== null}
-        title={`Versions · ${versionSelectionTarget?.name ?? "Content"}`}
+        title={t("detail.versions.title", { name: versionSelectionTarget?.name ?? t("detail.remove.content") })}
         onClose={() => { if (!updatingContentId) setVersionSelectionTarget(null); }}
       >
-        {versionsLoading ? <div className="instance-detail-state">Loading compatible versions…</div> : null}
+        {versionsLoading ? <div className="instance-detail-state">{t("detail.versions.loading")}</div> : null}
         {versionsError ? <p className="instance-form-error" role="alert">{versionsError}</p> : null}
-        {!versionsLoading && !versionsError && compatibleVersions.length === 0 ? <p>No compatible versions are available for this instance.</p> : null}
+        {!versionsLoading && !versionsError && compatibleVersions.length === 0 ? <p>{t("detail.versions.empty")}</p> : null}
         <div className="instance-compatible-version-list">
           {compatibleVersions.map((version) => {
             const isCurrent = version.versionId === versionSelectionTarget?.versionId;
             const releaseDate = version.publishedAt.slice(0, 10);
             return <div className="instance-compatible-version" key={version.versionId}>
               <div>
-                <strong>{version.version}{isCurrent ? " · Current" : ""}</strong>
-                <small>{version.versionType} · Minecraft {version.gameVersions.join(", ") || "—"} · {version.loaders.join(", ") || "—"} · {releaseDate || "date unavailable"}</small>
+                <strong>{version.version}{isCurrent ? ` · ${t("detail.versions.current")}` : ""}</strong>
+                <small>{version.versionType} · Minecraft {version.gameVersions.join(", ") || "—"} · {version.loaders.join(", ") || "—"} · {releaseDate || t("detail.versions.dateUnavailable")}</small>
               </div>
               <Button
                 type="button"
@@ -1137,7 +1147,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
                 disabled={isCurrent || Boolean(updatingContentId)}
                 isLoading={updatingContentId === versionSelectionTarget?.id && !isCurrent}
                 onClick={() => void installSelectedVersion(version)}
-              >{isCurrent ? "Installed" : "Install version"}</Button>
+              >{isCurrent ? t("detail.versions.installed") : t("detail.versions.install")}</Button>
             </div>;
           })}
         </div>
@@ -1148,15 +1158,4 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
 
 function formatLoader(loader: Instance["loader"]) {
   return loaderLabels[loader];
-}
-
-function formatLastPlayed(timestamp: number | null) {
-  if (!timestamp) return "Never played";
-  const elapsed = Math.max(0, Date.now() - timestamp * 1000);
-  const days = Math.floor(elapsed / 86_400_000);
-  if (days < 1) return "Last played today";
-  if (days < 30) return `Last played ${days}d ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `Last played ${months}mo ago`;
-  return `Last played ${Math.floor(months / 12)}y ago`;
 }

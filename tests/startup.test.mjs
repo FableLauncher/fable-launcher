@@ -655,7 +655,7 @@ test("Microsoft OAuth starts only from the explicit account sign-in action", asy
 
 test("account selector shows external legal links without submitting an account form", async () => {
   const accountView = await readFile(new URL("../src/components/layout/AddAccountView.tsx", import.meta.url), "utf8");
-  assert.match(accountView, /By adding an account to Fable Launcher,[\s\S]*?Terms of Service[\s\S]*?acknowledge our[\s\S]*?Privacy Policy/);
+  assert.match(accountView, /<Trans[\s\S]*?i18nKey="accountSelector\.legalNotice"/);
   assert.match(accountView, /href="https:\/\/fablelauncher\.lol\/terms"/);
   assert.match(accountView, /href="https:\/\/fablelauncher\.lol\/privacy"/);
   assert.equal((accountView.match(/openUrl\("https:\/\/fablelauncher\.lol\/(?:terms|privacy)"\)/g) ?? []).length, 2);

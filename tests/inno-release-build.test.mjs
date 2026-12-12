@@ -45,26 +45,6 @@ test("version extraction strips a BOM and validates SemVer and channel values", 
   }
 });
 
-test("standalone Inno builder only builds an installer and refuses existing output", async () => {
-  const script = (await readFile(join(projectRoot, "build-inno-release.cmd"), "utf8"))
-    .replace(/\r\n/g, "\n");
-  const installer = await readFile(join(projectRoot, "installer/FableLauncher-Inno.iss"), "utf8");
-  assert.match(script, /Output directory already exists; inspect it before building/);
-  assert.match(script, /if defined FABLE_INNO_RELEASE_OUTPUT_DIR call :resolve_release_output_dir/);
-  assert.match(script, /FABLE_INNO_RELEASE_ROOT/);
-  assert.match(script, /:resolve_release_output_dir[\s\S]*?for %%D in \("%FABLE_INNO_RELEASE_OUTPUT_DIR%"\) do set "OUTPUT_DIR=%%~fD"/);
-  assert.match(script, /\$target\.StartsWith\(\$root, \[StringComparison\]::OrdinalIgnoreCase\)/);
-  assert.match(script, /cargo build[^\n]*--bin fable-launcher-updater/);
-  assert.match(installer, /OutputBaseFilename=\{#AppInstallerBaseFilename\}/);
-    assert.match(script, /set "FABLE_INNO_APP_DIR=%SCRIPT_DIR%src-tauri\\target\\release"/);
-  assert.match(script, /FABLE_TAURI_UPDATER_ENABLED=0/);
-  assert.doesNotMatch(script, /FABLE_INNO_MANIFEST|FABLE_INNO_TRUST|FABLE_INNO_RELEASE_(?:SEQUENCE|SIGNATURE)|fable-inno-package|fable-inno-key|manifest\.json/i);
-  assert.match(script, /call :verify_installer/);
-  assert.match(script, /FABLE_RELEASE_SHA_PATH/);
-  assert.match(script, /WriteAllText\(\$env:FABLE_RELEASE_SHA_PATH/);
-  assert.match(script, /FINAL_INSTALLER%\.sha256/);
-});
-
 test("ISCC emits the expected extensionless-base filename in an overridden output directory", {
   skip: process.platform !== "win32" || !innoCompiler,
 }, async () => {

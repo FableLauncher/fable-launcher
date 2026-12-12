@@ -8,7 +8,7 @@ import test from "node:test";
 test("sidebar has one Downloads destination using the original Download icon", async () => {
   const sidebar = await readFile(new URL("../src/components/layout/Sidebar.tsx", import.meta.url), "utf8");
   assert.match(sidebar, /import\s*\{[\s\S]*?\bDownload\b[\s\S]*?\}\s*from\s*"lucide-react"/);
-  assert.equal((sidebar.match(/key: "downloads" as const, label: "Downloads", icon: Download/g) ?? []).length, 1);
+  assert.equal((sidebar.match(/key: "downloads" as const, labelKey: "downloads", icon: Download/g) ?? []).length, 1);
   assert.doesNotMatch(sidebar, /Installation Queue|"installation-queue"|ListChecks/);
 });
 
@@ -27,17 +27,26 @@ test("Downloads route renders the unified queue view", async () => {
   const page = await readFile(new URL("../src/pages/Downloads.tsx", import.meta.url), "utf8");
   assert.match(app, /case "downloads":\s*return <Downloads/);
   assert.doesNotMatch(app, /case "installation-queue"|from "\.\/pages\/InstallationQueue"/);
-  assert.match(page, /<h2>Downloads<\/h2>/);
+  assert.match(page, /<h2>\{t\("page\.title"\)\}<\/h2>/);
   assert.match(page, /sectionJobs\.map\(renderJob\)/);
-  assert.match(page, /title: "Active"/);
-  assert.match(page, /title: "Completed"/);
-  assert.match(page, /title: "Failed"/);
+  assert.match(page, /key: "active"/);
+  assert.match(page, /key: "completed"/);
+  assert.match(page, /key: "failed"/);
+});
+
+test("Downloads localizes queue states and does not render backend prose directly", async () => {
+  const page = await readFile(new URL("../src/pages/Downloads.tsx", import.meta.url), "utf8");
+
+  assert.match(page, /useTranslation\("downloads"\)/);
+  assert.match(page, /statusKeys\[job\.status\]/);
+  assert.match(page, /installationErrorKey\(job\.error, job\.status\)/);
+  assert.doesNotMatch(page, /conciseInstallationError\(job\.error\)/);
 });
 
 test("each Downloads card has one overall progress bar and no file detail", async () => {
   const page = await readFile(new URL("../src/pages/Downloads.tsx", import.meta.url), "utf8");
   assert.equal((page.match(/className="installation-queue-progress"/g) ?? []).length, 1);
-  assert.match(page, /Overall progress \$\{progressLabel\(job\)\}/);
+  assert.match(page, /aria-label=\{t\("progress\.overall", \{ percentage \}\)\}/);
   assert.doesNotMatch(page, /currentFile|current_file|<progress/);
 });
 

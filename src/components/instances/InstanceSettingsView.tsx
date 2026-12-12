@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Box, Cpu, FolderCog, Gamepad2, Monitor, Plus, Settings2, Terminal, Trash2, Wrench, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { AnchoredSelect } from "../ui/AnchoredSelect";
 import { Button } from "../ui/Button";
 import { loaderLabels } from "../../types/instance";
@@ -23,7 +24,7 @@ import type {
   WindowSettings,
 } from "../../types/instance";
 
-type SettingsCategory = "General" | "Installation" | "Window" | "Java & Memory" | "Launch Hooks" | "Legacy Options";
+type SettingsCategory = "general" | "installation" | "window" | "java-memory" | "launch-hooks" | "legacy-options";
 
 interface Draft {
   name: string;
@@ -49,23 +50,27 @@ interface InstanceSettingsViewProps {
   onShowToast: (message: string) => void;
 }
 
-const categories: SettingsCategory[] = ["General", "Installation", "Window", "Java & Memory", "Launch Hooks", "Legacy Options"];
+const categories: SettingsCategory[] = ["general", "installation", "window", "java-memory", "launch-hooks", "legacy-options"];
 const categoryIcons = {
-  General: Settings2,
-  Installation: FolderCog,
-  Window: Monitor,
-  "Java & Memory": Cpu,
-  "Launch Hooks": Terminal,
-  "Legacy Options": Gamepad2,
+  general: Settings2,
+  installation: FolderCog,
+  window: Monitor,
+  "java-memory": Cpu,
+  "launch-hooks": Terminal,
+  "legacy-options": Gamepad2,
 } satisfies Record<SettingsCategory, typeof Settings2>;
-const categoryDescriptions: Record<SettingsCategory, string> = {
-  General: "Instance name, icon and actions",
-  Installation: "Minecraft version and mod loader",
-  Window: "Window size and launch behavior",
-  "Java & Memory": "Runtime, memory allocation and JVM options",
-  "Launch Hooks": "Commands and environment configuration",
-  "Legacy Options": "Additional compatibility settings",
+const categoryTranslationKeys: Record<SettingsCategory, { title: string; description: string }> = {
+  general: { title: "settingsView.categories.general", description: "settingsView.categoryDescriptions.general" },
+  installation: { title: "settingsView.categories.installation", description: "settingsView.categoryDescriptions.installation" },
+  window: { title: "settingsView.categories.window", description: "settingsView.categoryDescriptions.window" },
+  "java-memory": { title: "settingsView.categories.javaMemory", description: "settingsView.categoryDescriptions.javaMemory" },
+  "launch-hooks": { title: "settingsView.categories.launchHooks", description: "settingsView.categoryDescriptions.launchHooks" },
+  "legacy-options": { title: "settingsView.categories.legacyOptions", description: "settingsView.categoryDescriptions.legacyOptions" },
 };
+
+function isLoader(value: string): value is Loader {
+  return value === "vanilla" || value === "fabric" || value === "forge" || value === "neoforge" || value === "quilt";
+}
 
 function defaultSettings(): InstanceSettings {
   return {
@@ -106,7 +111,8 @@ function createDraft(instance: Instance): Draft {
 }
 
 export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSave, onDelete }: InstanceSettingsViewProps) {
-  const [category, setCategory] = useState<SettingsCategory>("General");
+  const { t, i18n } = useTranslation("instances");
+  const [category, setCategory] = useState<SettingsCategory>("general");
   const [draft, setDraft] = useState(() => createDraft(instance));
   const [runtimes, setRuntimes] = useState<JavaRuntime[]>([]);
   const [systemMemory, setSystemMemory] = useState<SystemMemory | null>(null);
@@ -116,12 +122,20 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [loadingLoaderVersions, setLoadingLoaderVersions] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ key: string; values?: Record<string, string | number> } | null>(null);
   const [metadataRefresh, setMetadataRefresh] = useState(0);
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isManagedInstance = instance.managedInstance != null;
-  const displayedVersion = draft.minecraftVersion || "Checking official version";
+  const displayedVersion = draft.minecraftVersion || t("settingsView.installation.checkingOfficialVersion");
+  const formatMemory = (value: number, maximumFractionDigits = 1) => new Intl.NumberFormat(i18n.language, { maximumFractionDigits }).format(value);
+  const getLoaderName = (loader: Loader) => loader === "vanilla" ? t("settingsView.loaderNames.vanilla") : loaderLabels[loader];
+  const translateError = (message: { key: string; values?: Record<string, string | number> }) => {
+    const loader = message.values?.loader;
+    return t(message.key, typeof loader === "string" && isLoader(loader)
+      ? { ...message.values, loader: getLoaderName(loader) }
+      : message.values ?? {});
+  };
 
   const closeDialog = (force = false) => {
     if (closing || (saving && !force)) return;
@@ -147,7 +161,11 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
   useEffect(() => setDraft(createDraft(instance)), [instance]);
 
   useEffect(() => {
-    if (category !== "Java & Memory" || !isTauri()) return;
+    if (instance.versionUpdateError) console.error("Minecraft version verification failed.", instance.versionUpdateError);
+  }, [instance.versionUpdateError]);
+
+  useEffect(() => {
+    if (category !== "java-memory" || !isTauri()) return;
     let active = true;
     setLoadingRuntime(true);
     void Promise.all([invoke<JavaRuntime[]>("get_java_runtimes"), invoke<SystemMemory>("get_system_memory")])
@@ -157,14 +175,17 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
         setSystemMemory(memory);
       })
       .catch((reason: unknown) => {
-        if (active) setError(typeof reason === "string" ? reason : "Unable to load Java runtime information.");
+        if (active) {
+          console.error("Unable to load Java runtime information.", reason);
+          setError({ key: "settingsView.errors.loadJava" });
+        }
       })
       .finally(() => { if (active) setLoadingRuntime(false); });
     return () => { active = false; };
   }, [category]);
 
   useEffect(() => {
-    if (category !== "Installation" || draft.loader === "vanilla" || !isTauri()) {
+    if (category !== "installation" || draft.loader === "vanilla" || !isTauri()) {
       setLoaderVersions([]);
       setLoadingLoaderVersions(false);
       if (draft.loader === "vanilla") setDraft((current) => ({ ...current, loaderVersion: "" }));
@@ -187,17 +208,23 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
             ? current.loaderVersion
             : available.find((item) => item.stable)?.version ?? available[0]?.version ?? "",
         }));
-        if (available.length === 0) setError(`No compatible ${draft.loader} versions exist for Minecraft ${draft.minecraftVersion}.`);
+        if (available.length === 0) setError({
+          key: "settingsView.errors.noLoaderVersions",
+          values: { loader: draft.loader, minecraftVersion: draft.minecraftVersion },
+        });
       })
       .catch((reason: unknown) => {
-        if (active) setError(typeof reason === "string" ? reason : `Unable to retrieve ${draft.loader} versions.`);
+        if (active) {
+          console.error("Unable to retrieve loader versions.", reason);
+          setError({ key: "settingsView.errors.retrieveLoaderVersions", values: { loader: draft.loader } });
+        }
       })
       .finally(() => { if (active) setLoadingLoaderVersions(false); });
     return () => { active = false; };
   }, [category, draft.minecraftVersion, draft.loader, metadataRefresh]);
 
   useEffect(() => {
-    if (category !== "Installation" || isManagedInstance || !isTauri()) return;
+    if (category !== "installation" || isManagedInstance || !isTauri()) return;
     let active = true;
     setLoadingVersions(true);
     setVersions([]);
@@ -216,7 +243,10 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
         }));
       })
       .catch((reason: unknown) => {
-        if (active) setError(typeof reason === "string" ? reason : "Unable to load Minecraft versions.");
+        if (active) {
+          console.error("Unable to load Minecraft versions.", reason);
+          setError({ key: "settingsView.errors.loadMinecraftVersions" });
+        }
       })
       .finally(() => { if (active) setLoadingVersions(false); });
     return () => { active = false; };
@@ -263,7 +293,8 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
       });
       closeDialog(true);
     } catch (reason) {
-      setError(typeof reason === "string" ? reason : "Unable to save instance settings.");
+      console.error("Unable to save instance settings.", reason);
+      setError({ key: "settingsView.errors.save" });
     } finally {
       setSaving(false);
     }
@@ -282,6 +313,9 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
     : [2048, 4096, 6144, 8192].includes(draft.memoryMax) ? String(draft.memoryMax) : "custom";
 
   const shownVersionOptions = versions;
+  const displayVersionType = (versionType: string) => versionType === "release"
+    ? t("settingsView.installation.versionTypes.release")
+    : versionType === "snapshot" ? t("settingsView.installation.versionTypes.snapshot") : versionType;
 
   const appShell = document.querySelector(".app-shell");
 
@@ -290,145 +324,145 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
       <div className="instance-settings-layout" role="dialog" aria-modal="true" aria-labelledby="instance-settings-dialog-title" onClick={(event) => event.stopPropagation()}>
         <aside className="instance-settings-sidebar">
           <div className="instance-settings-sidebar-heading">
-            <h2 id="instance-settings-dialog-title">Instance Settings</h2>
-            <Button type="button" variant="ghost" icon={<X size={17} />} onClick={() => closeDialog()} disabled={saving} aria-label="Close instance settings" title="Close" />
+            <h2 id="instance-settings-dialog-title">{t("settingsView.title")}</h2>
+            <Button type="button" variant="ghost" icon={<X size={17} />} onClick={() => closeDialog()} disabled={saving} aria-label={t("settingsView.actions.close")} title={t("settingsView.actions.closeTitle")} />
           </div>
-          <nav className="instance-settings-nav" aria-label="Instance settings categories">
+          <nav className="instance-settings-nav" aria-label={t("settingsView.navigation.categories")}>
             {categories.map((item) => {
               const Icon = categoryIcons[item];
-              return <button key={item} type="button" className={category === item ? "active" : ""} aria-current={category === item ? "page" : undefined} onClick={() => { setCategory(item); setError(null); }}><Icon size={19} /><span>{item}</span></button>;
+                return <button key={item} type="button" className={category === item ? "active" : ""} aria-current={category === item ? "page" : undefined} onClick={() => { setCategory(item); setError(null); }}><Icon size={19} /><span>{t(categoryTranslationKeys[item].title)}</span></button>;
             })}
           </nav>
-          <div className="instance-settings-sidebar-version"><span>Minecraft {displayedVersion}</span><span>{loaderLabels[draft.loader]}{draft.loaderVersion ? ` ${draft.loaderVersion}` : ""}</span></div>
+          <div className="instance-settings-sidebar-version"><span>{t("settingsView.installation.minecraftVersionWithValue", { version: displayedVersion })}</span><span>{getLoaderName(draft.loader)}{draft.loaderVersion ? ` ${draft.loaderVersion}` : ""}</span></div>
         </aside>
 
         <main className="instance-settings-main">
           <header className="instance-settings-category-heading">
-            <h2>{category}</h2>
-            <p>{categoryDescriptions[category]}</p>
+            <h2>{t(categoryTranslationKeys[category].title)}</h2>
+            <p>{t(categoryTranslationKeys[category].description)}</p>
           </header>
           <div className="instance-settings-panel" key={category}>
-          {category === "General" ? <section className="instance-settings-section">
+          {category === "general" ? <section className="instance-settings-section">
             <div className="instance-settings-general-identity">
-              <label className="instance-settings-icon-field"><span>Icon</span><div className="instance-settings-icon-preview"><Box size={46} strokeWidth={1.4} /><InstanceIconImage icon={draft.icon} /></div></label>
-              <label className="instance-settings-name-field"><span>Instance Name</span><input value={draft.name} maxLength={64} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} /></label>
+                <label className="instance-settings-icon-field"><span>{t("settingsView.general.icon")}</span><div className="instance-settings-icon-preview"><Box size={46} strokeWidth={1.4} /><InstanceIconImage icon={draft.icon} /></div></label>
+                <label className="instance-settings-name-field"><span>{t("settingsView.general.instanceName")}</span><input value={draft.name} maxLength={64} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} /></label>
             </div>
-            <label><span>Instance icon path or URL</span><input autoFocus={focusIcon} value={draft.icon} onChange={(event) => setDraft((current) => ({ ...current, icon: event.target.value }))} placeholder="Optional" /></label>
+            <label><span>{t("settingsView.general.iconPathOrUrl")}</span><input autoFocus={focusIcon} value={draft.icon} onChange={(event) => setDraft((current) => ({ ...current, icon: event.target.value }))} placeholder={t("settingsView.general.optional")} /></label>
             <div className="instance-settings-action-section">
-              <div className="instance-settings-subheading"><h4>Instance Actions</h4><p>Repair or delete this instance. These actions cannot be undone.</p></div>
+                <div className="instance-settings-subheading"><h4>{t("settingsView.general.actionsTitle")}</h4><p>{t("settingsView.general.actionsDescription")}</p></div>
               <div className="instance-settings-actions">
-                <button type="button" className="instance-settings-action-row" disabled title="Repair is not implemented yet"><span className="instance-settings-action-icon repair"><Wrench size={20} /></span><span><strong>Repair Instance</strong><small>Fix corrupted files and download missing assets</small></span></button>
-                <button type="button" className="instance-settings-action-row danger" onClick={onDelete}><span className="instance-settings-action-icon delete"><Trash2 size={20} /></span><span><strong>Delete Instance</strong><small>Permanently remove this instance and its files</small></span></button>
+                  <button type="button" className="instance-settings-action-row" disabled title={t("settingsView.general.repairUnavailable")}><span className="instance-settings-action-icon repair"><Wrench size={20} /></span><span><strong>{t("settingsView.general.repair")}</strong><small>{t("settingsView.general.repairDescription")}</small></span></button>
+                  <button type="button" className="instance-settings-action-row danger" onClick={onDelete}><span className="instance-settings-action-icon delete"><Trash2 size={20} /></span><span><strong>{t("settingsView.general.delete")}</strong><small>{t("settingsView.general.deleteDescription")}</small></span></button>
               </div>
             </div>
           </section> : null}
 
-          {category === "Installation" ? <section className="instance-settings-section">
-            <h3>Installation</h3>
-            <p className="instance-settings-note">Changing Minecraft or loader configuration does not delete files, but marks this instance uninstalled. Reinstall to apply the selected Minecraft and loader versions.</p>
+          {category === "installation" ? <section className="instance-settings-section">
+            <h3>{t("settingsView.categories.installation")}</h3>
+            <p className="instance-settings-note">{t("settingsView.installation.configurationNote")}</p>
             {isManagedInstance ? <>
-              <label><span>Version tracking</span><input value={instance.managedInstance === "latest_release" ? "Latest stable release" : "Latest official snapshot"} readOnly /></label>
-              <p className="instance-settings-note">This default instance always follows the official Minecraft manifest. New game files are installed only when you choose Install or Repair.</p>
-              {instance.versionUpdateError || !instance.versionResolved ? <p className="instance-settings-note" role="status">{instance.versionUpdateError ?? "Waiting for official version verification."}</p> : null}
-              <label><span>Minecraft Version</span><input value={displayedVersion} readOnly /></label>
+                <label><span>{t("settingsView.installation.versionTracking")}</span><input value={instance.managedInstance === "latest_release" ? t("settingsView.versionPolicy.latestRelease") : t("settingsView.versionPolicy.latestSnapshot")} readOnly /></label>
+                <p className="instance-settings-note">{t("settingsView.installation.managedInstanceNote")}</p>
+                {instance.versionUpdateError || !instance.versionResolved ? <p className="instance-settings-note" role="status">{instance.versionUpdateError ? t("settingsView.installation.versionCheckFailed") : t("settingsView.installation.waitingForVerification")}</p> : null}
+                <label><span>{t("settingsView.installation.minecraftVersion")}</span><input value={displayedVersion} readOnly /></label>
             </> : draft.loader === "vanilla" ? <>
-              <label><span>Version tracking</span><AnchoredSelect ariaLabel="Version tracking" value={draft.versionPolicy} onValueChange={(value) => setDraft((current) => ({ ...current, versionPolicy: value as MinecraftVersionPolicy }))} options={[
-                { value: "latest_release", label: "Latest stable release" },
-                { value: "latest_snapshot", label: "Latest snapshot" },
-                { value: "pinned", label: "Manually pinned" },
+                <label><span>{t("settingsView.installation.versionTracking")}</span><AnchoredSelect ariaLabel={t("settingsView.installation.versionTracking")} value={draft.versionPolicy} onValueChange={(value) => setDraft((current) => ({ ...current, versionPolicy: value as MinecraftVersionPolicy }))} options={[
+                  { value: "latest_release", label: t("settingsView.versionPolicy.latestRelease") },
+                  { value: "latest_snapshot", label: t("settingsView.versionPolicy.latestSnapshot") },
+                  { value: "pinned", label: t("settingsView.versionPolicy.pinned") },
               ]} /></label>
               <p className="instance-settings-note">
                 {draft.versionPolicy === "pinned"
-                  ? "This instance keeps the Minecraft version selected below."
-                  : `This instance follows ${draft.versionPolicy === "latest_release" ? "stable releases only" : "the latest snapshots"}. New game files are installed only when you choose Install or Repair.`}
+                    ? t("settingsView.installationPolicy.pinnedNote")
+                    : t("settingsView.installationPolicy.followsPolicy", { policy: t(draft.versionPolicy === "latest_release" ? "settingsView.installationPolicy.stableReleasesOnly" : "settingsView.installationPolicy.latestSnapshots") })}
               </p>
-              {instance.versionUpdateError || !instance.versionResolved ? <p className="instance-settings-note" role="status">{instance.versionUpdateError ?? "Waiting for official version verification."}</p> : null}
+                {instance.versionUpdateError || !instance.versionResolved ? <p className="instance-settings-note" role="status">{instance.versionUpdateError ? t("settingsView.installation.versionCheckFailed") : t("settingsView.installation.waitingForVerification")}</p> : null}
             </> : null}
-            {!isManagedInstance ? <label><span>Minecraft Version</span><AnchoredSelect ariaLabel="Minecraft version" value={draft.minecraftVersion} onValueChange={(value) => setDraft((current) => ({ ...current, minecraftVersion: value, versionPolicy: "pinned", loaderVersion: "" }))} disabled={loadingVersions || versions.length === 0} options={[
-              ...(loadingVersions ? [{ value: instance.minecraftVersion, label: "Loading versions…" }] : []),
-              ...shownVersionOptions.map((version) => ({ value: version.id, label: `${version.id} · ${version.versionType}` })),
+            {!isManagedInstance ? <label><span>{t("settingsView.installation.minecraftVersion")}</span><AnchoredSelect ariaLabel={t("settingsView.installation.minecraftVersion")} value={draft.minecraftVersion} onValueChange={(value) => setDraft((current) => ({ ...current, minecraftVersion: value, versionPolicy: "pinned", loaderVersion: "" }))} disabled={loadingVersions || versions.length === 0} options={[
+                ...(loadingVersions ? [{ value: instance.minecraftVersion, label: t("settingsView.installation.loadingVersions") }] : []),
+                ...shownVersionOptions.map((version) => ({ value: version.id, label: t("settingsView.installation.versionOption", { id: version.id, versionType: displayVersionType(version.versionType) }) })),
             ]} /></label> : null}
-            <label><span>Mod Loader</span><AnchoredSelect ariaLabel="Mod loader" value={draft.loader} disabled={isManagedInstance} onValueChange={(value) => setDraft((current) => ({ ...current, loader: value as Loader, versionPolicy: value === "vanilla" ? current.versionPolicy : "pinned", loaderVersion: "" }))} options={[
-              { value: "vanilla", label: "Vanilla" }, { value: "fabric", label: "Fabric" }, { value: "forge", label: "Forge" }, { value: "neoforge", label: "NeoForge" }, { value: "quilt", label: "Quilt" },
+            <label><span>{t("settingsView.installation.modLoader")}</span><AnchoredSelect ariaLabel={t("settingsView.installation.modLoader")} value={draft.loader} disabled={isManagedInstance} onValueChange={(value) => setDraft((current) => ({ ...current, loader: value as Loader, versionPolicy: value === "vanilla" ? current.versionPolicy : "pinned", loaderVersion: "" }))} options={[
+                { value: "vanilla", label: getLoaderName("vanilla") }, { value: "fabric", label: loaderLabels.fabric }, { value: "forge", label: loaderLabels.forge }, { value: "neoforge", label: loaderLabels.neoforge }, { value: "quilt", label: loaderLabels.quilt },
             ]} /></label>
-            {draft.loader !== "vanilla" ? <label><span>Loader Version</span><AnchoredSelect ariaLabel="Loader version" value={draft.loaderVersion} onValueChange={(value) => setDraft((current) => ({ ...current, loaderVersion: value }))} disabled={loadingLoaderVersions || loaderVersions.length === 0} placeholder={loadingLoaderVersions ? "Loading compatible versions…" : "No compatible versions"} options={[
-              ...loaderVersions.map((version) => ({ value: version.version, label: `${version.version}${version.stable ? " · Stable" : " · Beta"}` })),
+            {draft.loader !== "vanilla" ? <label><span>{t("settingsView.installation.loaderVersion")}</span><AnchoredSelect ariaLabel={t("settingsView.installation.loaderVersion")} value={draft.loaderVersion} onValueChange={(value) => setDraft((current) => ({ ...current, loaderVersion: value }))} disabled={loadingLoaderVersions || loaderVersions.length === 0} placeholder={loadingLoaderVersions ? t("settingsView.installation.loadingCompatibleVersions") : t("settingsView.installation.noCompatibleVersions")} options={[
+                ...loaderVersions.map((version) => ({ value: version.version, label: t("settingsView.installation.loaderVersionOption", { version: version.version, stability: t(version.stable ? "settingsView.installation.stability.stable" : "settingsView.installation.stability.beta") }) })),
             ]} /></label> : null}
-            <p className="instance-settings-note">Selecting a Minecraft version pins this instance to that version. Historical releases are included where available. Local versions are not enumerated by the current metadata provider.</p>
-            {!loadingVersions && versions.length === 0 ? <p className="instance-settings-note">Version metadata is currently unavailable.</p> : null}
+            <p className="instance-settings-note">{t("settingsView.installation.versionSelectionNote")}</p>
+            {!loadingVersions && versions.length === 0 ? <p className="instance-settings-note">{t("settingsView.installation.metadataUnavailable")}</p> : null}
           </section> : null}
 
-          {category === "Window" ? <section className="instance-settings-section">
-            <h3>Window</h3>
-            <p className="instance-settings-note">These preferences are saved per instance but are not yet applied during launch.</p>
-            <label className="instance-settings-toggle"><span>Fullscreen</span><input type="checkbox" checked={draft.settings.window.fullscreen} onChange={(event) => updateWindow("fullscreen", event.target.checked)} /></label>
-            <label><span>Resolution</span><AnchoredSelect ariaLabel="Resolution" value={draft.settings.window.resolution} onValueChange={(value) => updateWindow("resolution", value as WindowSettings["resolution"])} options={[
-              { value: "auto", label: "Auto" }, { value: "854x480", label: "854 × 480" }, { value: "1280x720", label: "1280 × 720" }, { value: "1366x768", label: "1366 × 768" }, { value: "1920x1080", label: "1920 × 1080" }, { value: "2560x1440", label: "2560 × 1440" }, { value: "custom", label: "Custom" },
+          {category === "window" ? <section className="instance-settings-section">
+            <h3>{t("settingsView.categories.window")}</h3>
+            <p className="instance-settings-note">{t("settingsView.window.savedOnlyNote")}</p>
+            <label className="instance-settings-toggle"><span>{t("settingsView.window.fullscreen")}</span><input type="checkbox" checked={draft.settings.window.fullscreen} onChange={(event) => updateWindow("fullscreen", event.target.checked)} /></label>
+            <label><span>{t("settingsView.window.resolution")}</span><AnchoredSelect ariaLabel={t("settingsView.window.resolution")} value={draft.settings.window.resolution} onValueChange={(value) => updateWindow("resolution", value as WindowSettings["resolution"])} options={[
+              { value: "auto", label: t("settingsView.window.auto") }, { value: "854x480", label: "854 × 480" }, { value: "1280x720", label: "1280 × 720" }, { value: "1366x768", label: "1366 × 768" }, { value: "1920x1080", label: "1920 × 1080" }, { value: "2560x1440", label: "2560 × 1440" }, { value: "custom", label: t("settingsView.window.custom") },
             ]} /></label>
             {draft.settings.window.resolution === "custom" ? <div className="instance-settings-inline">
-              <label><span>Width</span><input type="number" min="320" max="7680" value={draft.settings.window.width} onChange={(event) => updateWindow("width", Number(event.target.value))} /></label>
-              <label><span>Height</span><input type="number" min="240" max="4320" value={draft.settings.window.height} onChange={(event) => updateWindow("height", Number(event.target.value))} /></label>
+              <label><span>{t("settingsView.window.width")}</span><input type="number" min="320" max="7680" value={draft.settings.window.width} onChange={(event) => updateWindow("width", Number(event.target.value))} /></label>
+              <label><span>{t("settingsView.window.height")}</span><input type="number" min="240" max="4320" value={draft.settings.window.height} onChange={(event) => updateWindow("height", Number(event.target.value))} /></label>
             </div> : null}
-            <label><span>Launcher visibility · Saved only</span><AnchoredSelect ariaLabel="Launcher visibility" value={draft.settings.window.launcherVisibility} onValueChange={(value) => updateWindow("launcherVisibility", value as WindowSettings["launcherVisibility"])} options={[
-              { value: "keep_open", label: "Keep launcher open" }, { value: "minimize", label: "Minimize/hide launcher" }, { value: "restore_after_exit", label: "Restore after game exits" },
+            <label><span>{t("settingsView.window.launcherVisibilitySavedOnly")}</span><AnchoredSelect ariaLabel={t("settingsView.window.launcherVisibility")} value={draft.settings.window.launcherVisibility} onValueChange={(value) => updateWindow("launcherVisibility", value as WindowSettings["launcherVisibility"])} options={[
+              { value: "keep_open", label: t("settingsView.window.keepLauncherOpen") }, { value: "minimize", label: t("settingsView.window.minimizeLauncher") }, { value: "restore_after_exit", label: t("settingsView.window.restoreAfterExit") },
             ]} /></label>
-            <label className="instance-settings-toggle unavailable"><span>Discord Rich Presence <small>Unavailable</small></span><input type="checkbox" checked={false} disabled readOnly /></label>
+            <label className="instance-settings-toggle unavailable"><span>{t("settingsView.window.discordRichPresence")} <small>{t("settingsView.window.unavailable")}</small></span><input type="checkbox" checked={false} disabled readOnly /></label>
           </section> : null}
 
-          {category === "Java & Memory" ? <section className="instance-settings-section">
-            <h3>Java &amp; Memory</h3>
-            <label><span>Java Runtime</span><AnchoredSelect ariaLabel="Java runtime" value={draft.javaPath} onValueChange={(value) => setDraft((current) => ({ ...current, javaPath: value }))} disabled={loadingRuntime} options={[
-              { value: "", label: "Automatic selection" },
-              ...(draft.javaPath && !runtimes.some((runtime) => runtime.path === draft.javaPath) ? [{ value: draft.javaPath, label: `Currently selected · ${draft.javaPath}` }] : []),
-              ...runtimes.map((runtime) => ({ value: runtime.path, label: `Java ${runtime.majorVersion} · ${runtime.vendor}` })),
+          {category === "java-memory" ? <section className="instance-settings-section">
+            <h3>{t("settingsView.categories.javaMemory")}</h3>
+            <label><span>{t("settingsView.java.javaRuntime")}</span><AnchoredSelect ariaLabel={t("settingsView.java.javaRuntime")} value={draft.javaPath} onValueChange={(value) => setDraft((current) => ({ ...current, javaPath: value }))} disabled={loadingRuntime} options={[
+              { value: "", label: t("settingsView.java.automaticSelection") },
+              ...(draft.javaPath && !runtimes.some((runtime) => runtime.path === draft.javaPath) ? [{ value: draft.javaPath, label: t("settingsView.java.currentlySelected", { path: draft.javaPath }) }] : []),
+              ...runtimes.map((runtime) => ({ value: runtime.path, label: t("settingsView.java.runtimeVersion", { major: runtime.majorVersion, vendor: runtime.vendor }) })),
             ]} /></label>
-            {loadingRuntime ? <p className="instance-settings-note">Detecting Java runtimes…</p> : null}
-            {systemMemory ? <p className="instance-settings-note">System memory: {(systemMemory.totalBytes / (1024 ** 3)).toFixed(1)} GB · Recommended maximum: {Math.floor(systemMemory.recommendedMaxMb / 1024)} GB</p> : null}
-            <p className="instance-settings-note">Custom Java path browsing is unavailable. Choose a detected runtime; its version and architecture are verified by the existing detector.</p>
-            {runtimes.find((runtime) => runtime.path === draft.javaPath) ? <p className="instance-settings-note">Java {runtimes.find((runtime) => runtime.path === draft.javaPath)?.majorVersion} · {runtimes.find((runtime) => runtime.path === draft.javaPath)?.architecture} · {runtimes.find((runtime) => runtime.path === draft.javaPath)?.vendor}</p> : null}
-            <label><span>RAM Preset</span><AnchoredSelect ariaLabel="RAM preset" value={memoryPreset} onValueChange={setMemoryPreset} options={[
-              { value: "Auto", label: "Auto" },
+            {loadingRuntime ? <p className="instance-settings-note">{t("settingsView.java.detectingRuntimes")}</p> : null}
+            {systemMemory ? <p className="instance-settings-note">{t("settingsView.java.systemMemory", { total: formatMemory(systemMemory.totalBytes / (1024 ** 3)), recommended: formatMemory(systemMemory.recommendedMaxMb / 1024, 0) })}</p> : null}
+            <p className="instance-settings-note">{t("settingsView.java.customPathUnavailable")}</p>
+            {runtimes.find((runtime) => runtime.path === draft.javaPath) ? <p className="instance-settings-note">{t("settingsView.java.runtimeDetails", { major: runtimes.find((runtime) => runtime.path === draft.javaPath)?.majorVersion, architecture: runtimes.find((runtime) => runtime.path === draft.javaPath)?.architecture, vendor: runtimes.find((runtime) => runtime.path === draft.javaPath)?.vendor })}</p> : null}
+            <label><span>{t("settingsView.java.ramPreset")}</span><AnchoredSelect ariaLabel={t("settingsView.java.ramPreset")} value={memoryPreset} onValueChange={setMemoryPreset} options={[
+              { value: "Auto", label: t("settingsView.java.auto") },
               { value: "2048", label: "2 GB", disabled: Boolean(systemMemory && systemMemory.totalBytes < 2048 * 1024 * 1024) },
               { value: "4096", label: "4 GB", disabled: Boolean(systemMemory && systemMemory.totalBytes < 4096 * 1024 * 1024) },
               { value: "6144", label: "6 GB", disabled: Boolean(systemMemory && systemMemory.totalBytes < 6144 * 1024 * 1024) },
               { value: "8192", label: "8 GB", disabled: Boolean(systemMemory && systemMemory.totalBytes < 8192 * 1024 * 1024) },
-              { value: "custom", label: `Custom · ${draft.memoryMax} MB` },
+              { value: "custom", label: t("settingsView.java.customMemory", { memoryMax: draft.memoryMax }) },
             ]} /></label>
             <div className="memory-fields">
-              <label><span>Minimum RAM (MB)</span><input type="number" min="512" step="256" value={draft.memoryMin} onChange={(event) => setDraft((current) => ({ ...current, memoryMin: Number(event.target.value) }))} /></label>
-              <label><span>Maximum RAM (MB)</span><input type="number" min="512" step="256" max={systemMemory ? Math.floor(systemMemory.totalBytes / (1024 * 1024)) : undefined} value={draft.memoryMax} onChange={(event) => setDraft((current) => ({ ...current, memoryMax: Number(event.target.value) }))} /></label>
+              <label><span>{t("settingsView.java.minimumRam")}</span><input type="number" min="512" step="256" value={draft.memoryMin} onChange={(event) => setDraft((current) => ({ ...current, memoryMin: Number(event.target.value) }))} /></label>
+              <label><span>{t("settingsView.java.maximumRam")}</span><input type="number" min="512" step="256" max={systemMemory ? Math.floor(systemMemory.totalBytes / (1024 * 1024)) : undefined} value={draft.memoryMax} onChange={(event) => setDraft((current) => ({ ...current, memoryMax: Number(event.target.value) }))} /></label>
             </div>
-            <label><span>JVM Arguments · one per line</span><textarea rows={4} value={draft.jvmArgs.join("\n")} onChange={(event) => setDraft((current) => ({ ...current, jvmArgs: event.target.value.split(/\r?\n/) }))} /></label>
+            <label><span>{t("settingsView.java.jvmArguments")}</span><textarea rows={4} value={draft.jvmArgs.join("\n")} onChange={(event) => setDraft((current) => ({ ...current, jvmArgs: event.target.value.split(/\r?\n/) }))} /></label>
             <div className="instance-settings-subsection">
-              <div className="instance-settings-subheading"><h4>Environment Variables</h4><Button type="button" variant="secondary" icon={<Plus size={14} />} onClick={() => setDraft((current) => ({ ...current, settings: { ...current.settings, environmentVariables: [...current.settings.environmentVariables, { key: "", value: "" }] } }))}>Add</Button></div>
-              <p className="instance-settings-note">Saved only; variables are not passed to Minecraft.</p>
+              <div className="instance-settings-subheading"><h4>{t("settingsView.java.environmentVariables")}</h4><Button type="button" variant="secondary" icon={<Plus size={14} />} onClick={() => setDraft((current) => ({ ...current, settings: { ...current.settings, environmentVariables: [...current.settings.environmentVariables, { key: "", value: "" }] } }))}>{t("settingsView.actions.add")}</Button></div>
+              <p className="instance-settings-note">{t("settingsView.java.environmentVariablesSavedOnly")}</p>
               {draft.settings.environmentVariables.map((variable, index) => <div className="instance-environment-row" key={`${index}-${variable.key}`}>
-                <input aria-label="Environment variable name" placeholder="KEY" value={variable.key} onChange={(event) => updateEnvironmentVariable(index, "key", event.target.value)} />
-                <input aria-label="Environment variable value" placeholder="Value" value={variable.value} onChange={(event) => updateEnvironmentVariable(index, "value", event.target.value)} />
-                <button type="button" className="icon-button" aria-label="Remove environment variable" onClick={() => setDraft((current) => ({ ...current, settings: { ...current.settings, environmentVariables: current.settings.environmentVariables.filter((_, itemIndex) => itemIndex !== index) } }))}><Trash2 size={15} /></button>
+                <input aria-label={t("settingsView.java.environmentVariableName")} placeholder="KEY" value={variable.key} onChange={(event) => updateEnvironmentVariable(index, "key", event.target.value)} />
+                <input aria-label={t("settingsView.java.environmentVariableValue")} placeholder={t("settingsView.java.valuePlaceholder")} value={variable.value} onChange={(event) => updateEnvironmentVariable(index, "value", event.target.value)} />
+                <button type="button" className="icon-button" aria-label={t("settingsView.java.removeEnvironmentVariable")} onClick={() => setDraft((current) => ({ ...current, settings: { ...current.settings, environmentVariables: current.settings.environmentVariables.filter((_, itemIndex) => itemIndex !== index) } }))}><Trash2 size={15} /></button>
               </div>)}
             </div>
           </section> : null}
 
-          {category === "Launch Hooks" ? <section className="instance-settings-section">
-            <h3>Launch Hooks</h3>
-            <p className="instance-settings-warning">Commands are stored as configuration only and will never be executed. Hook execution is unavailable.</p>
-            <label className="instance-settings-toggle unavailable"><span>Enable custom launch hooks <small>Execution unavailable</small></span><input type="checkbox" checked={draft.settings.launchHooks.enabled} onChange={(event) => updateHooks("enabled", event.target.checked)} /></label>
-            <label><span>Pre-launch command · saved only</span><textarea rows={2} value={draft.settings.launchHooks.preLaunch} onChange={(event) => updateHooks("preLaunch", event.target.value)} /></label>
-            <label><span>Wrapper command · saved only</span><textarea rows={2} value={draft.settings.launchHooks.wrapper} onChange={(event) => updateHooks("wrapper", event.target.value)} /></label>
-            <label><span>Post-exit command · saved only</span><textarea rows={2} value={draft.settings.launchHooks.postExit} onChange={(event) => updateHooks("postExit", event.target.value)} /></label>
+          {category === "launch-hooks" ? <section className="instance-settings-section">
+            <h3>{t("settingsView.categories.launchHooks")}</h3>
+            <p className="instance-settings-warning">{t("settingsView.launchHooks.warning")}</p>
+            <label className="instance-settings-toggle unavailable"><span>{t("settingsView.launchHooks.enable")} <small>{t("settingsView.launchHooks.executionUnavailable")}</small></span><input type="checkbox" checked={draft.settings.launchHooks.enabled} onChange={(event) => updateHooks("enabled", event.target.checked)} /></label>
+            <label><span>{t("settingsView.launchHooks.preLaunch")}</span><textarea rows={2} value={draft.settings.launchHooks.preLaunch} onChange={(event) => updateHooks("preLaunch", event.target.value)} /></label>
+            <label><span>{t("settingsView.launchHooks.wrapper")}</span><textarea rows={2} value={draft.settings.launchHooks.wrapper} onChange={(event) => updateHooks("wrapper", event.target.value)} /></label>
+            <label><span>{t("settingsView.launchHooks.postExit")}</span><textarea rows={2} value={draft.settings.launchHooks.postExit} onChange={(event) => updateHooks("postExit", event.target.value)} /></label>
           </section> : null}
 
-          {category === "Legacy Options" ? <section className="instance-settings-section">
-            <h3>Legacy Options</h3>
-            <div className="empty-state"><h4>No legacy options available.</h4><p>No supported compatibility options are currently available for this instance.</p></div>
+          {category === "legacy-options" ? <section className="instance-settings-section">
+            <h3>{t("settingsView.categories.legacyOptions")}</h3>
+            <div className="empty-state"><h4>{t("settingsView.legacyOptions.emptyTitle")}</h4><p>{t("settingsView.legacyOptions.emptyDescription")}</p></div>
           </section> : null}
 
-          {error ? <p className="instance-form-error" role="alert">{error} <button type="button" onClick={() => { setError(null); setMetadataRefresh((value) => value + 1); }}>Retry</button></p> : null}
+          {error ? <p className="instance-form-error" role="alert">{translateError(error)} <button type="button" onClick={() => { setError(null); setMetadataRefresh((value) => value + 1); }}>{t("settingsView.actions.retry")}</button></p> : null}
           </div>
           <footer className="instance-settings-footer">
-            <Button type="button" variant="ghost" onClick={() => closeDialog()} disabled={saving}>Cancel</Button>
-            <Button type="button" variant="primary" onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button>
+            <Button type="button" variant="ghost" onClick={() => closeDialog()} disabled={saving}>{t("settingsView.actions.cancel")}</Button>
+            <Button type="button" variant="primary" onClick={() => void save()} disabled={saving}>{saving ? t("settingsView.actions.saving") : t("settingsView.actions.save")}</Button>
           </footer>
         </main>
       </div>

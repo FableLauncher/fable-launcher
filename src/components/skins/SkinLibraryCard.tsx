@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { MouseEvent as ReactMouseEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { Check, MoreVertical } from "lucide-react";
 import type { SkinModel } from "../../features/skins/model";
 import { SkinThumbnail } from "./SkinThumbnail";
@@ -37,6 +38,10 @@ export function SkinLibraryCard({
   onMenuToggle,
   menuExpanded = false,
 }: SkinLibraryCardProps) {
+  const { t } = useTranslation("accounts");
+  const stateLabel = active ? t("skins.card.active") : selected ? t("skins.card.selected") : "";
+  const ariaLabel = t("skins.card.aria", { selectLabel, stateText: stateLabel ? `. ${stateLabel}.` : "" });
+  const titleLabel = t("skins.card.title", { name, stateText: stateLabel ? ` · ${stateLabel}` : "" });
   return (
     <article className={`skin-card${selected && !active ? " selected" : ""}${onMenuToggle ? " has-menu" : ""}`} data-active={active || undefined}>
       <button
@@ -44,8 +49,8 @@ export function SkinLibraryCard({
         className="skin-card-select"
         onClick={onSelect}
         aria-pressed={selected}
-        aria-label={`${selectLabel}${active ? ". Active on account." : ""}${selected ? ". Selected." : ""}`}
-        title={`${name}${active ? " · Active on account" : ""}${selected ? " · Selected" : ""}`}
+        aria-label={ariaLabel}
+        title={titleLabel}
       >
         <span className="skin-card-image">
           <SkinThumbnail
@@ -64,7 +69,7 @@ export function SkinLibraryCard({
         <button
           type="button"
           className="skin-card-menu-trigger"
-          aria-label={`Actions for ${name}`}
+          aria-label={t("skins.card.actions", { name })}
           aria-haspopup="menu"
           aria-expanded={menuExpanded}
           onClick={onMenuToggle}

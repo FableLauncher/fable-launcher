@@ -1,0 +1,10 @@
+{
+    "INSTANCE_INSTALL_FAILED": "Could not install instance {{instanceName}}.",
+    "LAUNCHER_PROFILE_DIRECTORY_MISSING": "The launcher was detected, but its profile directory is missing.",
+    "LAUNCHER_PROFILE_DIRECTORY_INACCESSIBLE": "The launcher was detected, but its profile directory cannot be accessed.",
+    "LAUNCHER_PROFILES_NOT_FOUND": "No profiles were found in this launcher's data.",
+    "LAUNCHER_METADATA_INVALID": "The launcher profile metadata is invalid or could not be read.",
+    "LAUNCHER_FORMAT_UNSUPPORTED": "This launcher profile format is not supported.",
+    "LAUNCHER_DISCOVERY_FAILED": "Profile discovery failed. Refresh or choose the launcher's profile folder and try again.",
+    "unexpectedError": "An unexpected error occurred."
+}

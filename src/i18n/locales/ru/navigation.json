@@ -1,0 +1,59 @@
+{
+  "items": {
+    "home": "Главная",
+    "library": "Библиотека",
+    "browse": "Обзор",
+    "skins": "Скины",
+    "downloads": "Загрузки",
+    "settings": "Настройки"
+  },
+  "labels": {
+    "primaryNavigation": "Основная навигация",
+    "mainNavigation": "Главная навигация",
+    "activeQueueAccessible_one": "{{label}}, {{count}} активный элемент",
+    "activeQueueAccessible_few": "{{label}}, {{count}} активных элемента",
+    "activeQueueAccessible_many": "{{label}}, {{count}} активных элементов",
+    "activeQueueAccessible_other": "{{label}}, {{count}} активного элемента"
+  },
+  "pageTitles": {
+    "instanceDetails": "Сведения об экземпляре",
+    "servers": "Серверы"
+  },
+  "home": {
+      "slide": "слайд",
+    "morning": "Доброе утро",
+    "afternoon": "Добрый день",
+    "evening": "Добрый вечер",
+    "greetingPrefix": "{{greeting}}, ",
+    "defaultPlayer": "Игрок",
+    "welcomePrompt": "Чем хотите заняться сегодня?",
+    "featuredProjectsLabel": "Рекомендуемые сборки модов {{provider}}",
+    "carousel": "карусель",
+    "slidePosition": "{{position}} из {{count}}: {{title}}",
+    "featuredModpack": "Рекомендуемая сборка модов",
+    "explore": "Перейти",
+    "featuredNavigation": "Навигация по рекомендуемым сборкам",
+    "previousFeaturedModpack": "Предыдущая рекомендуемая сборка",
+    "selectFeaturedModpack": "Выбрать рекомендуемую сборку",
+    "showProject": "Показать {{title}}",
+    "nextFeaturedModpack": "Следующая рекомендуемая сборка",
+    "retry": "Повторить",
+    "loadingFeaturedModpacks": "Загрузка рекомендуемых сборок",
+    "findingPopularModrinthModpacks": "Поиск популярных сборок модов на Modrinth…",
+    "featuredLoadFailed": "Не удалось загрузить рекомендуемые сборки.",
+    "cachedFeaturedRefreshFailed": "Показаны сохранённые рекомендуемые сборки. Не удалось обновить.",
+    "featuredModpacks": "Рекомендуемые сборки модов",
+    "topDownloads": "Популярные загрузки",
+    "browseLibrary": "Открыть библиотеку",
+    "loadingTopDownloads": "Загрузка популярных материалов",
+    "topDownloadsLoadFailed": "Не удалось загрузить популярные материалы.",
+    "topDownloadsUnavailable": "Популярные материалы недоступны.",
+    "viewProjectDetails": "Показать сведения о {{title}}",
+    "openProjectOnProvider": "Открыть {{title}} на {{provider}}",
+    "openProject": "Открыть {{title}}",
+    "unavailable": "Недоступно",
+    "noTopModpacks": "Популярные сборки модов не найдены.",
+    "localInstancesAvailable": "Локальные экземпляры по-прежнему доступны в библиотеке.",
+    "browseModrinth": "Открыть Modrinth"
+  }
+}

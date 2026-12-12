@@ -615,10 +615,13 @@ pub async fn check_for_inno_updates(app: tauri::AppHandle) -> UpdateProgress {
         Ok(selection) => selection,
         Err(error) => return set_failed(&app, &operation_id, "releaseCheckFailed", error),
     };
-    let version_decision = match classify_release_versions(env!("CARGO_PKG_VERSION"), &selection.version) {
-        Ok(decision) => decision,
-        Err(message) => return set_failed(&app, &operation_id, "releaseVersionInvalid", message),
-    };
+    let version_decision =
+        match classify_release_versions(env!("CARGO_PKG_VERSION"), &selection.version) {
+            Ok(decision) => decision,
+            Err(message) => {
+                return set_failed(&app, &operation_id, "releaseVersionInvalid", message)
+            }
+        };
     if version_decision == ReleaseVersionDecision::InstalledAhead {
         let mut current = new_progress(operation_id.clone(), "upToDate");
         current.message = Some(format!(
@@ -686,7 +689,8 @@ pub async fn start_inno_update(app: tauri::AppHandle) -> UpdateProgress {
         (operation_id, selection)
     };
 
-    match download_verify_and_handoff(&app, &operation_id, &selection).await {
+    let result = download_verify_and_handoff(&app, &operation_id, &selection).await;
+    match result {
         Ok(progress) => progress,
         Err((code, message)) => set_failed(&app, &operation_id, code, message),
     }

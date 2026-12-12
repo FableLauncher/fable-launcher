@@ -9,8 +9,8 @@ use reqwest::{redirect, Client, Url};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
 use std::fs;
+use std::future::Future;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -429,7 +429,10 @@ where
     }
 
     let session_response = client
-        .get(format!("{session_profile_base}{}?unsigned=false", profile.id))
+        .get(format!(
+            "{session_profile_base}{}?unsigned=false",
+            profile.id
+        ))
         .send()
         .await
         .map_err(|_| "Minecraft public skin profile lookup failed.".to_string())?;
@@ -570,22 +573,25 @@ fn validate_skin_attribution(attribution: &SkinAttribution) -> Result<(), String
     let page = Url::parse(&attribution.page)
         .map_err(|_| "The skin's Mosaicary attribution is invalid.".to_string())?;
     let model_id = page.path().strip_prefix("/models/").unwrap_or_default();
-    let has_invalid_credit = [&attribution.name, &attribution.author, &attribution.publisher]
-        .into_iter()
-        .flatten()
-        .any(|name| {
-            name.trim().is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control)
-        });
+    let has_invalid_credit = [
+        &attribution.name,
+        &attribution.author,
+        &attribution.publisher,
+    ]
+    .into_iter()
+    .flatten()
+    .any(|name| {
+        name.trim().is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control)
+    });
     if has_invalid_credit
         || page.scheme() != "https"
         || page.host_str() != Some("mosaicary.com")
         || page.query().is_some()
         || page.fragment().is_some()
         || validate_mosaicary_skin_id(model_id).is_err()
-        || attribution
-            .license
-            .as_ref()
-            .is_some_and(|license| license.chars().count() > 80 || license.chars().any(char::is_control))
+        || attribution.license.as_ref().is_some_and(|license| {
+            license.chars().count() > 80 || license.chars().any(char::is_control)
+        })
     {
         return Err("The skin's Mosaicary attribution is invalid.".to_string());
     }
@@ -1013,38 +1019,39 @@ fn resolve_local_appearance_textures(
     skin_directory: &Path,
     skin_metadata: &SkinMetadata,
 ) -> Result<Option<LocalAppearanceTextures>, String> {
-    let (skin_png, skin_model) = if let Some(skin_id) = skin_metadata.active_offline_skin_id.as_deref() {
-        let skin = skin_metadata
-            .skins
-            .iter()
-            .find(|skin| skin.id == skin_id)
-            .ok_or_else(|| {
-                "The selected skin is no longer in this profile's library.".to_string()
-            })?;
-        let bytes = fs::read(asset_path(&skin_directory, skin)?)
-            .map_err(|error| format!("Unable to read the selected in-game skin: {error}"))?;
-        if hex::encode(Sha256::digest(&bytes)) != skin.sha256 {
-            return Err("The selected in-game skin failed its integrity check.".to_string());
-        }
-        let decoded = decode_skin_png(&bytes)?;
-        let model = match skin.model {
-            SkinModel::AutoDetect => infer_skin_model(&decoded.rgba),
-            explicit => explicit,
+    let (skin_png, skin_model) =
+        if let Some(skin_id) = skin_metadata.active_offline_skin_id.as_deref() {
+            let skin = skin_metadata
+                .skins
+                .iter()
+                .find(|skin| skin.id == skin_id)
+                .ok_or_else(|| {
+                    "The selected skin is no longer in this profile's library.".to_string()
+                })?;
+            let bytes = fs::read(asset_path(&skin_directory, skin)?)
+                .map_err(|error| format!("Unable to read the selected in-game skin: {error}"))?;
+            if hex::encode(Sha256::digest(&bytes)) != skin.sha256 {
+                return Err("The selected in-game skin failed its integrity check.".to_string());
+            }
+            let decoded = decode_skin_png(&bytes)?;
+            let model = match skin.model {
+                SkinModel::AutoDetect => infer_skin_model(&decoded.rgba),
+                explicit => explicit,
+            };
+            (Some(encode_skin_png(&decoded.rgba)?), Some(model))
+        } else if let Some(skin_id) = skin_metadata.active_offline_default_skin_id.as_deref() {
+            let bytes = DEFAULT_GAME_SKINS
+                .iter()
+                .find_map(|(id, bytes)| (*id == skin_id).then_some(*bytes))
+                .ok_or_else(|| "The selected bundled default skin is unavailable.".to_string())?;
+            let decoded = decode_skin_png(bytes)?;
+            (
+                Some(encode_skin_png(&decoded.rgba)?),
+                Some(infer_skin_model(&decoded.rgba)),
+            )
+        } else {
+            (None, None)
         };
-        (Some(encode_skin_png(&decoded.rgba)?), Some(model))
-    } else if let Some(skin_id) = skin_metadata.active_offline_default_skin_id.as_deref() {
-        let bytes = DEFAULT_GAME_SKINS
-            .iter()
-            .find_map(|(id, bytes)| (*id == skin_id).then_some(*bytes))
-            .ok_or_else(|| "The selected bundled default skin is unavailable.".to_string())?;
-        let decoded = decode_skin_png(bytes)?;
-        (
-            Some(encode_skin_png(&decoded.rgba)?),
-            Some(infer_skin_model(&decoded.rgba)),
-        )
-    } else {
-        (None, None)
-    };
 
     if skin_png.is_none() {
         return Ok(None);
@@ -1232,9 +1239,10 @@ fn validate_cape_metadata(metadata: &CapeMetadata) -> Result<(), String> {
         return Err("Cape library metadata contains an unknown active official cape.".to_string());
     }
     if metadata.selected_cape_id != "system:no-cape"
-        && !metadata.official_capes.iter().any(|cape| {
-            metadata.selected_cape_id == format!("official:{}", cape.id)
-        })
+        && !metadata
+            .official_capes
+            .iter()
+            .any(|cape| metadata.selected_cape_id == format!("official:{}", cape.id))
     {
         return Err("Cape library metadata refers to a cape that no longer exists.".to_string());
     }
@@ -1304,16 +1312,21 @@ fn remove_unowned_cape_assets(directory: &Path, metadata: &CapeMetadata) -> Resu
         .map(|cape| cape.sha256.as_str())
         .collect::<std::collections::HashSet<_>>();
     for entry in entries {
-        let entry = entry.map_err(|error| format!("Unable to inspect cached cape images: {error}"))?;
+        let entry =
+            entry.map_err(|error| format!("Unable to inspect cached cape images: {error}"))?;
         let path = entry.path();
         let is_png = path
             .extension()
             .and_then(|extension| extension.to_str())
             .is_some_and(|extension| extension.eq_ignore_ascii_case("png"));
-        let digest = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+        let digest = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or_default();
         if is_png && !referenced.contains(digest) {
-            fs::remove_file(path)
-                .map_err(|error| format!("Unable to remove a legacy imported cape image: {error}"))?;
+            fs::remove_file(path).map_err(|error| {
+                format!("Unable to remove a legacy imported cape image: {error}")
+            })?;
         }
     }
     Ok(())
@@ -1418,7 +1431,9 @@ fn validate_metadata(metadata: &SkinMetadata) -> Result<(), String> {
                 hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit())
             })
     {
-        return Err("Skin library metadata contains an invalid active Minecraft default skin.".to_string());
+        return Err(
+            "Skin library metadata contains an invalid active Minecraft default skin.".to_string(),
+        );
     }
     Ok(())
 }
@@ -1490,7 +1505,9 @@ fn prune_invalid_offline_skin_assets(
         .map(|skin| skin.id.clone())
         .collect();
     let previous_skin_count = metadata.skins.len();
-    metadata.skins.retain(|skin| valid_saved_ids.contains(&skin.id));
+    metadata
+        .skins
+        .retain(|skin| valid_saved_ids.contains(&skin.id));
     let mut changed = metadata.skins.len() != previous_skin_count;
 
     if metadata
@@ -1560,8 +1577,10 @@ fn reconcile_offline_skin_assignment<R: RngCore + ?Sized>(
         return Ok(false);
     }
 
-    let valid_default_skin_ids: HashSet<_> = valid_default_skin_ids(default_skins).into_iter().collect();
-    let mut changed = prune_invalid_offline_skin_assets(directory, metadata, &valid_default_skin_ids);
+    let valid_default_skin_ids: HashSet<_> =
+        valid_default_skin_ids(default_skins).into_iter().collect();
+    let mut changed =
+        prune_invalid_offline_skin_assets(directory, metadata, &valid_default_skin_ids);
     let saved_skin_ids: HashSet<_> = metadata.skins.iter().map(|skin| skin.id.clone()).collect();
 
     let selected_is_valid = assignment_is_valid(
@@ -1607,8 +1626,8 @@ fn reconcile_offline_skin_assignment<R: RngCore + ?Sized>(
         return Ok(true);
     }
 
-    let selected_default_skin_id = choose_random_default_skin(default_skins, rng)
-        .unwrap_or("default-steve");
+    let selected_default_skin_id =
+        choose_random_default_skin(default_skins, rng).unwrap_or("default-steve");
     set_offline_skin_as_applied(metadata, None, Some(selected_default_skin_id))?;
     changed = true;
     Ok(changed)
@@ -1628,7 +1647,8 @@ where
     {
         let _library_guard = lock_skin_library()?;
         let mut metadata = read_metadata(directory)?;
-        let repaired = prune_invalid_offline_skin_assets(directory, &mut metadata, &valid_default_ids);
+        let repaired =
+            prune_invalid_offline_skin_assets(directory, &mut metadata, &valid_default_ids);
         if has_valid_offline_skin_assignment(&metadata, &valid_default_ids) {
             let reconciled = reconcile_offline_skin_assignment(
                 directory,
@@ -1656,7 +1676,8 @@ where
         let imported = {
             let _library_guard = lock_skin_library()?;
             let mut metadata = read_metadata(directory)?;
-            let repaired = prune_invalid_offline_skin_assets(directory, &mut metadata, &valid_default_ids);
+            let repaired =
+                prune_invalid_offline_skin_assets(directory, &mut metadata, &valid_default_ids);
             if has_valid_offline_skin_assignment(&metadata, &valid_default_ids) {
                 let reconciled = reconcile_offline_skin_assignment(
                     directory,
@@ -1886,16 +1907,14 @@ fn find_matching_skin<'a>(
     rgba: &[u8],
     model: SkinModel,
 ) -> Result<Option<&'a StoredSkin>, String> {
-    let candidates = metadata
-        .skins
-        .iter()
-        .filter(|skin| skin.model == model)
-        .chain(
-            metadata
-                .skins
-                .iter()
-                .filter(|skin| skin.model == SkinModel::AutoDetect && model != SkinModel::AutoDetect),
-        );
+    let candidates =
+        metadata
+            .skins
+            .iter()
+            .filter(|skin| skin.model == model)
+            .chain(metadata.skins.iter().filter(|skin| {
+                skin.model == SkinModel::AutoDetect && model != SkinModel::AutoDetect
+            }));
     for skin in candidates {
         let bytes = fs::read(asset_path(directory, skin)?)
             .map_err(|_| format!("Unable to verify saved skin '{}'.", skin.name))?;
@@ -2227,9 +2246,14 @@ fn set_saved_skin_model(
         .position(|skin| skin.id == skin_id)
         .ok_or_else(|| "The saved skin no longer exists in this profile.".to_string())?;
     let digest = &metadata.skins[index].sha256;
-    if metadata.skins.iter().enumerate().any(|(other_index, skin)| {
-        other_index != index && skin.sha256 == *digest && skin.model == model
-    }) {
+    if metadata
+        .skins
+        .iter()
+        .enumerate()
+        .any(|(other_index, skin)| {
+            other_index != index && skin.sha256 == *digest && skin.model == model
+        })
+    {
         return Err("Another saved copy of this texture already uses that model type.".to_string());
     }
     metadata.skins[index].model = model;
@@ -2340,7 +2364,9 @@ pub async fn prepare_mosaicary_skin_import(skin_id: String) -> Result<SkinFilePr
     validate_mosaicary_skin_id(&skin_id)?;
     let client = minecraft_client()?;
     let response = client
-        .get(format!("https://mosaicary.com/api/skins/{skin_id}.png?for=view"))
+        .get(format!(
+            "https://mosaicary.com/api/skins/{skin_id}.png?for=view"
+        ))
         .header(reqwest::header::ACCEPT, "image/png")
         .send()
         .await
@@ -2349,7 +2375,9 @@ pub async fn prepare_mosaicary_skin_import(skin_id: String) -> Result<SkinFilePr
         return Err("This Mosaicary skin is no longer available.".to_string());
     }
     if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err("Mosaicary is limiting skin requests. Wait a moment and try again.".to_string());
+        return Err(
+            "Mosaicary is limiting skin requests. Wait a moment and try again.".to_string(),
+        );
     }
     if !response.status().is_success() {
         return Err(format!(
@@ -2409,7 +2437,11 @@ pub fn import_skin(
             metadata.selected_default_skin_id = None;
         }
         if let Some(source) = attribution {
-            if let Some(existing) = metadata.skins.iter_mut().find(|skin| skin.id == existing_id) {
+            if let Some(existing) = metadata
+                .skins
+                .iter_mut()
+                .find(|skin| skin.id == existing_id)
+            {
                 existing.attribution = Some(source);
             }
         }
@@ -2612,7 +2644,11 @@ pub fn apply_offline_skin(
         }
         _ => return Err("Choose one skin to apply locally.".to_string()),
     }
-    set_offline_skin_as_applied(&mut metadata, skin_id.as_deref(), default_skin_id.as_deref())?;
+    set_offline_skin_as_applied(
+        &mut metadata,
+        skin_id.as_deref(),
+        default_skin_id.as_deref(),
+    )?;
     write_metadata(&directory, &metadata)?;
     drop(_library_guard);
     list_skins(app, account_id)
@@ -2706,11 +2742,7 @@ pub fn list_capes(app: tauri::AppHandle, account_id: String) -> Result<CapeLibra
     let _library_guard = lock_skin_library()?;
     let directory = cape_directory(&app, &account_id)?;
     let mut metadata = read_cape_metadata(&directory)?;
-    if metadata
-        .official_profile_id
-        .as_deref()
-        != Some(expected_profile_id.as_str())
-    {
+    if metadata.official_profile_id.as_deref() != Some(expected_profile_id.as_str()) {
         metadata = CapeMetadata::default();
     }
     let mut capes = Vec::with_capacity(metadata.official_capes.len());
@@ -2925,9 +2957,9 @@ fn apply_official_cape_sync<T>(
     let (official_capes, active_official_cape_id, synced_at) = result?;
     let keep_selection = metadata.official_synced_at.is_some()
         && (metadata.selected_cape_id == "system:no-cape"
-            || official_capes.iter().any(|cape| {
-                metadata.selected_cape_id == format!("official:{}", cape.id)
-            }));
+            || official_capes
+                .iter()
+                .any(|cape| metadata.selected_cape_id == format!("official:{}", cape.id)));
     let previous_selection = metadata.selected_cape_id.clone();
     metadata.official_capes = official_capes;
     metadata.active_official_cape_id = active_official_cape_id.clone();
@@ -3312,8 +3344,7 @@ fn set_active_minecraft_default_skin(
     match (skin_id, rgba) {
         (Some(skin_id), Some(rgba)) if is_default_skin_id(skin_id) => {
             metadata.active_minecraft_default_skin_id = Some(skin_id.to_string());
-            metadata.active_minecraft_default_skin_sha256 =
-                Some(hex::encode(Sha256::digest(rgba)));
+            metadata.active_minecraft_default_skin_sha256 = Some(hex::encode(Sha256::digest(rgba)));
         }
         (None, None) => {
             metadata.active_minecraft_default_skin_id = None;
@@ -3512,7 +3543,8 @@ pub async fn apply_minecraft_default_skin(
                 .await
                 .map_err(|_| "Unable to contact Minecraft to apply this skin.".to_string())?;
             validate_skin_upload_response(&response)?;
-            let refreshed = active_minecraft_skin_preview(&client, &token, &expected_profile_id).await?;
+            let refreshed =
+                active_minecraft_skin_preview(&client, &token, &expected_profile_id).await?;
             confirmed_uploaded_skin(&decoded.rgba, model, refreshed)
         },
     )
@@ -3538,33 +3570,35 @@ fn now_millis() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        active_official_cape_id, apply_official_cape_sync, asset_path, build_cape_change_request,
-        build_skin_upload_request, canonical_minecraft_cape_id, confirmed_uploaded_skin,
-        convert_legacy_skin, decode_skin_png, encode_skin_png, find_default_elytra_texture,
-        find_duplicate_skin, find_matching_skin,
-        infer_skin_model, is_default_skin_id, make_head_thumbnail, matching_default_skin_id, metadata_path, minecraft_skin_variant,
-        official_minecraft_texture_url, parse_minecraft_profile_lookup,
-        parse_minecraft_texture, profile_directory_name, cape_metadata_path, read_cape_metadata,
-        read_metadata,
-        remove_legacy_offline_cape_storage, remove_unowned_cape_assets,
-        active_minecraft_default_skin_id, previous_skin_for_persistence, save_previous_skin_then_apply, save_profile_skin_to_directory,
-        choose_random_default_skin, clear_removed_active_skin, reconcile_offline_skin_assignment,
-        fetch_public_minecraft_skin, initialize_offline_skin_with_lookup, PublicMinecraftSkin,
-        resolved_skin_model,
-        set_active_offline_skin, set_offline_skin_as_applied, set_saved_skin_model,
-        set_selected_official_cape, set_selected_skin, valid_default_skin_ids,
-        valid_cape_texture_url,
-        valid_minecraft_skin_url,
-        set_active_minecraft_default_skin, should_persist_minecraft_skin,
-        validate_cape_metadata, validate_cape_png, validate_metadata, validate_minecraft_username,
+        active_minecraft_default_skin_id, active_official_cape_id, apply_official_cape_sync,
+        asset_path, build_cape_change_request, build_skin_upload_request,
+        canonical_minecraft_cape_id, cape_metadata_path, choose_random_default_skin,
+        clear_removed_active_skin, confirmed_uploaded_skin, convert_legacy_skin, decode_skin_png,
+        encode_skin_png, fetch_public_minecraft_skin, find_default_elytra_texture,
+        find_duplicate_skin, find_matching_skin, infer_skin_model,
+        initialize_offline_skin_with_lookup, is_default_skin_id, make_head_thumbnail,
+        matching_default_skin_id, metadata_path, minecraft_skin_variant,
+        official_minecraft_texture_url, parse_minecraft_profile_lookup, parse_minecraft_texture,
+        previous_skin_for_persistence, profile_directory_name, read_cape_metadata, read_metadata,
+        reconcile_offline_skin_assignment, remove_legacy_offline_cape_storage,
+        remove_unowned_cape_assets, resolved_skin_model, save_previous_skin_then_apply,
+        save_profile_skin_to_directory, set_active_minecraft_default_skin, set_active_offline_skin,
+        set_offline_skin_as_applied, set_saved_skin_model, set_selected_official_cape,
+        set_selected_skin, should_persist_minecraft_skin, valid_cape_texture_url,
+        valid_default_skin_ids, valid_minecraft_skin_url, validate_cape_metadata,
+        validate_cape_png, validate_metadata, validate_minecraft_username,
         validate_mosaicary_skin_id, validate_skin_attribution, validate_skin_name,
-        validate_skin_upload_status, write_cape_metadata, write_metadata, CapeMetadata, MinecraftProfileCapeResponse,
-        MinecraftProfileResponse, MinecraftSkinPreview, SkinAttribution, SkinAttributionProvider, SkinMetadata, SkinModel, SkinOrigin,
-        StoredOfficialCape, StoredSkin, DEFAULT_GAME_SKINS,
+        validate_skin_upload_status, write_cape_metadata, write_metadata, CapeMetadata,
+        MinecraftProfileCapeResponse, MinecraftProfileResponse, MinecraftSkinPreview,
+        PublicMinecraftSkin, SkinAttribution, SkinAttributionProvider, SkinMetadata, SkinModel,
+        SkinOrigin, StoredOfficialCape, StoredSkin, DEFAULT_GAME_SKINS,
     };
     use base64::{engine::general_purpose::STANDARD, Engine};
     use png::{BitDepth, ColorType, Encoder};
-    use rand::{rngs::{mock::StepRng, StdRng}, SeedableRng};
+    use rand::{
+        rngs::{mock::StepRng, StdRng},
+        SeedableRng,
+    };
     use sha2::{Digest, Sha256};
     use std::fs;
     use std::io::{Cursor, Read};
@@ -3593,7 +3627,9 @@ mod tests {
         super::encode_skin_png(&rgba).unwrap()
     }
 
-    async fn mock_profile_service(responses: Vec<(u16, String)>) -> (String, tokio::task::JoinHandle<()>) {
+    async fn mock_profile_service(
+        responses: Vec<(u16, String)>,
+    ) -> (String, tokio::task::JoinHandle<()>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let task = tokio::spawn(async move {
@@ -3748,7 +3784,8 @@ mod tests {
 
     #[test]
     fn legacy_offline_cape_cleanup_preserves_skin_library_files() {
-        let directory = std::env::temp_dir().join(format!("fable-offline-cape-cleanup-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-offline-cape-cleanup-{}", Uuid::new_v4()));
         let cape_directory = directory.join("capes").join("assets");
         let skin_directory = directory.join("assets");
         fs::create_dir_all(&cape_directory).unwrap();
@@ -3759,7 +3796,10 @@ mod tests {
         remove_legacy_offline_cape_storage(&directory);
 
         assert!(!directory.join("capes").exists());
-        assert_eq!(fs::read(skin_directory.join("skin.png")).unwrap(), b"saved skin");
+        assert_eq!(
+            fs::read(skin_directory.join("skin.png")).unwrap(),
+            b"saved skin"
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -3969,8 +4009,16 @@ mod tests {
         let preview_id = "00000000-0000-0000-0000-000000000002";
         let mut metadata = CapeMetadata {
             official_capes: vec![
-                StoredOfficialCape { id: active_id.to_string(), name: "Active".to_string(), sha256: "a".repeat(64) },
-                StoredOfficialCape { id: preview_id.to_string(), name: "Preview".to_string(), sha256: "b".repeat(64) },
+                StoredOfficialCape {
+                    id: active_id.to_string(),
+                    name: "Active".to_string(),
+                    sha256: "a".repeat(64),
+                },
+                StoredOfficialCape {
+                    id: preview_id.to_string(),
+                    name: "Preview".to_string(),
+                    sha256: "b".repeat(64),
+                },
             ],
             selected_cape_id: format!("official:{active_id}"),
             active_official_cape_id: Some(active_id.to_string()),
@@ -3978,7 +4026,8 @@ mod tests {
             ..CapeMetadata::default()
         };
 
-        set_selected_official_cape(&mut metadata, &format!("official:{preview_id}"), profile_id).unwrap();
+        set_selected_official_cape(&mut metadata, &format!("official:{preview_id}"), profile_id)
+            .unwrap();
         assert_eq!(metadata.selected_cape_id, format!("official:{preview_id}"));
         assert_eq!(metadata.active_official_cape_id.as_deref(), Some(active_id));
     }
@@ -4018,7 +4067,8 @@ mod tests {
 
     #[test]
     fn legacy_custom_capes_are_removed_without_changing_official_cache_entries() {
-        let directory = std::env::temp_dir().join(format!("fable-cape-migration-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-cape-migration-{}", Uuid::new_v4()));
         let digest = "b".repeat(64);
         let asset_directory = directory.join("assets");
         fs::create_dir_all(&asset_directory).unwrap();
@@ -4307,7 +4357,8 @@ mod tests {
 
     #[test]
     fn active_profile_texture_matches_auto_detect_saved_skin_by_pixels() {
-        let directory = std::env::temp_dir().join(format!("fable-auto-skin-match-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-auto-skin-match-{}", Uuid::new_v4()));
         let decoded = decode_skin_png(&solid_skin(0, 0, 255)).unwrap();
         let saved_id = save_profile_skin_to_directory(
             &directory,
@@ -4327,7 +4378,8 @@ mod tests {
 
     #[test]
     fn saved_model_edit_preserves_skin_asset_identity_and_attribution() {
-        let directory = std::env::temp_dir().join(format!("fable-skin-model-edit-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-skin-model-edit-{}", Uuid::new_v4()));
         let decoded = decode_skin_png(&solid_skin(0, 0, 255)).unwrap();
         let skin_id = save_profile_skin_to_directory(
             &directory,
@@ -4338,7 +4390,11 @@ mod tests {
         )
         .unwrap();
         let mut metadata = read_metadata(&directory).unwrap();
-        let skin = metadata.skins.iter_mut().find(|skin| skin.id == skin_id).unwrap();
+        let skin = metadata
+            .skins
+            .iter_mut()
+            .find(|skin| skin.id == skin_id)
+            .unwrap();
         skin.attribution = Some(SkinAttribution {
             provider: SkinAttributionProvider::Mosaicary,
             name: Some("Artist".to_string()),
@@ -4350,7 +4406,15 @@ mod tests {
         metadata.selected_skin_id = Some(skin_id.clone());
         metadata.active_offline_skin_id = Some(skin_id.clone());
         write_metadata(&directory, &metadata).unwrap();
-        let asset_path = asset_path(&directory, metadata.skins.iter().find(|skin| skin.id == skin_id).unwrap()).unwrap();
+        let asset_path = asset_path(
+            &directory,
+            metadata
+                .skins
+                .iter()
+                .find(|skin| skin.id == skin_id)
+                .unwrap(),
+        )
+        .unwrap();
         let original_png = fs::read(&asset_path).unwrap();
 
         set_saved_skin_model(&mut metadata, &skin_id, SkinModel::Slim).unwrap();
@@ -4360,11 +4424,22 @@ mod tests {
         let saved = read_metadata(&directory).unwrap();
         let skin = saved.skins.iter().find(|skin| skin.id == skin_id).unwrap();
         assert_eq!(skin.model, SkinModel::Slim);
-        assert_eq!(skin.attribution.as_ref().and_then(|credit| credit.author.as_deref()), Some("Artist"));
+        assert_eq!(
+            skin.attribution
+                .as_ref()
+                .and_then(|credit| credit.author.as_deref()),
+            Some("Artist")
+        );
         assert_eq!(saved.selected_skin_id.as_deref(), Some(skin_id.as_str()));
-        assert_eq!(saved.active_offline_skin_id.as_deref(), Some(skin_id.as_str()));
+        assert_eq!(
+            saved.active_offline_skin_id.as_deref(),
+            Some(skin_id.as_str())
+        );
         assert_eq!(fs::read(asset_path).unwrap(), original_png);
-        assert_eq!(resolved_skin_model(SkinModel::Slim, &decoded.rgba), SkinModel::Slim);
+        assert_eq!(
+            resolved_skin_model(SkinModel::Slim, &decoded.rgba),
+            SkinModel::Slim
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -4409,7 +4484,10 @@ mod tests {
         for (skin_id, bytes) in DEFAULT_GAME_SKINS {
             let decoded = decode_skin_png(bytes).unwrap();
             let model = infer_skin_model(&decoded.rgba);
-            assert_eq!(matching_default_skin_id(&decoded.rgba, model).as_deref(), Some(skin_id));
+            assert_eq!(
+                matching_default_skin_id(&decoded.rgba, model).as_deref(),
+                Some(skin_id)
+            );
         }
     }
 
@@ -4447,12 +4525,8 @@ mod tests {
             .unwrap();
         let decoded = decode_skin_png(bytes).unwrap();
         let mut metadata = SkinMetadata::default();
-        set_active_minecraft_default_skin(
-            &mut metadata,
-            Some("default-alex"),
-            Some(&decoded.rgba),
-        )
-        .unwrap();
+        set_active_minecraft_default_skin(&mut metadata, Some("default-alex"), Some(&decoded.rgba))
+            .unwrap();
 
         assert_eq!(
             active_minecraft_default_skin_id(&metadata, &decoded.rgba).as_deref(),
@@ -4460,7 +4534,10 @@ mod tests {
         );
         let mut changed_texture = decoded.rgba.clone();
         changed_texture[0] ^= 1;
-        assert_eq!(active_minecraft_default_skin_id(&metadata, &changed_texture), None);
+        assert_eq!(
+            active_minecraft_default_skin_id(&metadata, &changed_texture),
+            None
+        );
 
         set_active_minecraft_default_skin(&mut metadata, None, None).unwrap();
         assert_eq!(metadata.active_minecraft_default_skin_id, None);
@@ -4469,7 +4546,8 @@ mod tests {
 
     #[test]
     fn new_offline_account_receives_a_valid_default_and_reload_keeps_it() {
-        let directory = std::env::temp_dir().join(format!("fable-offline-initial-skin-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-offline-initial-skin-{}", Uuid::new_v4()));
         fs::create_dir_all(&directory).unwrap();
         let mut metadata = SkinMetadata::default();
         let mut rng = StdRng::seed_from_u64(17);
@@ -4486,7 +4564,10 @@ mod tests {
         assert!(DEFAULT_GAME_SKINS
             .iter()
             .any(|(id, bytes)| *id == selected && decode_skin_png(bytes).is_ok()));
-        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some(selected));
+        assert_eq!(
+            metadata.active_offline_default_skin_id.as_deref(),
+            Some(selected)
+        );
 
         write_metadata(&directory, &metadata).unwrap();
         let mut reloaded = read_metadata(&directory).unwrap();
@@ -4499,7 +4580,10 @@ mod tests {
         )
         .unwrap());
         assert_eq!(reloaded.selected_default_skin_id.as_deref(), Some(selected));
-        assert_eq!(reloaded.active_offline_default_skin_id.as_deref(), Some(selected));
+        assert_eq!(
+            reloaded.active_offline_default_skin_id.as_deref(),
+            Some(selected)
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -4510,7 +4594,10 @@ mod tests {
         let expected = available[14 % available.len()];
         let mut rng = StepRng::new(14, 0);
 
-        assert_eq!(choose_random_default_skin(&DEFAULT_GAME_SKINS, &mut rng), Some(expected));
+        assert_eq!(
+            choose_random_default_skin(&DEFAULT_GAME_SKINS, &mut rng),
+            Some(expected)
+        );
         assert_ne!(expected, "default-steve");
     }
 
@@ -4529,12 +4616,16 @@ mod tests {
         let mut rng = StepRng::new(0, 0);
 
         assert_eq!(valid_default_skin_ids(&candidates), vec!["default-zuri"]);
-        assert_eq!(choose_random_default_skin(&candidates, &mut rng), Some("default-zuri"));
+        assert_eq!(
+            choose_random_default_skin(&candidates, &mut rng),
+            Some("default-zuri")
+        );
     }
 
     #[test]
     fn valid_saved_and_explicit_skin_assignments_are_never_replaced() {
-        let directory = std::env::temp_dir().join(format!("fable-offline-preserved-skin-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-offline-preserved-skin-{}", Uuid::new_v4()));
         fs::create_dir_all(directory.join("assets")).unwrap();
         let saved_id = save_profile_skin_to_directory(
             &directory,
@@ -4556,8 +4647,14 @@ mod tests {
             &mut rng,
         )
         .unwrap());
-        assert_eq!(metadata.selected_skin_id.as_deref(), Some(saved_id.as_str()));
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(saved_id.as_str()));
+        assert_eq!(
+            metadata.selected_skin_id.as_deref(),
+            Some(saved_id.as_str())
+        );
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(saved_id.as_str())
+        );
 
         metadata.selected_skin_id = None;
         metadata.active_offline_skin_id = None;
@@ -4571,15 +4668,22 @@ mod tests {
             &mut rng,
         )
         .unwrap());
-        assert_eq!(metadata.selected_default_skin_id.as_deref(), Some("default-alex"));
-        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-zuri"));
+        assert_eq!(
+            metadata.selected_default_skin_id.as_deref(),
+            Some("default-alex")
+        );
+        assert_eq!(
+            metadata.active_offline_default_skin_id.as_deref(),
+            Some("default-zuri")
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn missing_or_corrupt_saved_assets_are_removed_and_recovered() {
         for write_corrupt_asset in [false, true] {
-            let directory = std::env::temp_dir().join(format!("fable-offline-invalid-skin-{}", Uuid::new_v4()));
+            let directory =
+                std::env::temp_dir().join(format!("fable-offline-invalid-skin-{}", Uuid::new_v4()));
             fs::create_dir_all(directory.join("assets")).unwrap();
             let corrupt_bytes = [0, 1, 2, 3];
             let skin = StoredSkin {
@@ -4587,7 +4691,11 @@ mod tests {
                 name: "Unavailable".to_string(),
                 model: SkinModel::Classic,
                 imported_at: 1,
-                sha256: if write_corrupt_asset { hex::encode(Sha256::digest(corrupt_bytes)) } else { "f".repeat(64) },
+                sha256: if write_corrupt_asset {
+                    hex::encode(Sha256::digest(corrupt_bytes))
+                } else {
+                    "f".repeat(64)
+                },
                 origin: SkinOrigin::Imported,
                 attribution: None,
             };
@@ -4614,21 +4722,34 @@ mod tests {
             assert!(metadata.selected_skin_id.is_none());
             assert!(metadata.active_offline_skin_id.is_none());
             assert!(metadata.selected_default_skin_id.is_some());
-            assert_eq!(metadata.selected_default_skin_id, metadata.active_offline_default_skin_id);
+            assert_eq!(
+                metadata.selected_default_skin_id,
+                metadata.active_offline_default_skin_id
+            );
             fs::remove_dir_all(directory).unwrap();
         }
     }
 
     #[test]
     fn empty_default_collection_uses_steve_and_microsoft_skin_state_is_unchanged() {
-        let directory = std::env::temp_dir().join(format!("fable-offline-fallback-skin-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-offline-fallback-skin-{}", Uuid::new_v4()));
         fs::create_dir_all(&directory).unwrap();
         let mut metadata = SkinMetadata::default();
         let mut rng = StdRng::seed_from_u64(59);
 
-        assert!(reconcile_offline_skin_assignment(&directory, &mut metadata, true, &[], &mut rng).unwrap());
-        assert_eq!(metadata.selected_default_skin_id.as_deref(), Some("default-steve"));
-        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-steve"));
+        assert!(
+            reconcile_offline_skin_assignment(&directory, &mut metadata, true, &[], &mut rng)
+                .unwrap()
+        );
+        assert_eq!(
+            metadata.selected_default_skin_id.as_deref(),
+            Some("default-steve")
+        );
+        assert_eq!(
+            metadata.active_offline_default_skin_id.as_deref(),
+            Some("default-steve")
+        );
 
         let mut unchanged = SkinMetadata::default();
         assert!(!reconcile_offline_skin_assignment(
@@ -4649,7 +4770,8 @@ mod tests {
         let first = profile_directory_name("offline-account-one");
         let second = profile_directory_name("offline-account-two");
         assert_ne!(first, second);
-        let root = std::env::temp_dir().join(format!("fable-offline-account-skins-{}", Uuid::new_v4()));
+        let root =
+            std::env::temp_dir().join(format!("fable-offline-account-skins-{}", Uuid::new_v4()));
         let first_directory = root.join(first);
         let second_directory = root.join(second);
         fs::create_dir_all(&first_directory).unwrap();
@@ -4678,32 +4800,47 @@ mod tests {
             &mut rng,
         )
         .unwrap());
-        assert_eq!(first_metadata.selected_default_skin_id.as_deref(), Some("default-alex"));
-        assert_eq!(second_metadata.selected_default_skin_id, second_metadata.active_offline_default_skin_id);
+        assert_eq!(
+            first_metadata.selected_default_skin_id.as_deref(),
+            Some("default-alex")
+        );
+        assert_eq!(
+            second_metadata.selected_default_skin_id,
+            second_metadata.active_offline_default_skin_id
+        );
         write_metadata(&first_directory, &first_metadata).unwrap();
         write_metadata(&second_directory, &second_metadata).unwrap();
         let first_reloaded = read_metadata(&first_directory).unwrap();
         let second_reloaded = read_metadata(&second_directory).unwrap();
-        assert_eq!(first_reloaded.selected_default_skin_id.as_deref(), Some("default-alex"));
-        assert_eq!(first_reloaded.active_offline_default_skin_id.as_deref(), Some("default-alex"));
-        assert_eq!(second_reloaded.selected_default_skin_id, second_metadata.selected_default_skin_id);
-        assert_eq!(second_reloaded.active_offline_default_skin_id, second_metadata.active_offline_default_skin_id);
+        assert_eq!(
+            first_reloaded.selected_default_skin_id.as_deref(),
+            Some("default-alex")
+        );
+        assert_eq!(
+            first_reloaded.active_offline_default_skin_id.as_deref(),
+            Some("default-alex")
+        );
+        assert_eq!(
+            second_reloaded.selected_default_skin_id,
+            second_metadata.selected_default_skin_id
+        );
+        assert_eq!(
+            second_reloaded.active_offline_default_skin_id,
+            second_metadata.active_offline_default_skin_id
+        );
         fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test]
     async fn existing_public_profile_skin_is_imported_and_assigned_to_the_offline_account() {
-        let directory = std::env::temp_dir().join(format!("fable-public-skin-import-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-public-skin-import-{}", Uuid::new_v4()));
         fs::create_dir_all(&directory).unwrap();
         let mut rng = StdRng::seed_from_u64(101);
         let texture = solid_skin(20, 40, 60);
         let responses = public_skin_responses();
         let lookup = Box::pin(async move {
-            let (candidate, server) = mock_public_skin_lookup(
-                responses,
-                texture,
-            )
-            .await;
+            let (candidate, server) = mock_public_skin_lookup(responses, texture).await;
             server.await.unwrap();
             Ok(candidate)
         });
@@ -4721,10 +4858,17 @@ mod tests {
         let metadata = read_metadata(&directory).unwrap();
         assert_eq!(metadata.skins.len(), 1);
         let assigned_id = metadata.selected_skin_id.as_deref().unwrap();
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(assigned_id));
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(assigned_id)
+        );
         assert!(metadata.selected_default_skin_id.is_none());
         assert!(metadata.active_offline_default_skin_id.is_none());
-        let assigned = metadata.skins.iter().find(|skin| skin.id == assigned_id).unwrap();
+        let assigned = metadata
+            .skins
+            .iter()
+            .find(|skin| skin.id == assigned_id)
+            .unwrap();
         assert_eq!(assigned.name, "Dream skin");
         assert_eq!(assigned.model, SkinModel::Slim);
         assert_eq!(assigned.origin, SkinOrigin::Imported);
@@ -4742,13 +4886,17 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(read_metadata(&directory).unwrap().selected_skin_id, reloaded.selected_skin_id);
+        assert_eq!(
+            read_metadata(&directory).unwrap().selected_skin_id,
+            reloaded.selected_skin_id
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
     async fn absent_profile_skin_and_lookup_failure_fall_back_to_a_bundled_default() {
-        let directory = std::env::temp_dir().join(format!("fable-public-skin-fallback-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-public-skin-fallback-{}", Uuid::new_v4()));
         fs::create_dir_all(&directory).unwrap();
         let profile_id = "0123456789abcdef0123456789abcdef";
         let profile = serde_json::json!({ "id": profile_id, "name": "Dream" }).to_string();
@@ -4797,12 +4945,18 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(read_metadata(&directory).unwrap().selected_default_skin_id, metadata.selected_default_skin_id);
+        assert_eq!(
+            read_metadata(&directory).unwrap().selected_default_skin_id,
+            metadata.selected_default_skin_id
+        );
         fs::remove_dir_all(directory).unwrap();
 
-        let timeout_directory = std::env::temp_dir().join(format!("fable-public-skin-timeout-{}", Uuid::new_v4()));
+        let timeout_directory =
+            std::env::temp_dir().join(format!("fable-public-skin-timeout-{}", Uuid::new_v4()));
         fs::create_dir_all(&timeout_directory).unwrap();
-        let timed_out = Box::pin(std::future::pending::<Result<Option<PublicMinecraftSkin>, String>>());
+        let timed_out = Box::pin(std::future::pending::<
+            Result<Option<PublicMinecraftSkin>, String>,
+        >());
         let mut timeout_rng = StdRng::seed_from_u64(108);
         initialize_offline_skin_with_lookup(
             &timeout_directory,
@@ -4813,13 +4967,17 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(read_metadata(&timeout_directory).unwrap().selected_default_skin_id.is_some());
+        assert!(read_metadata(&timeout_directory)
+            .unwrap()
+            .selected_default_skin_id
+            .is_some());
         fs::remove_dir_all(timeout_directory).unwrap();
     }
 
     #[tokio::test]
     async fn missing_profile_and_lookup_timeout_fall_back_without_blocking() {
-        let directory = std::env::temp_dir().join(format!("fable-missing-profile-fallback-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-missing-profile-fallback-{}", Uuid::new_v4()));
         fs::create_dir_all(&directory).unwrap();
         let (base, server) = mock_profile_service(vec![(404, String::new())]).await;
         let client = reqwest::Client::new();
@@ -4843,7 +5001,10 @@ mod tests {
         .await
         .unwrap();
         server.await.unwrap();
-        assert!(read_metadata(&directory).unwrap().selected_default_skin_id.is_some());
+        assert!(read_metadata(&directory)
+            .unwrap()
+            .selected_default_skin_id
+            .is_some());
 
         let timed_out = Box::pin(std::future::pending::<
             Result<Option<PublicMinecraftSkin>, String>,
@@ -4858,13 +5019,17 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(read_metadata(&directory).unwrap().selected_default_skin_id.is_some());
+        assert!(read_metadata(&directory)
+            .unwrap()
+            .selected_default_skin_id
+            .is_some());
         fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
     async fn profile_service_rate_limit_falls_back_to_a_default_skin() {
-        let directory = std::env::temp_dir().join(format!("fable-profile-rate-limit-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-profile-rate-limit-{}", Uuid::new_v4()));
         fs::create_dir_all(&directory).unwrap();
         let (base, server) = mock_profile_service(vec![(429, String::new())]).await;
         let client = reqwest::Client::new();
@@ -4897,7 +5062,8 @@ mod tests {
 
     #[tokio::test]
     async fn an_existing_valid_account_skin_skips_lookup_and_duplicate_imports_reuse_it() {
-        let directory = std::env::temp_dir().join(format!("fable-existing-skin-priority-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-existing-skin-priority-{}", Uuid::new_v4()));
         fs::create_dir_all(directory.join("assets")).unwrap();
         let rgba = decode_skin_png(&solid_skin(70, 80, 90)).unwrap().rgba;
         let existing_id = save_profile_skin_to_directory(
@@ -4924,7 +5090,13 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(read_metadata(&directory).unwrap().selected_skin_id.as_deref(), Some(existing_id.as_str()));
+        assert_eq!(
+            read_metadata(&directory)
+                .unwrap()
+                .selected_skin_id
+                .as_deref(),
+            Some(existing_id.as_str())
+        );
 
         let duplicate = PublicMinecraftSkin {
             profile_name: "Dream".to_string(),
@@ -4945,13 +5117,17 @@ mod tests {
         .unwrap();
         let metadata = read_metadata(&directory).unwrap();
         assert_eq!(metadata.skins.len(), 1);
-        assert_eq!(metadata.selected_skin_id.as_deref(), Some(existing_id.as_str()));
+        assert_eq!(
+            metadata.selected_skin_id.as_deref(),
+            Some(existing_id.as_str())
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
     async fn concurrent_public_skin_results_for_one_account_are_deduplicated() {
-        let directory = std::env::temp_dir().join(format!("fable-concurrent-public-skins-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-concurrent-public-skins-{}", Uuid::new_v4()));
         fs::create_dir_all(&directory).unwrap();
         let first_rgba = decode_skin_png(&solid_skin(31, 42, 53)).unwrap().rgba;
         let second_rgba = decode_skin_png(&solid_skin(71, 82, 93)).unwrap().rgba;
@@ -5004,13 +5180,16 @@ mod tests {
         let metadata = read_metadata(&directory).unwrap();
         assert_eq!(metadata.skins.len(), 1);
         assert_eq!(metadata.selected_skin_id, metadata.active_offline_skin_id);
-        assert!(metadata.skins[0].sha256 == first_digest || metadata.skins[0].sha256 == second_digest);
+        assert!(
+            metadata.skins[0].sha256 == first_digest || metadata.skins[0].sha256 == second_digest
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
     async fn an_unassigned_valid_saved_skin_precedes_public_lookup_and_default_assignment() {
-        let directory = std::env::temp_dir().join(format!("fable-unassigned-saved-skin-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-unassigned-saved-skin-{}", Uuid::new_v4()));
         fs::create_dir_all(directory.join("assets")).unwrap();
         let saved_id = save_profile_skin_to_directory(
             &directory,
@@ -5021,7 +5200,9 @@ mod tests {
         )
         .unwrap();
         let mut rng = StdRng::seed_from_u64(137);
-        let no_lookup = Box::pin(std::future::pending::<Result<Option<PublicMinecraftSkin>, String>>());
+        let no_lookup = Box::pin(std::future::pending::<
+            Result<Option<PublicMinecraftSkin>, String>,
+        >());
 
         initialize_offline_skin_with_lookup(
             &directory,
@@ -5035,15 +5216,22 @@ mod tests {
 
         let metadata = read_metadata(&directory).unwrap();
         assert_eq!(metadata.skins.len(), 1);
-        assert_eq!(metadata.selected_skin_id.as_deref(), Some(saved_id.as_str()));
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(saved_id.as_str()));
+        assert_eq!(
+            metadata.selected_skin_id.as_deref(),
+            Some(saved_id.as_str())
+        );
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(saved_id.as_str())
+        );
         assert!(metadata.selected_default_skin_id.is_none());
         fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn offline_launch_resolves_the_applied_skin_png_and_model_not_the_preview_selection() {
-        let directory = std::env::temp_dir().join(format!("fable-offline-active-skin-{}", Uuid::new_v4()));
+        let directory =
+            std::env::temp_dir().join(format!("fable-offline-active-skin-{}", Uuid::new_v4()));
         let selected = decode_skin_png(&solid_skin(0, 0, 255)).unwrap();
         let applied = decode_skin_png(&solid_skin(0, 255, 0)).unwrap();
         let selected_id = save_profile_skin_to_directory(
@@ -5074,7 +5262,10 @@ mod tests {
 
         assert_eq!(resolved_skin.rgba, applied.rgba);
         assert_eq!(resolved.skin_model, Some(SkinModel::Slim));
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(applied_id.as_str()));
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(applied_id.as_str())
+        );
         assert_ne!(metadata.active_offline_skin_id, metadata.selected_skin_id);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -5086,11 +5277,20 @@ mod tests {
             ..SkinMetadata::default()
         };
         set_active_offline_skin(&mut metadata, None, Some("default-steve")).unwrap();
-        assert_eq!(metadata.selected_default_skin_id.as_deref(), Some("default-alex"));
-        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-steve"));
+        assert_eq!(
+            metadata.selected_default_skin_id.as_deref(),
+            Some("default-alex")
+        );
+        assert_eq!(
+            metadata.active_offline_default_skin_id.as_deref(),
+            Some("default-steve")
+        );
 
         metadata.selected_default_skin_id = Some("default-zuri".to_string());
-        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-steve"));
+        assert_eq!(
+            metadata.active_offline_default_skin_id.as_deref(),
+            Some("default-steve")
+        );
     }
 
     #[test]
@@ -5098,28 +5298,43 @@ mod tests {
         let active_id = Uuid::new_v4().to_string();
         let selected_id = Uuid::new_v4().to_string();
         let mut metadata = SkinMetadata {
-            skins: vec![active_id.clone(), selected_id.clone()].into_iter().map(|id| StoredSkin {
-                id,
-                name: "Skin".to_string(),
-                model: SkinModel::Classic,
-                imported_at: 1,
-                sha256: "a".repeat(64),
-                origin: SkinOrigin::Imported,
-                attribution: None,
-            }).collect(),
+            skins: vec![active_id.clone(), selected_id.clone()]
+                .into_iter()
+                .map(|id| StoredSkin {
+                    id,
+                    name: "Skin".to_string(),
+                    model: SkinModel::Classic,
+                    imported_at: 1,
+                    sha256: "a".repeat(64),
+                    origin: SkinOrigin::Imported,
+                    attribution: None,
+                })
+                .collect(),
             active_offline_skin_id: Some(active_id.clone()),
             selected_skin_id: None,
             ..SkinMetadata::default()
         };
 
         set_selected_skin(&mut metadata, Some(&selected_id), None).unwrap();
-        assert_eq!(metadata.selected_skin_id.as_deref(), Some(selected_id.as_str()));
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(active_id.as_str()));
+        assert_eq!(
+            metadata.selected_skin_id.as_deref(),
+            Some(selected_id.as_str())
+        );
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(active_id.as_str())
+        );
 
         set_selected_skin(&mut metadata, None, Some("default-alex")).unwrap();
         assert_eq!(metadata.selected_skin_id, None);
-        assert_eq!(metadata.selected_default_skin_id.as_deref(), Some("default-alex"));
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(active_id.as_str()));
+        assert_eq!(
+            metadata.selected_default_skin_id.as_deref(),
+            Some("default-alex")
+        );
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(active_id.as_str())
+        );
     }
 
     #[test]
@@ -5145,17 +5360,29 @@ mod tests {
 
         set_offline_skin_as_applied(&mut metadata, Some(&next_id), None).unwrap();
         assert_eq!(metadata.selected_skin_id.as_deref(), Some(next_id.as_str()));
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(next_id.as_str()));
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(next_id.as_str())
+        );
 
         assert!(set_offline_skin_as_applied(&mut metadata, Some(&missing_id), None).is_err());
         assert_eq!(metadata.selected_skin_id.as_deref(), Some(next_id.as_str()));
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(next_id.as_str()));
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(next_id.as_str())
+        );
 
         set_offline_skin_as_applied(&mut metadata, None, Some("default-sunny")).unwrap();
         assert_eq!(metadata.selected_skin_id, None);
-        assert_eq!(metadata.selected_default_skin_id.as_deref(), Some("default-sunny"));
+        assert_eq!(
+            metadata.selected_default_skin_id.as_deref(),
+            Some("default-sunny")
+        );
         assert_eq!(metadata.active_offline_skin_id, None);
-        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-sunny"));
+        assert_eq!(
+            metadata.active_offline_default_skin_id.as_deref(),
+            Some("default-sunny")
+        );
     }
 
     #[test]
@@ -5177,7 +5404,10 @@ mod tests {
         };
 
         assert!(set_active_offline_skin(&mut metadata, Some(&missing_id), None).is_err());
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(previous_id.as_str()));
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(previous_id.as_str())
+        );
     }
 
     #[test]
@@ -5189,7 +5419,10 @@ mod tests {
             ..SkinMetadata::default()
         };
         clear_removed_active_skin(&mut metadata, &removed_id);
-        assert_eq!(metadata.active_offline_skin_id.as_deref(), Some(active_id.as_str()));
+        assert_eq!(
+            metadata.active_offline_skin_id.as_deref(),
+            Some(active_id.as_str())
+        );
         clear_removed_active_skin(&mut metadata, &active_id);
         assert_eq!(metadata.active_offline_skin_id, None);
     }
@@ -5204,17 +5437,28 @@ mod tests {
                 "skins": [],
                 "selectedSkinId": null,
                 "selectedDefaultSkinId": "default-steve"
-            }).to_string(),
-        ).unwrap();
+            })
+            .to_string(),
+        )
+        .unwrap();
 
         let mut metadata = read_metadata(&directory).unwrap();
-        assert_eq!(metadata.active_offline_default_skin_id.as_deref(), Some("default-steve"));
+        assert_eq!(
+            metadata.active_offline_default_skin_id.as_deref(),
+            Some("default-steve")
+        );
         metadata.selected_default_skin_id = Some("default-alex".to_string());
         write_metadata(&directory, &metadata).unwrap();
 
         let restored = read_metadata(&directory).unwrap();
-        assert_eq!(restored.selected_default_skin_id.as_deref(), Some("default-alex"));
-        assert_eq!(restored.active_offline_default_skin_id.as_deref(), Some("default-steve"));
+        assert_eq!(
+            restored.selected_default_skin_id.as_deref(),
+            Some("default-alex")
+        );
+        assert_eq!(
+            restored.active_offline_default_skin_id.as_deref(),
+            Some("default-steve")
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 

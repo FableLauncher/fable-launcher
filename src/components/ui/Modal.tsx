@@ -5,6 +5,7 @@ import { useId, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Button } from "./Button";
 import { useMotionPresence } from "../../features/motion/useMotionPresence";
+import { useTranslation } from "react-i18next";
 
 interface ModalProps {
   isOpen: boolean;
@@ -17,6 +18,7 @@ interface ModalProps {
 }
 
 export function Modal({ isOpen, title, titleIcon, children, onClose, className = "", hideHeader = false }: ModalProps) {
+  const { t } = useTranslation("common");
   const titleId = useId();
   const presence = useMotionPresence(isOpen, "fast");
   if (!presence.isPresent) return null;
@@ -40,7 +42,7 @@ export function Modal({ isOpen, title, titleIcon, children, onClose, className =
       >
         {!hideHeader ? <div className="modal-header">
           <h3 id={titleId}>{titleIcon ? <span className="modal-title-icon" aria-hidden="true">{titleIcon}</span> : null}{title}</h3>
-          <Button type="button" variant="ghost" icon={<X size={16} />} onClick={onClose} aria-label="Close dialog" className="modal-close" />
+          <Button type="button" variant="ghost" icon={<X size={16} />} onClick={onClose} aria-label={t("modal.close")} className="modal-close" />
         </div> : null}
         <div className="modal-body">{children}</div>
       </div>

@@ -10,7 +10,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const MAX_MEMORY_LOG_LINES: usize = 500;
@@ -107,6 +107,28 @@ struct ProcessRecord {
     recent_logs: Arc<Mutex<VecDeque<String>>>,
     stop_requested: Arc<AtomicBool>,
     session_id: String,
+}
+
+struct MinecraftRuntime {
+    started_at: Instant,
+    exit_reported: bool,
+}
+
+impl MinecraftRuntime {
+    fn start() -> Self {
+        Self {
+            started_at: Instant::now(),
+            exit_reported: false,
+        }
+    }
+
+    fn exit_duration(&mut self) -> Option<Duration> {
+        if self.exit_reported {
+            return None;
+        }
+        self.exit_reported = true;
+        Some(self.started_at.elapsed())
+    }
 }
 
 #[derive(Default)]
@@ -500,6 +522,7 @@ pub fn start_process(
         );
         "The selected Java runtime could not start.".to_string()
     })?;
+    let mut minecraft_runtime = MinecraftRuntime::start();
     let process_id = child.id();
     if let Err(error) = crate::playtime::start_session(&app, &instance_id, process_id) {
         eprintln!("Minecraft started, but playtime session could not be persisted for {instance_id}: {error}");
@@ -617,6 +640,11 @@ pub fn start_process(
                 Err(_) => None,
             };
             if let Some(status) = exit_status {
+                if let Some(runtime) = minecraft_runtime.exit_duration() {
+                    if let Some(analytics) = app.try_state::<crate::analytics::AnalyticsService>() {
+                        analytics.capture_minecraft_session_ended(runtime);
+                    }
+                }
                 if let Some(reader) = stdout_reader.take() {
                     let _ = reader.join();
                 }
@@ -939,9 +967,11 @@ pub fn get_instance_logs(app: &AppHandle, instance_id: &str) -> Result<Vec<Strin
 mod tests {
     use super::{
         is_fatal_loader_error, is_unexpected_failure, redact_arguments,
-        resolve_console_session_for_window, ConsoleSession, MinecraftOutput, SessionRegistry,
+        resolve_console_session_for_window, ConsoleSession, MinecraftOutput, MinecraftRuntime,
+        SessionRegistry,
     };
     use std::collections::HashMap;
+    use std::time::Duration;
 
     #[test]
     fn launch_logs_redact_authentication_and_password_arguments() {
@@ -967,6 +997,17 @@ mod tests {
         assert!(is_unexpected_failure(false, false));
         assert!(!is_unexpected_failure(false, true));
         assert!(!is_unexpected_failure(true, false));
+    }
+
+    #[test]
+    fn minecraft_runtime_uses_monotonic_time_and_reports_only_once_per_child() {
+        let mut first_session = MinecraftRuntime::start();
+        let mut second_session = MinecraftRuntime::start();
+        std::thread::sleep(Duration::from_millis(2));
+
+        assert!(first_session.exit_duration().unwrap() >= Duration::from_millis(2));
+        assert!(first_session.exit_duration().is_none());
+        assert!(second_session.exit_duration().is_some());
     }
 
     #[test]

@@ -17,6 +17,28 @@ export interface InnoUpdateProgress {
   errorCode: string | null;
 }
 
+export function getDevelopmentUpdateCheckOverride(
+  isDevelopment: boolean,
+  mode: string | undefined,
+  installedVersion: string,
+  channel: string,
+): InnoUpdateProgress | null {
+  if (!isDevelopment || mode !== "upToDate") return null;
+  return {
+    operationId: null,
+    status: "upToDate",
+    channel,
+    installedVersion,
+    availableVersion: null,
+    downloadedBytes: 0,
+    totalBytes: null,
+    percentage: null,
+    bytesPerSecond: null,
+    message: "Development update check is mocked as up to date.",
+    errorCode: null,
+  };
+}
+
 let checkRequest: Promise<InnoUpdateProgress> | null = null;
 let installRequest: Promise<InnoUpdateProgress> | null = null;
 

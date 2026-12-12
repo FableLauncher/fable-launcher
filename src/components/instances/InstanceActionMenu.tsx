@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronDown, ChevronRight, ClipboardCopy, Copy, Download, Ellipsis, FileText, FolderOpen, FolderPlus, Pencil, Trash2, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useMotionPresence } from "../../features/motion/useMotionPresence";
 import { AnchoredPopover } from "../ui/AnchoredPopover";
 import type { LibraryGroup } from "../../types/instance";
@@ -20,15 +21,16 @@ interface InstanceActionMenuProps {
   onGroupToggle?: (groupId: string, included: boolean) => void;
 }
 
-const actionItems: { id: InstanceAction; label: string; icon: LucideIcon; danger?: boolean }[] = [
-  { id: "export", label: "Export", icon: Download },
-  { id: "duplicate", label: "Duplicate", icon: Copy },
-  { id: "rename", label: "Rename", icon: FileText },
-  { id: "repair", label: "Repair", icon: Wrench },
-  { id: "delete", label: "Delete", icon: Trash2, danger: true },
+const actionItems: { id: InstanceAction; labelKey: string; icon: LucideIcon; danger?: boolean }[] = [
+  { id: "export", labelKey: "libraryActions.actions.export", icon: Download },
+  { id: "duplicate", labelKey: "libraryActions.actions.duplicate", icon: Copy },
+  { id: "rename", labelKey: "libraryActions.actions.rename", icon: FileText },
+  { id: "repair", labelKey: "libraryActions.actions.repair", icon: Wrench },
+  { id: "delete", labelKey: "libraryActions.actions.delete", icon: Trash2, danger: true },
 ] as const;
 
 export function InstanceActionMenu({ instanceName, disabled = false, onAction, libraryMenu = false, groups = [], groupIds = [], onGroupToggle }: InstanceActionMenuProps) {
+  const { t } = useTranslation("instances");
   const [open, setOpen] = useState(false);
   const [groupSubmenuOpen, setGroupSubmenuOpen] = useState(false);
   const groupSubmenuPresence = useMotionPresence(groupSubmenuOpen, "fast");
@@ -82,7 +84,7 @@ export function InstanceActionMenu({ instanceName, disabled = false, onAction, l
         ref={buttonRef}
         type="button"
         className="icon-button"
-        aria-label={`More actions for ${instanceName}`}
+        aria-label={t("libraryActions.moreActionsFor", { instanceName })}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
@@ -99,31 +101,31 @@ export function InstanceActionMenu({ instanceName, disabled = false, onAction, l
           ref={menuRef}
           className="instance-context-menu"
           role="menu"
-          aria-label={`${instanceName} actions`}
+          aria-label={t("libraryActions.instanceActions", { instanceName })}
           onClick={(event) => event.stopPropagation()}
           onKeyDown={handleMenuKeyDown}
         >
-          <button type="button" role="menuitem" onClick={() => runAction("duplicate")}><Copy size={22} />Duplicate instance</button>
-          <button type="button" role="menuitem" onClick={() => runAction("open-folder")}><FolderOpen size={22} />Open folder</button>
-          <button type="button" role="menuitem" onClick={() => runAction("copy-path")}><ClipboardCopy size={22} />Copy path</button>
-          <button type="button" role="menuitem" className="has-submenu" onClick={() => runAction("edit-icon")}><Pencil size={22} />Edit icon<ChevronRight size={20} className="instance-context-trailing" /></button>
-          <button type="button" role="menuitem" className="has-submenu" aria-expanded={groupSubmenuOpen} onClick={() => setGroupSubmenuOpen((value) => !value)}><FolderPlus size={22} />Add to group{groupSubmenuOpen ? <ChevronDown size={18} className="instance-context-trailing" /> : <ChevronRight size={18} className="instance-context-trailing" />}</button>
-          {groupSubmenuPresence.isPresent ? <div className="instance-group-submenu fable-motion-presence fable-motion-expandable" data-motion-phase={groupSubmenuPresence.phase} aria-hidden={groupSubmenuPresence.isInert || undefined} inert={groupSubmenuPresence.isInert} role="group" aria-label="Add instance to group">
+          <button type="button" role="menuitem" onClick={() => runAction("duplicate")}><Copy size={22} />{t("libraryActions.duplicateInstance")}</button>
+          <button type="button" role="menuitem" onClick={() => runAction("open-folder")}><FolderOpen size={22} />{t("libraryActions.openFolder")}</button>
+          <button type="button" role="menuitem" onClick={() => runAction("copy-path")}><ClipboardCopy size={22} />{t("libraryActions.copyPath")}</button>
+          <button type="button" role="menuitem" className="has-submenu" onClick={() => runAction("edit-icon")}><Pencil size={22} />{t("libraryActions.editIcon")}<ChevronRight size={20} className="instance-context-trailing" /></button>
+          <button type="button" role="menuitem" className="has-submenu" aria-expanded={groupSubmenuOpen} onClick={() => setGroupSubmenuOpen((value) => !value)}><FolderPlus size={22} />{t("libraryActions.addToGroup")}{groupSubmenuOpen ? <ChevronDown size={18} className="instance-context-trailing" /> : <ChevronRight size={18} className="instance-context-trailing" />}</button>
+          {groupSubmenuPresence.isPresent ? <div className="instance-group-submenu fable-motion-presence fable-motion-expandable" data-motion-phase={groupSubmenuPresence.phase} aria-hidden={groupSubmenuPresence.isInert || undefined} inert={groupSubmenuPresence.isInert} role="group" aria-label={t("libraryActions.addInstanceToGroup")}>
             {groups.length ? groups.map((group) => {
               const included = groupIds.includes(group.id);
               return <button key={group.id} type="button" role="menuitemcheckbox" aria-checked={included} className={included ? "selected" : ""} onClick={(event) => { event.stopPropagation(); onGroupToggle?.(group.id, !included); }}>
                 <span className={`library-check ${included ? "checked" : ""}`}>{included ? <span aria-hidden="true">✓</span> : null}</span>{group.name}
               </button>;
-            }) : <span className="instance-group-submenu-empty">No groups yet</span>}
+            }) : <span className="instance-group-submenu-empty">{t("libraryActions.noGroups")}</span>}
           </div> : null}
           <div className="instance-context-divider" />
-          <button type="button" role="menuitem" onClick={() => runAction("delete")}><Trash2 size={22} />Delete</button>
+          <button type="button" role="menuitem" onClick={() => runAction("delete")}><Trash2 size={22} />{t("libraryActions.actions.delete")}</button>
         </div>
       </AnchoredPopover> : <AnchoredPopover anchorRef={buttonRef} open={open} onClose={closeMenu} align="end" className="instance-actions-popover">
-        <div ref={menuRef} className="instance-context-menu" role="menu" aria-label={`${instanceName} actions`} onClick={(event) => event.stopPropagation()} onKeyDown={handleMenuKeyDown}>
-          {actionItems.map(({ id, label, icon: Icon, danger }) => (
+        <div ref={menuRef} className="instance-context-menu" role="menu" aria-label={t("libraryActions.instanceActions", { instanceName })} onClick={(event) => event.stopPropagation()} onKeyDown={handleMenuKeyDown}>
+          {actionItems.map(({ id, labelKey, icon: Icon, danger }) => (
             <button key={id} type="button" role="menuitem" className={danger ? "danger" : undefined} onClick={() => runAction(id)}>
-              <Icon size={16} />{label}
+              <Icon size={16} />{t(labelKey)}
             </button>
           ))}
         </div>

@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,6 +51,16 @@ async function hashFile(filePath) {
   return createHash("sha256").update(await readFile(filePath)).digest("hex");
 }
 
+function makeFakeWindowsPe() {
+  const executable = Buffer.alloc(90);
+  executable.write("MZ", 0, "ascii");
+  executable.writeUInt32LE(64, 0x3c);
+  executable.write("PE\0\0", 64, "binary");
+  executable.writeUInt16LE(0x8664, 68);
+  executable.writeUInt16LE(0x20b, 88);
+  return executable;
+}
+
 test("Beta and Stable release configurations use the established versioned names", () => {
   assert.deepEqual(createReleaseConfiguration("0.2.9", "1"), {
     version: "0.2.9",
@@ -92,39 +103,95 @@ test("checksum parser enforces the established double-space filename format", ()
   assert.throws(() => parseChecksumFile(`${hash}  wrong.exe\n`, "FableLauncher-0.2.9-Beta.exe"), /invalid format/);
 });
 
-test("Windows invokes the manual builder batch file with its output directory", { skip: process.platform !== "win32" }, async () => {
-  const root = await mkdtemp(join(tmpdir(), "fable release command-"));
-  try {
+test("manual release builder runs frontend, Rust, and ISCC directly with updater disabled", async () => {
+  await withProject(async (root) => {
     const outputDirectory = join(root, "release", "staging output");
-    await mkdir(join(root, "release"), { recursive: true });
-    await writeFile(join(root, "build-inno-release.cmd"), [
-      "@echo off",
-      "if not defined FABLE_INNO_RELEASE_OUTPUT_DIR exit /b 31",
-      'if not exist "%FABLE_INNO_RELEASE_OUTPUT_DIR%" mkdir "%FABLE_INNO_RELEASE_OUTPUT_DIR%"',
-      'echo invoked>"%FABLE_INNO_RELEASE_OUTPUT_DIR%\\invoked.txt"',
-      "exit /b 0",
-      "",
-    ].join("\r\n"), "ascii");
-    await runManualInnoBuilder(root, outputDirectory);
-    assert.equal(await readFile(join(outputDirectory, "invoked.txt"), "utf8"), "invoked\r\n");
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+    const iconPath = join(root, "src-tauri", "icons", "icon.ico");
+    const commands = [];
+    const npmBuild = process.platform === "win32"
+      ? [process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "npm run build"]]
+      : ["npm", ["run", "build"]];
+    await mkdir(join(root, "src-tauri", "icons"), { recursive: true });
+    await writeFile(iconPath, "test icon");
+    await mkdir(join(root, "installer"), { recursive: true });
+    await writeFile(join(root, "installer", "FableLauncher-Inno.iss"), "[Setup]\n");
+
+    await runManualInnoBuilder(root, outputDirectory, {
+      version: "0.2.9",
+      releaseType: "Beta",
+      beta: true,
+      releaseDirectory: join("release", "0.2.9 Beta"),
+      installerName: "FableLauncher-0.2.9-Beta.exe",
+      checksumName: "FableLauncher-0.2.9-Beta.exe.sha256",
+    }, {
+      isccPath: "ISCC.exe",
+      execute: async (executable, args, options) => {
+        commands.push({ executable, args, options });
+        if (executable === "ISCC.exe") {
+          await mkdir(outputDirectory, { recursive: true });
+          await writeFile(join(outputDirectory, "FableLauncher-0.2.9-Beta.exe"), makeFakeWindowsPe());
+        }
+      },
+      hashFile,
+    });
+
+    assert.deepEqual(commands.map(({ executable, args }) => [executable, args]), [
+      npmBuild,
+      ["cargo", ["build", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), "--release", "--features", "custom-protocol", "--bin", "fable-launcher"]],
+      ["cargo", ["build", "--manifest-path", join(root, "src-tauri", "Cargo.toml"), "--release", "--bin", "fable-launcher-updater"]],
+      ["ISCC.exe", [
+        "/Qp",
+        "/DAppVersion=0.2.9",
+        "/DAppChannel=beta",
+        "/DAppBuildType=Beta",
+        "/DAppInstallerBaseFilename=FableLauncher-0.2.9-Beta",
+        `/O${outputDirectory}`,
+        join(root, "installer", "FableLauncher-Inno.iss"),
+      ]],
+    ]);
+    assert.equal(commands[0].options.shell, undefined);
+    assert.equal(commands[1].options.env.FABLE_TAURI_UPDATER_ENABLED, "0");
+    assert.equal(commands[2].options.env.FABLE_TAURI_UPDATER_ENABLED, "0");
+    assert.equal(commands[3].options.env.FABLE_INNO_APP_DIR, join(root, "src-tauri", "target", "release"));
+    assert.equal(commands[3].options.env.FABLE_PROJECT_ROOT, root);
+    assert.equal(await readFile(join(root, "src-tauri", "target", "release", "resources", "icon.ico"), "utf8"), "test icon");
+    assert.equal(await readFile(join(outputDirectory, "FableLauncher-0.2.9-Beta.exe.sha256"), "utf8"), `${await hashFile(join(outputDirectory, "FableLauncher-0.2.9-Beta.exe"))}  FableLauncher-0.2.9-Beta.exe\n`);
+  });
 });
 
-test("Windows propagates manual builder batch failure codes", { skip: process.platform !== "win32" }, async () => {
-  const root = await mkdtemp(join(tmpdir(), "fable release failure-"));
-  try {
-    await writeFile(join(root, "build-inno-release.cmd"), "@echo off\r\nexit /b 31\r\n", "ascii");
-    await assert.rejects(runManualInnoBuilder(root, join(root, "release output")), (error) => error.exitCode === 31);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+test("manual release builder rejects a non-PE installer before writing a checksum", async () => {
+  await withProject(async (root) => {
+    const outputDirectory = join(root, "release", "staging output");
+    const configuration = {
+      version: "0.2.9",
+      releaseType: "Beta",
+      beta: true,
+      releaseDirectory: join("release", "0.2.9 Beta"),
+      installerName: "FableLauncher-0.2.9-Beta.exe",
+      checksumName: "FableLauncher-0.2.9-Beta.exe.sha256",
+    };
+    await mkdir(join(root, "src-tauri", "icons"), { recursive: true });
+    await writeFile(join(root, "src-tauri", "icons", "icon.ico"), "test icon");
+    await mkdir(join(root, "installer"), { recursive: true });
+    await writeFile(join(root, "installer", "FableLauncher-Inno.iss"), "[Setup]\n");
+
+    await assert.rejects(runManualInnoBuilder(root, outputDirectory, configuration, {
+      isccPath: "ISCC.exe",
+      execute: async (executable) => {
+        if (executable === "ISCC.exe") {
+          await mkdir(outputDirectory, { recursive: true });
+          await writeFile(join(outputDirectory, configuration.installerName), "not a Windows executable");
+        }
+      },
+      hashFile,
+    }), /valid Windows PE executable/);
+    assert.equal(existsSync(join(outputDirectory, configuration.checksumName)), false);
+  });
 });
 
-test("release entry point is interactive while the signed NSIS entry point remains separate", async () => {
+test("the interactive build-release command is the sole manual release entry point", async () => {
   const wrapper = await readFile(new URL("../build-release.cmd", import.meta.url), "utf8");
-  const signedRelease = await readFile(new URL("../build-signed-release.cmd", import.meta.url), "utf8");
+  const releaseBuilder = await readFile(new URL("../scripts/interactive-release-builder.mjs", import.meta.url), "utf8");
   assert.match(wrapper, /pushd "%~dp0"/i);
   assert.match(wrapper, /set "RUSTUP_TOOLCHAIN=1\.100\.0"/i);
   assert.match(wrapper, /rustc --version/i);
@@ -132,8 +199,7 @@ test("release entry point is interactive while the signed NSIS entry point remai
   assert.match(wrapper, /interactive-release-builder\.mjs/);
   assert.match(wrapper, /pause/i);
   assert.match(wrapper, /RELEASE_EXIT_CODE=%ERRORLEVEL%/);
-  assert.match(signedRelease, /FABLE_TAURI_UPDATER_PUBLIC_KEY_PATH/);
-  assert.match(signedRelease, /npm run tauri build -- --bundles nsis --features custom-protocol/);
+  assert.doesNotMatch(releaseBuilder, /build-(?:inno|signed)-release\.cmd/);
 });
 
 test("invalid prompt values retry and cancellation leaves version configuration unchanged", async () => {

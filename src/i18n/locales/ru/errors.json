@@ -1,0 +1,10 @@
+{
+    "INSTANCE_INSTALL_FAILED": "Не удалось установить экземпляр {{instanceName}}.",
+    "LAUNCHER_PROFILE_DIRECTORY_MISSING": "Лаунчер найден, но папка профилей отсутствует.",
+    "LAUNCHER_PROFILE_DIRECTORY_INACCESSIBLE": "Лаунчер найден, но к папке профилей нет доступа.",
+    "LAUNCHER_PROFILES_NOT_FOUND": "В данных этого лаунчера профили не найдены.",
+    "LAUNCHER_METADATA_INVALID": "Метаданные профиля лаунчера повреждены или недоступны для чтения.",
+    "LAUNCHER_FORMAT_UNSUPPORTED": "Этот формат профиля лаунчера не поддерживается.",
+    "LAUNCHER_DISCOVERY_FAILED": "Не удалось найти профили. Обновите список или выберите папку профилей лаунчера.",
+    "unexpectedError": "Произошла непредвиденная ошибка."
+}

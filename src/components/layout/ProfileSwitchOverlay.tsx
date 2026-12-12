@@ -4,6 +4,7 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { MotionPresenceState } from "../../features/motion/useMotionPresence";
+import { useTranslation } from "react-i18next";
 
 interface ProfileSwitchOverlayProps {
   presence: MotionPresenceState;
@@ -12,6 +13,7 @@ interface ProfileSwitchOverlayProps {
 }
 
 export function ProfileSwitchOverlay({ presence, reducedMotion, animationIntensity }: ProfileSwitchOverlayProps) {
+  const { t } = useTranslation("common");
   const overlayRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
@@ -44,7 +46,7 @@ export function ProfileSwitchOverlay({ presence, reducedMotion, animationIntensi
       data-animation-intensity={animationIntensity}
       role="dialog"
       aria-modal="true"
-      aria-label="Loading profile"
+      aria-label={t("profile.loadingAria")}
       tabIndex={-1}
       onKeyDown={(event) => {
         if (event.key === "Escape") event.preventDefault();
@@ -56,7 +58,7 @@ export function ProfileSwitchOverlay({ presence, reducedMotion, animationIntensi
     >
       <div className="profile-switch-loading" role="status" aria-live="polite" aria-atomic="true">
         <LoaderCircle className="profile-switch-spinner" size={36} strokeWidth={1.8} aria-hidden="true" />
-        <span>Loading profile...</span>
+        <span>{t("profile.loading")}</span>
       </div>
     </div>
   );

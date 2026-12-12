@@ -1,0 +1,116 @@
+{
+  "events": {
+    "instanceCreated": {
+      "title": "Instance created",
+      "message": "{{instanceName}} was created."
+    },
+    "instanceImported": {
+      "title": "Instance imported",
+      "message": "{{instanceName}} was imported."
+    },
+    "instanceRepaired": {
+      "title": "Instance repaired",
+      "message": "{{instanceName}} is ready to play."
+    },
+    "instanceExported": {
+      "title": "Instance exported",
+      "message": "{{instanceName}} was exported successfully."
+    },
+    "installationCompleted": {
+      "title": "Installation complete",
+      "message": "Minecraft is ready for {{instanceName}}."
+    },
+    "installationFailed": {
+      "title": "Installation failed",
+      "forInstance": "Could not install Minecraft for {{instanceName}}.",
+      "generic": "Could not complete the Minecraft installation."
+    },
+    "downloadCancelled": {
+      "title": "Download cancelled",
+      "forInstance": "The Minecraft installation for {{instanceName}} was cancelled.",
+      "generic": "The download was cancelled."
+    },
+    "contentInstalled": {
+      "title": "Content installed",
+      "message": "{{contentName}} was installed in {{instanceName}}."
+    },
+    "contentInstallFailed": {
+      "title": "Installation failed",
+      "inInstance": "Could not install {{contentName}} in {{instanceName}}.",
+      "generic": "Could not install {{contentName}}."
+    },
+    "updateAvailable": {
+      "title": "Update available",
+      "message": "{{contentName}} has an update available: v{{version}}."
+    },
+    "contentUpdated": {
+      "title": "Content updated",
+      "message": "{{contentName}} was updated to v{{version}} in {{instanceName}}."
+    },
+    "updateFailed": {
+      "title": "Update failed",
+      "message": "Could not update {{contentName}} in {{instanceName}}."
+    },
+    "updatesCompleted": {
+      "title": "Updates complete",
+      "partialTitle": "Updates partially complete",
+      "message": "Updates finished for {{instanceName}} ({{updated}} successful, {{failed}} failed)."
+    },
+    "launchFailed": {
+      "title": "Minecraft failed to launch",
+      "java": "The selected Java runtime could not be started.",
+      "generic": "Minecraft stopped before it finished launching.",
+      "details": "Minecraft failed to launch: {{details}}"
+    },
+    "downloadFailed": {
+      "title": "Download failed",
+      "modrinth": "Unable to download content from Modrinth.",
+      "minecraft": "A Minecraft file could not be downloaded."
+    }
+  },
+  "actions": {
+    "viewInstance": "View instance",
+    "viewDownloads": "View downloads"
+  },
+  "translationUnavailable": "Translation unavailable",
+  "controls": {
+    "trigger": "Notifications",
+    "triggerUnread_one": "Notifications, {{count}} unread",
+    "triggerUnread_other": "Notifications, {{count}} unread",
+    "title": "Notifications",
+    "badgeOverflow": "{{count}}+",
+    "unread_one": "{{count}} unread",
+    "unread_other": "{{count}} unread",
+    "caughtUp": "All caught up",
+    "close": "Close notifications",
+    "markAllRead": "Mark all as read",
+    "clearAll": "Clear all",
+    "noNotifications": "No notifications",
+    "emptyMessage": "You're all caught up.",
+    "storageError": "Notification history could not be accessed. Try again.",
+    "markAsRead": "Mark as read",
+    "dismiss": "Dismiss notification",
+    "unreadIndicator": "Unread"
+  },
+  "groups": {
+    "now": "Now",
+    "today": "Today",
+    "earlier": "Earlier"
+  },
+  "accessibility": {
+    "viewEntry": "View notification: {{title}}",
+    "markAndViewEntry": "Mark notification as read and view: {{title}}"
+  },
+  "time": {
+    "dateUnavailable": "Date unavailable",
+    "justNow": "Just now",
+    "minutesAgo_one": "{{count}} minute ago",
+    "minutesAgo_other": "{{count}} minutes ago",
+    "hoursAgo_one": "{{count}} hour ago",
+    "hoursAgo_other": "{{count}} hours ago",
+    "daysAgo_one": "{{count}} day ago",
+    "daysAgo_other": "{{count}} days ago"
+  },
+  "unresolved_one": "{{count}} notification has no available translation",
+  "unresolved_other": "{{count}} notifications have no available translation"
+}

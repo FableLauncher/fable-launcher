@@ -4,7 +4,7 @@
 [package]
 name = "fable-launcher"
 default-run = "fable-launcher"
-version = "0.3.4"
+version = "0.9.3"
 description = "A Tauri App"
 authors = ["Wisp Studios"]
 license = "Apache-2.0"
@@ -51,19 +51,19 @@ hex = "0.4"
 url = "2"
 discord-rich-presence = "1.1"
 open = { version = "5", features = ["shellexecute-on-windows"] }
+posthog = { version = "1", default-features = false, features = ["async-client", "tls"] }
 rand = "0.8"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 sysinfo = "0.35"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.43.0", features = ["bundled"], default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["windows-native"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 windows = { version = "0.61.3", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
-
-
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1

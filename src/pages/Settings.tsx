@@ -3,6 +3,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   Bell,
   Blocks,
@@ -17,7 +19,7 @@ import {
   Palette,
   RefreshCw,
   Search,
-  Settings2,
+  ShieldCheck,
   Trash2,
   X,
 } from "lucide-react";
@@ -31,11 +33,11 @@ import { Toggle } from "../components/ui/Toggle";
 import { JavaManager } from "../components/settings/JavaManager";
 import { InstanceIconImage } from "../components/instances/InstanceIconImage";
 import { Modal } from "../components/ui/Modal";
+import { LANGUAGE_OPTIONS } from "../i18n";
 import fableLogoUrl from "../../src-tauri/icons/128x128.png";
 import { APP_VERSION } from "../config/appVersion.ts";
 import { applyAppearancePreset, DEFAULT_LAUNCHER_PREFERENCES, validateAppearancePreferences, validateMemoryDefaults, type LauncherPreferences } from "../features/settings/preferences";
 import { formatStorageBytes, sortStorageInstances, type StorageSortDirection, type StorageSortField } from "../features/settings/storage";
-import { formatDownloadProgress } from "../features/updates/model";
 import type { InnoUpdateProgress } from "../features/updates/inno";
 import type { JavaRuntime, JavaSource, LauncherConfig, MinecraftVersion, StorageInstance, StorageReport, SystemMemory } from "../types/instance";
 
@@ -52,9 +54,7 @@ type SettingsCategory =
   | "Appearance"
   | "Application Behavior"
   | "Notifications"
-  | "Discord"
-  | "Updates"
-  | "Advanced"
+  | "Privacy & Security"
   | "About";
 
 export interface SettingsDraft {
@@ -77,6 +77,11 @@ interface SettingsProps {
   onDeleteInstance: (id: string) => Promise<void>;
 }
 
+interface LocalizedSettingsMessage {
+  key: string;
+  values?: Record<string, string | number>;
+}
+
 const categories: { name: SettingsCategory; icon: typeof Blocks }[] = [
   { name: "Minecraft", icon: Blocks },
   { name: "Java & Memory", icon: Cpu },
@@ -85,47 +90,33 @@ const categories: { name: SettingsCategory; icon: typeof Blocks }[] = [
   { name: "Appearance", icon: Palette },
   { name: "Application Behavior", icon: Gamepad2 },
   { name: "Notifications", icon: Bell },
-  { name: "Discord", icon: Gamepad2 },
-  { name: "Updates", icon: Download },
-  { name: "Advanced", icon: Settings2 },
+  { name: "Privacy & Security", icon: ShieldCheck },
   { name: "About", icon: Info },
 ];
 
-const descriptions: Record<SettingsCategory, string> = {
-  Minecraft: "Defaults used when creating a new Vanilla instance.",
-  "Java & Memory": "Choose a runtime and set memory defaults for new instances.",
-  Downloads: "Control concurrency for launcher-managed downloads.",
-  Storage: "Review filesystem capacity and the space used by each Minecraft instance.",
-  Appearance: "Customize accent elements, density, and motion. Primary buttons stay green.",
-  "Application Behavior": "Configure how Fable behaves around game sessions and closing.",
-  Notifications: "Choose which in-app launcher alerts are shown.",
-  Discord: "Manage the activity shared with Discord Rich Presence.",
-  Updates: "Choose automatic update behavior and check for updates manually.",
-  Advanced: "Reset saved launcher preferences.",
-  About: "App version, build, and update settings",
-};
-
-const searchableSettings: { label: string; category: SettingsCategory; terms: string }[] = [
-  { label: "Preferred Minecraft release", category: "Minecraft", terms: "version release new instances" },
-  { label: "Default instance directory", category: "Minecraft", terms: "minecraft game folder path" },
-  { label: "Default loader", category: "Minecraft", terms: "vanilla fabric forge loader coming soon" },
-  { label: "Preferred Java runtime", category: "Java & Memory", terms: "java executable runtime detect install" },
-  { label: "Default memory allocation", category: "Java & Memory", terms: "ram heap minimum maximum" },
-  { label: "Concurrent downloads", category: "Downloads", terms: "parallel limit speed retry" },
-  { label: "Device storage and instance sizes", category: "Storage", terms: "disk capacity used available drive files delete instance" },
-  { label: "Accent color", category: "Appearance", terms: "red green purple blue custom color selection focus" },
-  { label: "Button color", category: "Appearance", terms: "green primary action fixed buttons" },
-  { label: "Interface scale and density", category: "Appearance", terms: "compact comfortable spacious size cards presets contrast" },
-  { label: "Animations and tooltips", category: "Appearance", terms: "motion accessibility reduced off" },
-  { label: "Minimize to tray", category: "Application Behavior", terms: "close hide tray" },
-  { label: "Minimize when Minecraft launches", category: "Application Behavior", terms: "game restore launcher" },
-  { label: "Automatically open instance console", category: "Application Behavior", terms: "minecraft launch logs console output" },
-  { label: "Toast and error notifications", category: "Notifications", terms: "alerts success download update" },
-  { label: "Discord Rich Presence", category: "Discord", terms: "activity presence game privacy" },
-  { label: "Automatic updates", category: "Updates", terms: "download install automatic consent" },
-  { label: "Automatic update checks", category: "Updates", terms: "startup scheduled manual check" },
-  { label: "Reset preferences", category: "Advanced", terms: "defaults troubleshoot" },
-  { label: "Application version", category: "About", terms: "support licences acknowledgements" },
+const searchableSettings: { id: string; category: SettingsCategory; termsKey: string }[] = [
+  { id: "preferredMinecraftRelease", category: "Minecraft", termsKey: "searchTerms.preferredMinecraftRelease" },
+  { id: "defaultInstanceDirectory", category: "Minecraft", termsKey: "searchTerms.defaultInstanceDirectory" },
+  { id: "defaultLoader", category: "Minecraft", termsKey: "searchTerms.defaultLoader" },
+  { id: "preferredJavaRuntime", category: "Java & Memory", termsKey: "searchTerms.preferredJavaRuntime" },
+  { id: "defaultMemoryAllocation", category: "Java & Memory", termsKey: "searchTerms.defaultMemoryAllocation" },
+  { id: "concurrentDownloads", category: "Downloads", termsKey: "searchTerms.concurrentDownloads" },
+  { id: "deviceStorage", category: "Storage", termsKey: "searchTerms.deviceStorage" },
+  { id: "language", category: "Appearance", termsKey: "searchTerms.language" },
+  { id: "accentColor", category: "Appearance", termsKey: "searchTerms.accentColor" },
+  { id: "buttonColor", category: "Appearance", termsKey: "searchTerms.buttonColor" },
+  { id: "interfaceDensity", category: "Appearance", termsKey: "searchTerms.interfaceDensity" },
+  { id: "animationsTooltips", category: "Appearance", termsKey: "searchTerms.animationsTooltips" },
+  { id: "minimizeToTray", category: "Application Behavior", termsKey: "searchTerms.minimizeToTray" },
+  { id: "minimizeOnLaunch", category: "Application Behavior", termsKey: "searchTerms.minimizeOnLaunch" },
+  { id: "instanceConsole", category: "Application Behavior", termsKey: "searchTerms.instanceConsole" },
+  { id: "toastNotifications", category: "Notifications", termsKey: "searchTerms.toastNotifications" },
+  { id: "discordPresence", category: "Privacy & Security", termsKey: "searchTerms.discordPresence" },
+  { id: "automaticUpdates", category: "Privacy & Security", termsKey: "searchTerms.automaticUpdates" },
+  { id: "automaticUpdateChecks", category: "Privacy & Security", termsKey: "searchTerms.automaticUpdateChecks" },
+  { id: "shareAnonymousAnalytics", category: "Privacy & Security", termsKey: "searchTerms.shareAnonymousAnalytics" },
+  { id: "resetPreferences", category: "About", termsKey: "searchTerms.resetPreferences" },
+  { id: "applicationVersion", category: "About", termsKey: "searchTerms.applicationVersion" },
 ];
 
 const categoryIcons = Object.fromEntries(categories.map(({ name, icon }) => [name, icon])) as Record<SettingsCategory, typeof Blocks>;
@@ -146,48 +137,74 @@ function SettingsRow({ title, description, children }: { title: string; descript
   </div>;
 }
 
-function describeUpdateStatus(status: string) {
+function describeUpdateStatus(status: string, t: (key: string) => string) {
   switch (status) {
-    case "idle": return "Not checked";
-    case "checking": return "Checking for updates...";
-    case "upToDate": return "Up to date";
-    case "updateAvailable": return "Update available";
-    case "downloading": return "Downloading update...";
-    case "verifying": return "Verifying update...";
-    case "preparingInstall": return "Preparing update...";
-    case "installing": return "Installing update...";
-    case "restarting": return "Restarting Fable Launcher...";
-    case "completed": return "Completed";
-    case "manualInstallationRequired": return "Unavailable for this installation";
-    case "failed": return "Needs attention";
-    default: return status;
+    case "idle": return t("updates.status.idle");
+    case "checking": return t("updates.status.checking");
+    case "upToDate": return t("updates.status.upToDate");
+    case "updateAvailable": return t("updates.status.updateAvailable");
+    case "downloading": return t("updates.status.downloading");
+    case "verifying": return t("updates.status.verifying");
+    case "preparingInstall": return t("updates.status.preparingInstall");
+    case "installing": return t("updates.status.installing");
+    case "restarting": return t("updates.status.restarting");
+    case "completed": return t("updates.status.completed");
+    case "manualInstallationRequired": return t("updates.status.manualInstallationRequired");
+    case "failed": return t("updates.status.failed");
+    default: return t("updates.status.unknown");
   }
 }
 
-function describeUpdaterAvailability(status: string, desktop: boolean) {
-  if (!desktop) return "Desktop app required";
-  if (status === "manualInstallationRequired") return "Unavailable for this installation";
-  if (status === "failed") return "Check failed";
-  if (status === "idle") return "Not checked";
-  return "Available";
+function describeUpdaterAvailability(status: string, desktop: boolean, t: (key: string) => string) {
+  if (!desktop) return t("updates.availability.desktopRequired");
+  if (status === "manualInstallationRequired") return t("updates.availability.manualInstall");
+  if (status === "failed") return t("updates.availability.checkFailed");
+  if (status === "idle") return t("updates.availability.notChecked");
+  return t("updates.availability.available");
 }
 
-function describeUpdateProgress(progress: InnoUpdateProgress) {
-  if (progress.status === "downloading") {
-    const speed = progress.bytesPerSecond === null
-      ? ""
-      : ` · ${(progress.bytesPerSecond / 1_000_000).toFixed(1)} MB/s`;
-    const percentage = progress.totalBytes === null || progress.percentage === null
-      ? ""
-      : ` · ${progress.percentage}%`;
-    return `Downloading update... ${formatDownloadProgress(progress.downloadedBytes, progress.totalBytes)}${speed}${percentage}`;
+function describeUpdateProgress(
+  progress: InnoUpdateProgress,
+  t: TFunction,
+  locale: string,
+) {
+  if (progress.status !== "downloading") return describeUpdateStatus(progress.status, (key) => t(key));
+  const formatSize = (bytes: number) => {
+    const unit = bytes >= 1_000_000_000 ? "GB" : "MB";
+    const divisor = unit === "GB" ? 1_000_000_000 : 1_000_000;
+    return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bytes / divisor)} ${unit}`;
+  };
+  const downloaded = formatSize(progress.downloadedBytes);
+  const total = progress.totalBytes === null ? null : formatSize(progress.totalBytes);
+  const speed = progress.bytesPerSecond === null
+    ? null
+    : new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(progress.bytesPerSecond / 1_000_000);
+  if (total === null) {
+    return speed === null
+      ? t("updates.progress.downloaded", { downloaded })
+      : t("updates.progress.downloadedWithSpeed", { downloaded, speed });
   }
-  if (progress.status === "checking") return "Checking for updates...";
-  if (progress.status === "verifying") return "Verifying update...";
-  if (progress.status === "preparingInstall") return "Preparing update...";
-  if (progress.status === "installing") return "Installing update...";
-  if (progress.status === "restarting") return "Restarting Fable Launcher...";
-  return progress.message ?? describeUpdateStatus(progress.status);
+  if (speed !== null && progress.percentage !== null) {
+    return t("updates.progress.totalWithSpeedAndPercentage", {
+      downloaded,
+      total,
+      speed,
+      percentage: new Intl.NumberFormat(locale).format(progress.percentage),
+    });
+  }
+  if (speed !== null) return t("updates.progress.totalWithSpeed", { downloaded, total, speed });
+  return t("updates.progress.total", { downloaded, total });
+}
+
+function describePresenceStatus(status: string, t: (key: string) => string) {
+  switch (status) {
+    case "enabled": return t("discord.status.enabled");
+    case "disabled": return t("discord.status.disabled");
+    case "connected": return t("discord.status.connected");
+    case "connecting": return t("discord.status.connecting");
+    case "unavailable": return t("discord.status.unavailable");
+    default: return t("discord.status.unknown");
+  }
 }
 
 export function Settings({
@@ -202,6 +219,7 @@ export function Settings({
   onShowToast,
   onDeleteInstance,
 }: SettingsProps) {
+  const { t, i18n } = useTranslation(["settings", "common"]);
   const [category, setCategory] = useState<SettingsCategory>("Minecraft");
   const [draft, setDraft] = useState<SettingsDraft>(() => makeDraft(preferences));
   const [initialDraft, setInitialDraft] = useState<SettingsDraft>(() => makeDraft(preferences));
@@ -225,10 +243,10 @@ export function Settings({
   const [innoCheckError, setInnoCheckError] = useState("");
   const [applicationInfo, setApplicationInfo] = useState<ApplicationInfo | null>(null);
   const [applicationInfoError, setApplicationInfoError] = useState("");
-  const [discordPresenceStatus, setDiscordPresenceStatus] = useState("Checking");
+  const [discordPresenceStatus, setDiscordPresenceStatus] = useState("checking");
   const [saving, setSaving] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<LocalizedSettingsMessage | null>(null);
   const [resetConfirmation, setResetConfirmation] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const searchAnchorRef = useRef<HTMLLabelElement>(null);
@@ -244,7 +262,7 @@ export function Settings({
 
   const refreshStorage = useCallback(async () => {
     if (!isTauri()) {
-      setStorageError("Storage information is available in the desktop app.");
+      setStorageError("desktopOnly");
       return;
     }
     setStorageLoading(true);
@@ -253,7 +271,7 @@ export function Settings({
       setStorageReport(await invoke<StorageReport>("get_storage_report"));
     } catch (reason) {
       console.error("Unable to load launcher storage information.", reason);
-      setStorageError(typeof reason === "string" ? reason : reason instanceof Error ? reason.message : "Unable to load storage information.");
+      setStorageError("loadFailed");
     } finally {
       setStorageLoading(false);
     }
@@ -282,7 +300,8 @@ export function Settings({
       setDeleteTarget(null);
       await refreshStorage();
     } catch (reason) {
-      setDeleteError(typeof reason === "string" ? reason : reason instanceof Error ? reason.message : "Unable to delete this instance.");
+      console.error("Unable to delete the selected instance from storage settings.", reason);
+      setDeleteError("deleteFailed");
     } finally {
       setDeletingInstanceId(null);
     }
@@ -306,7 +325,7 @@ export function Settings({
     }
     setCategory("Minecraft");
     setSearch("");
-    setError("");
+    setError(null);
     setCheckingInnoUpdates(false);
     setInnoCheckError("");
     setApplicationInfo(null);
@@ -337,7 +356,7 @@ export function Settings({
     }).catch((reason: unknown) => {
       if (active) {
         console.error("Unable to load global settings.", reason);
-        setError(typeof reason === "string" ? reason : "Some settings could not be loaded.");
+        setError({ key: "messages.settingsLoadFailed" });
       }
     }).finally(() => { if (active) setJavaLoading(false); });
     void invoke<LauncherConfig>("get_launcher_config").then((config) => {
@@ -359,7 +378,7 @@ export function Settings({
       if (!active) return;
       console.error("Unable to load saved launcher preferences.", reason);
       setConfigLoadError(true);
-      setError(typeof reason === "string" ? reason : "Saved settings could not be loaded. Close Settings and retry before saving.");
+      setError({ key: "messages.savedSettingsLoadFailed" });
     }).finally(() => {
       if (active) setConfigLoading(false);
     });
@@ -367,7 +386,10 @@ export function Settings({
     void invoke<MinecraftVersion[]>("get_minecraft_versions", { includeSnapshots: false })
       .then((available) => { if (active) setVersions(available); })
       .catch((reason: unknown) => {
-        if (active) setError(typeof reason === "string" ? reason : "Unable to load official Minecraft releases.");
+        if (active) {
+          console.error("Unable to load official Minecraft releases.", reason);
+          setError({ key: "messages.minecraftReleasesLoadFailed" });
+        }
       })
       .finally(() => { if (active) setVersionsLoading(false); });
     void invoke<ApplicationInfo>("get_application_info").then((info) => {
@@ -375,7 +397,7 @@ export function Settings({
     }).catch((reason: unknown) => {
       if (active) {
         console.error("Unable to read application system information.", reason);
-        setApplicationInfoError("System information is unavailable.");
+        setApplicationInfoError("about.systemInformationUnavailable");
       }
     });
     void invoke<string>("get_discord_presence_status").then((status) => {
@@ -383,7 +405,7 @@ export function Settings({
     }).catch((reason: unknown) => {
       if (active) {
         console.warn("Unable to read Discord Rich Presence status.", reason);
-        setDiscordPresenceStatus("Unavailable");
+        setDiscordPresenceStatus("unavailable");
       }
     });
     return () => { active = false; };
@@ -437,17 +459,21 @@ export function Settings({
   }, []);
 
   const searchResults = useMemo(() => {
-    const query = search.trim().toLowerCase();
+    const query = search.trim().toLocaleLowerCase(i18n.language);
     if (!query) return [];
-    return searchableSettings.filter((item) => `${item.label} ${item.category} ${item.terms}`.toLowerCase().includes(query));
-  }, [search]);
+    return searchableSettings.filter((item) => [
+      t(`searchLabels.${item.id}`),
+      t(`categories.${item.category}`),
+      t(item.termsKey),
+    ].join(" ").toLocaleLowerCase(i18n.language).includes(query));
+  }, [i18n.language, search, t]);
 
   const close = () => {
     if (closing) return;
     setSearch("");
     setSearchResultsOpen(false);
     setSearchResultsOpen(false);
-    setError("");
+    setError(null);
     if (dialogRef.current?.contains(document.activeElement)) {
       if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus();
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -471,7 +497,7 @@ export function Settings({
 
   function requestClose() {
     if (saving || closing) return;
-    if (dirty && !window.confirm("Discard your unsaved settings changes?")) return;
+    if (dirty && !window.confirm(t("messages.discardUnsavedChanges"))) return;
     onDiscardAppearancePreview();
     close();
   }
@@ -495,10 +521,12 @@ export function Settings({
     try {
       const result = await onCheckInnoUpdates();
       if (result.status === "failed" || result.status === "manualInstallationRequired") {
-        setInnoCheckError(result.message ?? "Unable to check for launcher updates.");
+        if (result.message) console.error("Launcher update check reported a failure.", result.errorCode, result.message);
+        setInnoCheckError("updates.checkFailed");
       }
     } catch (reason) {
-      setInnoCheckError(typeof reason === "string" ? reason : "Unable to check for launcher updates.");
+      console.error("Unable to check for launcher updates.", reason);
+      setInnoCheckError("updates.checkFailed");
     } finally {
       setCheckingInnoUpdates(false);
     }
@@ -506,26 +534,30 @@ export function Settings({
 
   const chooseDirectory = async () => {
     try {
-      const selected = await open({ directory: true, multiple: false, title: "Choose default Minecraft directory" });
+      const selected = await open({ directory: true, multiple: false, title: t("newInstances.chooseDirectoryTitle") });
       if (typeof selected === "string") updatePreferences("defaultMinecraftDirectory", selected);
     } catch (reason) {
-      setError(typeof reason === "string" ? reason : "Unable to select the Minecraft directory.");
+      console.error("Unable to select the Minecraft directory.", reason);
+      setError({ key: "newInstances.chooseDirectoryFailed" });
     }
   };
 
   const save = async () => {
-    setError("");
+    setError(null);
     const minimum = draft.preferences.defaultMemoryMinMb;
     const maximum = draft.preferences.defaultMemoryMaxMb;
     const recommended = systemMemory?.recommendedMaxMb ?? maximum;
     if (!validateMemoryDefaults(minimum, maximum, recommended)) {
       setCategory("Java & Memory");
-      setError(`Choose a minimum of at least 512 MB and a maximum no greater than ${recommended} MB.`);
+      setError({
+        key: "messages.memoryRangeInvalid",
+        values: { recommended: new Intl.NumberFormat(i18n.language).format(recommended) },
+      });
       return;
     }
     if (!validateAppearancePreferences(draft.preferences)) {
       setCategory("Appearance");
-      setError("Choose a valid six-digit accent color and an interface scale between 80% and 120%.");
+      setError({ key: "messages.appearanceInvalid" });
       return;
     }
     setSaving(true);
@@ -534,10 +566,11 @@ export function Settings({
       const savedDraft = { ...draft, preferences: savedPreferences };
       setDraft(savedDraft);
       setInitialDraft(savedDraft);
-      onShowToast("Launcher settings saved.");
+      onShowToast(t("messages.settingsSaved"));
       close();
     } catch (reason) {
-      setError(typeof reason === "string" ? reason : "Unable to save launcher settings.");
+      console.error("Unable to save launcher settings.", reason);
+      setError({ key: "messages.settingsSaveFailed" });
     } finally {
       setSaving(false);
     }
@@ -553,7 +586,7 @@ export function Settings({
     });
     onPreviewAppearance(preferences);
     setResetConfirmation(false);
-    setError("");
+    setError(null);
   };
 
   if (!isOpen) return null;
@@ -577,26 +610,26 @@ export function Settings({
       >
         <aside className="global-settings-sidebar">
           <div className="global-settings-sidebar-heading">
-            <h2 id="global-settings-title">Settings</h2>
-            <span>Launcher preferences</span>
+            <h2 id="global-settings-title">{t("ui.settingsTitle")}</h2>
+            <span>{t("ui.launcherPreferences")}</span>
           </div>
-          <nav aria-label="Settings categories">
+          <nav aria-label={t("categories.navigation")}>
             {categories.map(({ name, icon: Icon }) => <button
               key={name}
               type="button"
               className={category === name ? "active" : ""}
               aria-current={category === name ? "page" : undefined}
-              onClick={() => { setCategory(name); setError(""); }}
-            ><Icon size={16} /><span>{name}</span></button>)}
+              onClick={() => { setCategory(name); setError(null); }}
+            ><Icon size={16} /><span>{t(`categories.${name}`)}</span></button>)}
           </nav>
-          <p className="global-settings-sidebar-note">Accounts and profiles are available from the profile menu.</p>
+          <p className="global-settings-sidebar-note">{t("ui.accountsProfileMenuNote")}</p>
         </aside>
 
         <div className="global-settings-content">
           <header className="global-settings-header">
             <div className="global-settings-heading">
               <span className="global-settings-heading-icon"><SelectedIcon size={17} /></span>
-              <div><h3>{category}</h3><p>{descriptions[category]}</p></div>
+              <div><h3>{t(`categories.${category}`)}</h3><p>{t(`descriptions.${category}`)}</p></div>
             </div>
             <label ref={searchAnchorRef} className="global-settings-search">
               <Search size={15} aria-hidden="true" />
@@ -611,12 +644,12 @@ export function Settings({
                   setSearch(value);
                   setSearchResultsOpen(Boolean(value.trim()));
                 }}
-                placeholder="Search settings"
-                aria-label="Search settings"
+                placeholder={t("ui.searchPlaceholder")}
+                aria-label={t("ui.searchPlaceholder")}
               />
-              {search ? <button type="button" aria-label="Clear settings search" onClick={() => { setSearch(""); setSearchResultsOpen(false); }}><X size={14} /></button> : <kbd>/</kbd>}
+              {search ? <button type="button" aria-label={t("ui.clearSearch")} onClick={() => { setSearch(""); setSearchResultsOpen(false); }}><X size={14} /></button> : <kbd>/</kbd>}
             </label>
-            <button ref={closeRef} className="global-settings-close" type="button" aria-label="Close settings" title="Close settings" onClick={requestClose}><X size={17} /></button>
+            <button ref={closeRef} className="global-settings-close" type="button" aria-label={t("ui.closeSettings")} title={t("ui.closeSettings")} onClick={requestClose}><X size={17} /></button>
           </header>
 
           <AnchoredPopover
@@ -626,15 +659,15 @@ export function Settings({
             onEscape={() => { setSearchResultsOpen(false); searchRef.current?.focus(); }}
             className="global-settings-search-popover"
           >
-          {search ? <div ref={searchResultsRef} id="global-settings-search-results" className="global-settings-search-results" role="listbox" aria-label="Matching settings">
-            <span className="global-settings-search-caption">{searchResults.length ? `${searchResults.length} matching settings` : "No matching settings"}</span>
+          {search ? <div ref={searchResultsRef} id="global-settings-search-results" className="global-settings-search-results" role="listbox" aria-label={t("ui.matchingSettingsLabel")}>
+            <span className="global-settings-search-caption">{searchResults.length ? t("ui.matchingSettings", { count: searchResults.length }) : t("ui.noMatchingSettings")}</span>
             {searchResults.map((result) => <button
-              key={result.label}
+              key={result.id}
               type="button"
               role="option"
               aria-selected={category === result.category}
-              onClick={() => { setCategory(result.category); setError(""); }}
-            ><span><strong>{result.label}</strong><small>{result.category}</small></span><ChevronRight size={15} /></button>)}
+              onClick={() => { setCategory(result.category); setError(null); }}
+            ><span><strong>{t(`searchLabels.${result.id}`)}</strong><small>{t(`categories.${result.category}`)}</small></span><ChevronRight size={15} /></button>)}
           </div> : null}
           </AnchoredPopover>
 
@@ -642,24 +675,24 @@ export function Settings({
             {filteredSections.map(({ name }) => <div className="global-settings-section" key={name}>
               {name === "Minecraft" ? <>
                 <div className="global-settings-group">
-                  <h4>New instances</h4>
-                  <SettingsRow title="Preferred Minecraft release" description="Used for new instances. Managed Latest Release and Latest Snapshot instances track Mojang automatically.">
-                    <AnchoredSelect ariaLabel="Preferred Minecraft release" value={draft.preferredMinecraftVersion} disabled={configLoading || Boolean(configLoadError) || versionsLoading || versions.length === 0} onValueChange={(value) => setDraft((current) => ({ ...current, preferredMinecraftVersion: value }))} placeholder="Latest available release" options={versions.map((version) => ({ value: version.id, label: version.id }))} />
+                  <h4>{t("ui.newInstances")}</h4>
+                  <SettingsRow title={t("ui.preferredMinecraftRelease")} description={t("ui.preferredMinecraftReleaseDescription")}>
+                    <AnchoredSelect ariaLabel={t("ui.preferredMinecraftRelease")} value={draft.preferredMinecraftVersion} disabled={configLoading || Boolean(configLoadError) || versionsLoading || versions.length === 0} onValueChange={(value) => setDraft((current) => ({ ...current, preferredMinecraftVersion: value }))} placeholder={t("ui.latestAvailableRelease")} options={versions.map((version) => ({ value: version.id, label: version.id }))} />
                   </SettingsRow>
-                  <SettingsRow title="Default game directory" description="Applies only to future instances. Existing folders are not moved.">
+                  <SettingsRow title={t("ui.defaultGameDirectory")} description={t("ui.defaultGameDirectoryDescription")}>
                     <div className="global-settings-path-control">
-                      <span title={draft.preferences.defaultMinecraftDirectory ?? "Fable-managed instance folders"}>{draft.preferences.defaultMinecraftDirectory ?? "Fable-managed"}</span>
-                      {draft.preferences.defaultMinecraftDirectory ? <button type="button" className="global-settings-quiet-button" onClick={() => updatePreferences("defaultMinecraftDirectory", null)}>Reset</button> : null}
-                      <Button type="button" variant="secondary" onClick={() => void chooseDirectory()}>Choose</Button>
+                      <span title={draft.preferences.defaultMinecraftDirectory ?? t("ui.fableManagedInstanceFolders")}>{draft.preferences.defaultMinecraftDirectory ?? t("ui.fableManaged")}</span>
+                      {draft.preferences.defaultMinecraftDirectory ? <button type="button" className="global-settings-quiet-button" onClick={() => updatePreferences("defaultMinecraftDirectory", null)}>{t("ui.reset")}</button> : null}
+                      <Button type="button" variant="secondary" onClick={() => void chooseDirectory()}>{t("ui.choose")}</Button>
                     </div>
                   </SettingsRow>
-                  <p className="global-settings-note">Vanilla is the supported global default. Choosing a different loader for new instances is not available yet.</p>
+                  <p className="global-settings-note">{t("ui.vanillaDefaultNote")}</p>
                 </div>
               </> : null}
 
               {name === "Java & Memory" ? <>
                 <div className="global-settings-group">
-                  {configLoading || configLoadError ? <p className="global-settings-note">{configLoading ? "Loading saved Java preferences…" : "Java preferences are unavailable until saved settings load."}</p> : <JavaManager
+                  {configLoading || configLoadError ? <p className="global-settings-note">{configLoading ? t("ui.loadingSavedJavaPreferences") : t("ui.javaPreferencesUnavailable")}</p> : <JavaManager
                     runtimes={javaRuntimes}
                     loading={javaLoading}
                     preferredJavaPath={draft.preferredJavaPath}
@@ -670,73 +703,76 @@ export function Settings({
                   />}
                 </div>
                 <div className="global-settings-group">
-                  <h4>Default memory for new instances</h4>
-                  <p className="global-settings-note">{systemMemory ? `System memory ${(systemMemory.totalBytes / 1024 ** 3).toFixed(1)} GB. Recommended maximum ${(systemMemory.recommendedMaxMb / 1024).toFixed(1)} GB.` : "Detecting available system memory."}</p>
+                  <h4>{t("ui.defaultMemoryForNewInstances")}</h4>
+                  <p className="global-settings-note">{systemMemory ? t("ui.systemMemorySummary", {
+                    total: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(systemMemory.totalBytes / 1024 ** 3),
+                    recommended: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(systemMemory.recommendedMaxMb / 1024),
+                  }) : t("ui.detectingSystemMemory")}</p>
                   <div className="global-settings-fields">
-                    <label><span>Minimum heap (MB)</span><input type="number" min="512" step="256" value={draft.preferences.defaultMemoryMinMb} onChange={(event) => updatePreferences("defaultMemoryMinMb", Number(event.target.value))} /></label>
-                    <label><span>Maximum heap (MB)</span><input type="number" min="512" step="256" max={systemMemory?.recommendedMaxMb} value={draft.preferences.defaultMemoryMaxMb} onChange={(event) => updatePreferences("defaultMemoryMaxMb", Number(event.target.value))} /></label>
+                    <label><span>{t("ui.minimumHeap")}</span><input type="number" min="512" step="256" value={draft.preferences.defaultMemoryMinMb} onChange={(event) => updatePreferences("defaultMemoryMinMb", Number(event.target.value))} /></label>
+                    <label><span>{t("ui.maximumHeap")}</span><input type="number" min="512" step="256" max={systemMemory?.recommendedMaxMb} value={draft.preferences.defaultMemoryMaxMb} onChange={(event) => updatePreferences("defaultMemoryMaxMb", Number(event.target.value))} /></label>
                   </div>
-                  <p className="global-settings-note">Existing instance memory settings are unchanged. Custom JVM arguments remain per-instance in Instance Settings.</p>
+                  <p className="global-settings-note">{t("ui.existingMemorySettingsNote")}</p>
                 </div>
               </> : null}
 
               {name === "Downloads" ? <div className="global-settings-group">
-                <h4>Download concurrency</h4>
-                <SettingsRow title="Simultaneous downloads" description="Applies to new Minecraft and Modrinth download batches.">
-                  <AnchoredSelect ariaLabel="Simultaneous downloads" value={String(draft.preferences.maxParallelDownloads)} onValueChange={(value) => updatePreferences("maxParallelDownloads", Number(value))} options={[1, 2, 4, 6, 8, 12, 16].map((count) => ({ value: String(count), label: `${count} at a time` }))} />
+                <h4>{t("ui.downloadConcurrency")}</h4>
+                <SettingsRow title={t("ui.simultaneousDownloads")} description={t("ui.simultaneousDownloadsDescription")}>
+                  <AnchoredSelect ariaLabel={t("ui.simultaneousDownloads")} value={String(draft.preferences.maxParallelDownloads)} onValueChange={(value) => updatePreferences("maxParallelDownloads", Number(value))} options={[1, 2, 4, 6, 8, 12, 16].map((count) => ({ value: String(count), label: t("ui.downloadsAtATime", { count }) }))} />
                 </SettingsRow>
-                <p className="global-settings-note">Download speed limits and retry counts are not configurable. Integrity verification, retries, progress reporting, and cancellation continue to use the launcher's safe download workflow.</p>
+                <p className="global-settings-note">{t("ui.downloadWorkflowNote")}</p>
               </div> : null}
 
               {name === "Storage" ? <>
                 <div className="global-settings-group">
                   <div className="global-settings-storage-heading">
-                    <h4>Device Storage</h4>
+                    <h4>{t("ui.deviceStorage")}</h4>
                     <Button type="button" variant="secondary" icon={<RefreshCw size={14} />} onClick={() => void refreshStorage()} disabled={storageLoading}>
-                      {storageLoading ? "Refreshing…" : "Refresh"}
+                      {storageLoading ? t("ui.refreshing") : t("ui.refresh")}
                     </Button>
                   </div>
-                  {storageLoading && !storageReport ? <p className="global-settings-note" role="status">Reading filesystem capacity and calculating instance sizes…</p> : null}
-                  {storageError ? <p className="global-settings-error" role="alert">{storageError}</p> : null}
+                  {storageLoading && !storageReport ? <p className="global-settings-note" role="status">{t("ui.readingStorage")}</p> : null}
+                  {storageError ? <p className="global-settings-error" role="alert">{t(`storage.${storageError}`)}</p> : null}
                   {storageReport?.volumes.length ? <div className="global-settings-storage-volumes">
                     {storageReport.volumes.map((volume) => {
                       const usagePercent = volume.totalBytes && volume.usedBytes !== null
                         ? Math.min(100, Math.max(0, (volume.usedBytes / volume.totalBytes) * 100))
                         : null;
-                      const totalLabel = volume.totalBytes === null ? "Unavailable" : formatStorageBytes(volume.totalBytes);
+                      const totalLabel = volume.totalBytes === null ? t("ui.unavailable") : formatStorageBytes(volume.totalBytes);
                       return <section className="global-settings-storage-volume" key={volume.id}>
                         <div className="global-settings-storage-volume-heading">
                           <strong>{volume.mountPoint}</strong>
-                          <span>{usagePercent === null ? "Usage unavailable" : `${Math.round(usagePercent)}% used`}</span>
+                          <span>{usagePercent === null ? t("ui.usageUnavailable") : t("ui.percentUsed", { percentage: new Intl.NumberFormat(i18n.language).format(Math.round(usagePercent)) })}</span>
                         </div>
-                        {usagePercent === null ? <p className="global-settings-note">{volume.error ?? "Filesystem capacity is unavailable."}</p> : <div
+                        {usagePercent === null ? <p className="global-settings-note">{t("ui.filesystemCapacityUnavailable")}</p> : <div
                           className="global-settings-storage-bar"
                           role="img"
-                          aria-label={`${Math.round(usagePercent)}% of ${totalLabel} used`}
+                          aria-label={t("ui.storagePercentLabel", { percentage: new Intl.NumberFormat(i18n.language).format(Math.round(usagePercent)), totalLabel })}
                         ><span style={{ width: `${usagePercent}%` }} /></div>}
                         <div className="global-settings-storage-stats">
-                          <div><span>Total Storage</span><strong>{volume.totalBytes === null ? "Unavailable" : formatStorageBytes(volume.totalBytes)}</strong></div>
-                          <div><span>Used</span><strong>{volume.usedBytes === null ? "Unavailable" : formatStorageBytes(volume.usedBytes)}</strong></div>
-                          <div><span>Available</span><strong>{volume.availableBytes === null ? "Unavailable" : formatStorageBytes(volume.availableBytes)}</strong></div>
+                          <div><span>{t("ui.totalStorage")}</span><strong>{volume.totalBytes === null ? t("ui.unavailable") : formatStorageBytes(volume.totalBytes)}</strong></div>
+                          <div><span>{t("ui.used")}</span><strong>{volume.usedBytes === null ? t("ui.unavailable") : formatStorageBytes(volume.usedBytes)}</strong></div>
+                          <div><span>{t("ui.available")}</span><strong>{volume.availableBytes === null ? t("ui.unavailable") : formatStorageBytes(volume.availableBytes)}</strong></div>
                         </div>
                       </section>;
                     })}
-                  </div> : !storageLoading && !storageError ? <p className="global-settings-note">Filesystem capacity is unavailable.</p> : null}
+                  </div> : !storageLoading && !storageError ? <p className="global-settings-note">{t("ui.filesystemCapacityUnavailable")}</p> : null}
                 </div>
 
                 <div className="global-settings-group global-settings-storage-instances">
                   <div className="global-settings-storage-heading">
-                    <h4>Your Instances</h4>
-                    <span>{storageReport?.instances.length ?? 0} {storageReport?.instances.length === 1 ? "instance" : "instances"}</span>
+                    <h4>{t("ui.yourInstances")}</h4>
+                    <span>{t("ui.instanceCount", { count: storageReport?.instances.length ?? 0 })}</span>
                   </div>
-                  {storageLoading && !storageReport ? <p className="global-settings-note" role="status">Calculating instance sizes…</p> : null}
+                  {storageLoading && !storageReport ? <p className="global-settings-note" role="status">{t("ui.calculatingInstanceSizes")}</p> : null}
                   {sortedStorageInstances.length ? <div className="global-settings-storage-table-wrap">
                     <table className="global-settings-storage-table">
                       <thead><tr>
-                        <th scope="col"><button type="button" onClick={() => sortStorageBy("name")} aria-label={`Sort by name ${storageSort.field === "name" && storageSort.direction === "asc" ? "descending" : "ascending"}`}>Instance</button></th>
-                        <th scope="col">Version / Loader</th>
-                        <th scope="col"><button type="button" onClick={() => sortStorageBy("size")} aria-label={`Sort by size ${storageSort.field === "size" && storageSort.direction === "desc" ? "ascending" : "descending"}`}>Instance Size {storageSort.field === "size" ? (storageSort.direction === "desc" ? "↓" : "↑") : ""}</button></th>
-                        <th scope="col">Action</th>
+                        <th scope="col"><button type="button" onClick={() => sortStorageBy("name")} aria-label={t("ui.sortByName", { direction: t(storageSort.field === "name" && storageSort.direction === "asc" ? "ui.descending" : "ui.ascending") })}>{t("ui.instance")}</button></th>
+                        <th scope="col">{t("ui.versionLoader")}</th>
+                        <th scope="col"><button type="button" onClick={() => sortStorageBy("size")} aria-label={t("ui.sortBySize", { direction: t(storageSort.field === "size" && storageSort.direction === "desc" ? "ui.ascending" : "ui.descending") })}>{t("ui.instanceSize")} {storageSort.field === "size" ? (storageSort.direction === "desc" ? "↓" : "↑") : ""}</button></th>
+                        <th scope="col">{t("ui.action")}</th>
                       </tr></thead>
                       <tbody>{sortedStorageInstances.map((instance) => <tr key={instance.id}>
                         <td>
@@ -745,200 +781,204 @@ export function Settings({
                             <span><strong>{instance.name}</strong><small title={instance.gameDirectory}>{instance.gameDirectory}</small></span>
                           </div>
                         </td>
-                        <td>{instance.minecraftVersion || "Version unavailable"}<small className="global-settings-storage-loader">{instance.loader}</small></td>
-                        <td className="global-settings-storage-size" title={instance.sizeError ?? undefined}>{instance.sizeBytes === null ? "Unable to calculate" : formatStorageBytes(instance.sizeBytes)}<small>{instance.volumeId ? `Drive ${instance.volumeId}` : "Drive unavailable"}</small></td>
-                        <td><Button type="button" variant="danger" icon={<Trash2 size={14} />} disabled={deletingInstanceId !== null} onClick={() => { setDeleteTarget(instance); setDeleteError(""); }}>Delete</Button></td>
+                        <td>{instance.minecraftVersion || t("ui.versionUnavailable")}<small className="global-settings-storage-loader">{instance.loader}</small></td>
+                        <td className="global-settings-storage-size" title={instance.sizeError ? t("ui.instanceSizeUnavailable") : undefined}>{instance.sizeBytes === null ? t("ui.unableToCalculate") : formatStorageBytes(instance.sizeBytes)}<small>{instance.volumeId ? t("ui.driveLabel", { volumeId: instance.volumeId }) : t("ui.driveUnavailable")}</small></td>
+                        <td><Button type="button" variant="danger" icon={<Trash2 size={14} />} disabled={deletingInstanceId !== null} onClick={() => { setDeleteTarget(instance); setDeleteError(""); }}>{t("ui.delete")}</Button></td>
                       </tr>)}</tbody>
                     </table>
-                  </div> : !storageLoading && !storageError ? <p className="global-settings-note">No Minecraft instances are currently managed by Fable.</p> : null}
-                  <p className="global-settings-note">Instance size includes files within each instance game directory. Linked files and shared files outside that directory are not counted.</p>
+                  </div> : !storageLoading && !storageError ? <p className="global-settings-note">{t("ui.noManagedInstances")}</p> : null}
+                  <p className="global-settings-note">{t("ui.instanceSizeCalculationNote")}</p>
                 </div>
               </> : null}
 
               {name === "Appearance" ? <div className="global-settings-group">
-                <h4>Quick presets</h4>
+                <SettingsRow title={t("language.title")} description={t("language.description")}>
+                  <AnchoredSelect
+                    ariaLabel={t("language.title")}
+                    value={draft.preferences.languageLocale}
+                    onValueChange={(value) => updatePreferences("languageLocale", value as LauncherPreferences["languageLocale"])}
+                    options={LANGUAGE_OPTIONS}
+                  />
+                </SettingsRow>
+                <h4>{t("ui.quickPresets")}</h4>
                 <div className="global-settings-preset-grid">
                   {([
-                    ["default", "Default", "Balanced spacing and motion"],
-                    ["compact", "Compact", "Denser layout, smaller cards"],
-                    ["spacious", "Spacious", "More room around content"],
-                    ["high_contrast", "High contrast", "Clearer borders and focus"],
+                    ["default", t("ui.presets.default"), t("ui.presetDescriptions.default")],
+                    ["compact", t("ui.presets.compact"), t("ui.presetDescriptions.compact")],
+                    ["spacious", t("ui.presets.spacious"), t("ui.presetDescriptions.spacious")],
+                    ["high_contrast", t("ui.presets.highContrast"), t("ui.presetDescriptions.highContrast")],
                   ] as const).map(([value, label, hint]) => <button key={value} type="button" className={draft.preferences.appearancePreset === value ? "selected" : ""} aria-pressed={draft.preferences.appearancePreset === value} onClick={() => updatePreferenceBatch(applyAppearancePreset(draft.preferences, value))}>
                     <span>{label}</span><small>{hint}</small>
                   </button>)}
                 </div>
-                <h4>Fine tune</h4>
-                <SettingsRow title="Accent Color" description="Used for selected navigation, tabs, filters, toggles, and focus indicators.">
-                  <input className="global-settings-color" type="color" value={draft.preferences.customAccentColor} aria-label="Custom accent color" onChange={(event) => updatePreferences("customAccentColor", event.target.value)} />
+                <h4>{t("ui.fineTune")}</h4>
+                <SettingsRow title={t("ui.accentColor")} description={t("ui.accentColorDescription")}>
+                  <input className="global-settings-color" type="color" value={draft.preferences.customAccentColor} aria-label={t("ui.customAccentColor")} onChange={(event) => updatePreferences("customAccentColor", event.target.value)} />
                 </SettingsRow>
-                <SettingsRow title="Button Color" description="Primary action buttons always stay green, regardless of the Accent Color.">
-                  <span className="global-settings-fixed-color" aria-label="Button color: Green">
+                <SettingsRow title={t("ui.buttonColor")} description={t("ui.buttonColorDescription")}>
+                  <span className="global-settings-fixed-color" aria-label={t("ui.buttonColorGreen")}>
                     <span aria-hidden="true" />
-                    Green
+                    {t("ui.green")}
                   </span>
                 </SettingsRow>
-                <SettingsRow title="Interface scale" description="Scales launcher text and rem-based spacing.">
-                  <div className="global-settings-range"><input type="range" min="80" max="120" step="5" value={draft.preferences.interfaceScalePercent} aria-label="Interface scale" onChange={(event) => updatePreferences("interfaceScalePercent", Number(event.target.value))} /><output>{draft.preferences.interfaceScalePercent}%</output></div>
+                <SettingsRow title={t("ui.interfaceScale")} description={t("ui.interfaceScaleDescription")}>
+                  <div className="global-settings-range"><input type="range" min="80" max="120" step="5" value={draft.preferences.interfaceScalePercent} aria-label={t("ui.interfaceScale")} onChange={(event) => updatePreferences("interfaceScalePercent", Number(event.target.value))} /><output>{new Intl.NumberFormat(i18n.language).format(draft.preferences.interfaceScalePercent)}%</output></div>
                 </SettingsRow>
-                <SettingsRow title="Density" description="Adjusts spacing in the Library and settings panels.">
-                  <AnchoredSelect ariaLabel="Density" value={draft.preferences.densityPreset} onValueChange={(value) => updatePreferences("densityPreset", value as LauncherPreferences["densityPreset"])} options={[
-                    { value: "compact", label: "Compact" }, { value: "comfortable", label: "Comfortable" }, { value: "spacious", label: "Spacious" },
+                <SettingsRow title={t("ui.density")} description={t("ui.densityDescription")}>
+                  <AnchoredSelect ariaLabel={t("ui.density")} value={draft.preferences.densityPreset} onValueChange={(value) => updatePreferences("densityPreset", value as LauncherPreferences["densityPreset"])} options={[
+                    { value: "compact", label: t("ui.compact") }, { value: "comfortable", label: t("ui.comfortable") }, { value: "spacious", label: t("ui.spacious") },
                   ]} />
                 </SettingsRow>
-                <SettingsRow title="Library card size" description="Changes instance card width, artwork size, and how many cards fit in a row.">
-                  <AnchoredSelect ariaLabel="Library card size" value={draft.preferences.libraryCardSize} onValueChange={(value) => updatePreferences("libraryCardSize", value as LauncherPreferences["libraryCardSize"])} options={[
-                    { value: "small", label: "Small" }, { value: "medium", label: "Medium" }, { value: "large", label: "Large" },
+                <SettingsRow title={t("ui.libraryCardSize")} description={t("ui.libraryCardSizeDescription")}>
+                  <AnchoredSelect ariaLabel={t("ui.libraryCardSize")} value={draft.preferences.libraryCardSize} onValueChange={(value) => updatePreferences("libraryCardSize", value as LauncherPreferences["libraryCardSize"])} options={[
+                    { value: "small", label: t("ui.small") }, { value: "medium", label: t("ui.medium") }, { value: "large", label: t("ui.large") },
                   ]} />
                 </SettingsRow>
-                <SettingsRow title="Sidebar tooltips" description="Show labels when hovering or focusing sidebar icons.">
-                  <Toggle checked={draft.preferences.showTooltips} onChange={(checked) => updatePreferences("showTooltips", checked)} label="Sidebar tooltips" />
+                <SettingsRow title={t("ui.sidebarTooltips")} description={t("ui.sidebarTooltipsDescription")}>
+                  <Toggle checked={draft.preferences.showTooltips} onChange={(checked) => updatePreferences("showTooltips", checked)} label={t("ui.sidebarTooltips")} />
                 </SettingsRow>
-                <SettingsRow title="Animation intensity" description="Reduced and Off both respect reduced-motion preferences.">
-                  <AnchoredSelect ariaLabel="Animation intensity" value={draft.preferences.animationIntensity} onValueChange={(value) => {
+                <SettingsRow title={t("ui.animationIntensity")} description={t("ui.animationIntensityDescription")}>
+                  <AnchoredSelect ariaLabel={t("ui.animationIntensity")} value={draft.preferences.animationIntensity} onValueChange={(value) => {
                     const intensity = value as LauncherPreferences["animationIntensity"];
                     updatePreferenceBatch({ animationIntensity: intensity, reducedMotion: intensity !== "full" });
-                  }} options={[{ value: "full", label: "Full" }, { value: "reduced", label: "Reduced" }, { value: "off", label: "Off" }]} />
+                  }} options={[{ value: "full", label: t("ui.full") }, { value: "reduced", label: t("ui.reduced") }, { value: "off", label: t("ui.off") }]} />
                 </SettingsRow>
               </div> : null}
 
               {name === "Application Behavior" ? <div className="global-settings-group">
-                <h4>Window and game behavior</h4>
-                <SettingsRow title="Minimize to tray on close" description="Keep Fable running in the system tray when closing the window.">
-                  <Toggle checked={draft.preferences.minimizeToTrayOnClose} onChange={(checked) => updatePreferences("minimizeToTrayOnClose", checked)} label="Minimize to tray on close" />
+                <h4>{t("ui.windowAndGameBehavior")}</h4>
+                <SettingsRow title={t("ui.minimizeToTrayOnClose")} description={t("ui.minimizeToTrayOnCloseDescription")}>
+                  <Toggle checked={draft.preferences.minimizeToTrayOnClose} onChange={(checked) => updatePreferences("minimizeToTrayOnClose", checked)} label={t("ui.minimizeToTrayOnClose")} />
                 </SettingsRow>
-                <SettingsRow title="Minimize when Minecraft launches" description="Hide Fable after the game process starts successfully.">
-                  <Toggle checked={draft.preferences.minimizeToTrayOnMinecraftLaunch} onChange={(checked) => updatePreferences("minimizeToTrayOnMinecraftLaunch", checked)} label="Minimize when Minecraft launches" />
+                <SettingsRow title={t("ui.minimizeOnLaunch")} description={t("ui.minimizeOnLaunchDescription")}>
+                  <Toggle checked={draft.preferences.minimizeToTrayOnMinecraftLaunch} onChange={(checked) => updatePreferences("minimizeToTrayOnMinecraftLaunch", checked)} label={t("ui.minimizeOnLaunch")} />
                 </SettingsRow>
-                <SettingsRow title="Automatically open instance console" description="Automatically open the console window when a Minecraft instance launches.">
-                  <Toggle checked={draft.preferences.automaticallyOpenInstanceConsole} onChange={(checked) => updatePreferences("automaticallyOpenInstanceConsole", checked)} label="Automatically open instance console" />
+                <SettingsRow title={t("ui.openInstanceConsole")} description={t("ui.openInstanceConsoleDescription")}>
+                  <Toggle checked={draft.preferences.automaticallyOpenInstanceConsole} onChange={(checked) => updatePreferences("automaticallyOpenInstanceConsole", checked)} label={t("ui.openInstanceConsole")} />
                 </SettingsRow>
-                <SettingsRow title="Restore after Minecraft closes" description="Restore the launcher if it was hidden when the game started.">
-                  <Toggle checked={draft.preferences.restoreLauncherWhenMinecraftCloses} onChange={(checked) => updatePreferences("restoreLauncherWhenMinecraftCloses", checked)} label="Restore after Minecraft closes" />
+                <SettingsRow title={t("ui.restoreAfterMinecraftCloses")} description={t("ui.restoreAfterMinecraftClosesDescription")}>
+                  <Toggle checked={draft.preferences.restoreLauncherWhenMinecraftCloses} onChange={(checked) => updatePreferences("restoreLauncherWhenMinecraftCloses", checked)} label={t("ui.restoreAfterMinecraftCloses")} />
                 </SettingsRow>
-                <p className="global-settings-note">Windows startup registration, start-minimized, window-state restoration, and launch confirmations are not currently supported.</p>
+                <p className="global-settings-note">{t("ui.unsupportedWindowOptionsNote")}</p>
               </div> : null}
 
               {name === "Notifications" ? <div className="global-settings-group">
-                <h4>In-app notifications</h4>
-                <SettingsRow title="Toast notifications" description="Show transient launcher alerts.">
-                  <Toggle checked={draft.preferences.toastNotificationsEnabled} onChange={(checked) => updatePreferences("toastNotificationsEnabled", checked)} label="Toast notifications" />
+                <h4>{t("ui.inAppNotifications")}</h4>
+                <SettingsRow title={t("ui.toastNotifications")} description={t("ui.toastNotificationsDescription")}>
+                  <Toggle checked={draft.preferences.toastNotificationsEnabled} onChange={(checked) => updatePreferences("toastNotificationsEnabled", checked)} label={t("ui.toastNotifications")} />
                 </SettingsRow>
-                <SettingsRow title="Success notifications" description="Completed installations and operations.">
-                  <Toggle checked={draft.preferences.showSuccessNotifications} onChange={(checked) => updatePreferences("showSuccessNotifications", checked)} label="Success notifications" />
+                <SettingsRow title={t("ui.successNotifications")} description={t("ui.successNotificationsDescription")}>
+                  <Toggle checked={draft.preferences.showSuccessNotifications} onChange={(checked) => updatePreferences("showSuccessNotifications", checked)} label={t("ui.successNotifications")} />
                 </SettingsRow>
-                <SettingsRow title="Update notifications" description="Available content and launcher update alerts.">
-                  <Toggle checked={draft.preferences.showUpdateNotifications} onChange={(checked) => updatePreferences("showUpdateNotifications", checked)} label="Update notifications" />
+                <SettingsRow title={t("ui.updateNotifications")} description={t("ui.updateNotificationsDescription")}>
+                  <Toggle checked={draft.preferences.showUpdateNotifications} onChange={(checked) => updatePreferences("showUpdateNotifications", checked)} label={t("ui.updateNotifications")} />
                 </SettingsRow>
-                <SettingsRow title="Download notifications" description="Download failures and cancellations.">
-                  <Toggle checked={draft.preferences.showDownloadNotifications} onChange={(checked) => updatePreferences("showDownloadNotifications", checked)} label="Download notifications" />
+                <SettingsRow title={t("ui.downloadNotifications")} description={t("ui.downloadNotificationsDescription")}>
+                  <Toggle checked={draft.preferences.showDownloadNotifications} onChange={(checked) => updatePreferences("showDownloadNotifications", checked)} label={t("ui.downloadNotifications")} />
                 </SettingsRow>
-                <SettingsRow title="Error notifications" description="Installation, update, and launch failures.">
-                  <Toggle checked={draft.preferences.showErrorNotifications} onChange={(checked) => updatePreferences("showErrorNotifications", checked)} label="Error notifications" />
+                <SettingsRow title={t("ui.errorNotifications")} description={t("ui.errorNotificationsDescription")}>
+                  <Toggle checked={draft.preferences.showErrorNotifications} onChange={(checked) => updatePreferences("showErrorNotifications", checked)} label={t("ui.errorNotifications")} />
                 </SettingsRow>
-                <p className="global-settings-note">Toast duration and notification sounds are not configurable.</p>
+                <p className="global-settings-note">{t("ui.notificationOptionsUnavailable")}</p>
               </div> : null}
 
-              {name === "Discord" ? <div className="global-settings-group">
-                <h4>Rich Presence</h4>
-                <SettingsRow title="Show Fable activity" description="Share launcher activity with Discord while the desktop client is running.">
-                  <Toggle checked={draft.preferences.discordRichPresenceEnabled} onChange={(checked) => updatePreferences("discordRichPresenceEnabled", checked)} label="Discord Rich Presence" />
-                </SettingsRow>
-                <div className="global-settings-status"><span>Status</span><strong>{discordPresenceStatus}</strong></div>
-                <p className="global-settings-note">Game activity is shown only for Minecraft processes launched by Fable. Per-field activity controls are not currently available.</p>
-              </div> : null}
-
-              {name === "Updates" ? <div className="global-settings-group">
-                <h4>Launcher updates</h4>
-                <div className="global-settings-status"><span>Build channel</span><strong>{APP_VERSION.beta ? "Beta" : "Stable"}</strong></div>
-                <div className="global-settings-status"><span>Updater</span><strong>{describeUpdaterAvailability(innoUpdate.status, isTauri())}</strong></div>
-                <div className="global-settings-status"><span>Update status</span><strong>{describeUpdateStatus(innoUpdate.status)}</strong></div>
-                <SettingsRow title="Automatically check for updates" description="Check when Fable starts and every six hours. Manual checks remain available when this is off.">
-                  <Toggle checked={draft.preferences.automaticUpdateChecksEnabled} onChange={(checked) => updatePreferences("automaticUpdateChecksEnabled", checked)} label="Automatically check for updates" />
-                </SettingsRow>
-                {["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)
-                  ? <p className="global-settings-note" role="status">{describeUpdateProgress(innoUpdate)}</p>
-                  : null}
-                {innoUpdate.availableVersion ? <p className="global-settings-note" role="status">Version {innoUpdate.availableVersion} is available.</p> : null}
-                {innoUpdate.status === "upToDate" ? <p className="global-settings-note" role="status">{innoUpdate.message ?? "You're using the latest version."}</p> : null}
-                {innoUpdate.status === "manualInstallationRequired" && innoUpdate.message ? <p className="global-settings-note" role="status">{innoUpdate.message}</p> : null}
-                {innoUpdate.status === "failed" && innoUpdate.message ? <p className="global-settings-error" role="alert">{innoUpdate.message}</p> : null}
-                {innoCheckError ? <p className="global-settings-error" role="alert">{innoCheckError}</p> : null}
-                <div className="global-settings-update-actions">
-                  <p className="global-settings-note">Updates download and verify before the launcher closes to install and restart.</p>
-                  <Button type="button" variant="secondary" onClick={() => void checkForLauncherUpdates()} disabled={checkingInnoUpdates || ["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)}>
-                    {checkingInnoUpdates || innoUpdate.status === "checking" ? "Checking for updates..." : "Check for updates"}
-                  </Button>
+              {name === "Privacy & Security" ? <>
+                <div className="global-settings-group">
+                  <h4>{t("ui.launcherPreferences")}</h4>
+                  <SettingsRow title={t("ui.shareAnonymousAnalytics")} description={t("ui.shareAnonymousAnalyticsDescription")}>
+                    <Toggle checked={draft.preferences.analyticsEnabled} onChange={(checked) => updatePreferences("analyticsEnabled", checked)} label={t("ui.shareAnonymousAnalytics")} />
+                  </SettingsRow>
+                  <p className="global-settings-note">{t("ui.advancedOptionsUnavailable")}</p>
                 </div>
-              </div> : null}
 
-              {name === "Advanced" ? <div className="global-settings-group">
-                <h4>Launcher preferences</h4>
-                {resetConfirmation ? <div className="global-settings-confirmation" role="group" aria-label="Confirm reset settings">
-                  <div><strong>Reset all launcher preferences?</strong><small>This changes the draft only. Save changes to apply it; Cancel discards it.</small></div>
-                  <Button type="button" variant="danger" onClick={resetToDefaults}>Reset draft</Button>
-                  <Button type="button" variant="secondary" onClick={() => setResetConfirmation(false)}>Keep settings</Button>
-                </div> : <SettingsRow title="Reset preferences" description="Restore appearance, download, Java, notification, and behavior defaults. Instances and accounts are preserved.">
-                  <Button type="button" variant="danger" onClick={() => setResetConfirmation(true)}>Reset settings</Button>
-                </SettingsRow>}
-                <p className="global-settings-note">Log-level controls, bundled diagnostic tools, and cache cleanup are not available in this build.</p>
-              </div> : null}
+                <div className="global-settings-group">
+                  <h4>{t("ui.richPresence")}</h4>
+                  <SettingsRow title={t("ui.showFableActivity")} description={t("ui.showFableActivityDescription")}>
+                    <Toggle checked={draft.preferences.discordRichPresenceEnabled} onChange={(checked) => updatePreferences("discordRichPresenceEnabled", checked)} label={t("ui.discordRichPresence")} />
+                  </SettingsRow>
+                  <div className="global-settings-status"><span>{t("ui.status")}</span><strong>{describePresenceStatus(discordPresenceStatus, t)}</strong></div>
+                  <p className="global-settings-note">{t("ui.discordActivityNote")}</p>
+                </div>
 
-              {name === "About" ? <div className="global-settings-group global-settings-about">
-                <section className="global-settings-about-info" aria-label="Application information">
-                  <div className="global-settings-about-column">
-                    <div className="global-settings-about-value"><span>Version</span><strong>{APP_VERSION.version}</strong></div>
-                    <div className="global-settings-about-value"><span>Operating system</span><strong>{applicationInfo?.osVersion ?? (applicationInfoError || !isTauri() ? "Unavailable" : "Detecting...")}</strong></div>
-                  </div>
-                  <div className="global-settings-about-column">
-                    <div className="global-settings-about-value"><span>Build channel</span><strong>{APP_VERSION.beta ? "Beta" : "Stable"}</strong></div>
-                    <div className="global-settings-about-value"><span>Architecture</span><strong>{applicationInfo?.architecture ?? (applicationInfoError || !isTauri() ? "Unavailable" : "Detecting...")}</strong></div>
-                    <img className="global-settings-about-logo" src={fableLogoUrl} alt="Fable Launcher" />
-                  </div>
-                </section>
-                {applicationInfoError ? <p className="global-settings-note" role="status">{applicationInfoError}</p> : null}
-                <section className="global-settings-about-updates" aria-label="Launcher updates">
-                  <h4>Launcher updates</h4>
-                  <div className="global-settings-status"><span>Status</span><strong>{describeUpdateStatus(innoUpdate.status)}</strong></div>
+                <div className="global-settings-group">
+                  <h4>{t("ui.launcherUpdates")}</h4>
+                  <div className="global-settings-status"><span>{t("ui.buildChannel")}</span><strong>{t(APP_VERSION.beta ? "ui.beta" : "ui.stable")}</strong></div>
+                  <div className="global-settings-status"><span>{t("ui.updater")}</span><strong>{describeUpdaterAvailability(innoUpdate.status, isTauri(), t)}</strong></div>
+                  <div className="global-settings-status"><span>{t("ui.updateStatus")}</span><strong>{describeUpdateStatus(innoUpdate.status, t)}</strong></div>
+                  <SettingsRow title={t("ui.automaticUpdateChecks")} description={t("ui.automaticUpdateChecksDescription")}>
+                    <Toggle checked={draft.preferences.automaticUpdateChecksEnabled} onChange={(checked) => updatePreferences("automaticUpdateChecksEnabled", checked)} label={t("ui.automaticUpdateChecks")} />
+                  </SettingsRow>
                   {["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)
-                    ? <p className="global-settings-note" role="status">{describeUpdateProgress(innoUpdate)}</p>
+                    ? <p className="global-settings-note" role="status">{describeUpdateProgress(innoUpdate, t, i18n.language)}</p>
                     : null}
-                  {innoUpdate.availableVersion ? <p role="status">Version {innoUpdate.availableVersion} is available.</p> : null}
-                  {innoUpdate.status === "upToDate" ? <p role="status">You're using the latest version.</p> : null}
-                  {innoUpdate.status === "failed" && innoUpdate.message ? <p className="global-settings-error" role="alert">{innoUpdate.message}</p> : null}
-                  {innoCheckError ? <p className="global-settings-error" role="alert">{innoCheckError}</p> : null}
-                  <Button type="button" variant="secondary" onClick={() => void checkForLauncherUpdates()} disabled={checkingInnoUpdates || ["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)}>
-                    {checkingInnoUpdates || innoUpdate.status === "checking" ? "Checking for updates..." : "Check for updates"}
-                  </Button>
-                </section>
-                <a
-                  className="global-settings-support-link"
-                  href="https://discord.gg/Y8EMzETV2U"
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(event) => {
-                    if (!isTauri()) return;
-                    event.preventDefault();
-                    void openUrl("https://discord.gg/Y8EMzETV2U")
-                      .catch((error: unknown) => console.error("Unable to open the Fable Launcher support link", error));
-                  }}
-                >
-                  <CircleHelp size={16} aria-hidden="true" />
-                  <span>Join our Discord server for Support</span>
-                </a>
-              </div> : null}
+                  {innoUpdate.availableVersion ? <p className="global-settings-note" role="status">{t("ui.versionAvailable", { version: innoUpdate.availableVersion })}</p> : null}
+                  {innoUpdate.status === "upToDate" ? <p className="global-settings-note" role="status">{t("ui.latestVersion")}</p> : null}
+                  {innoUpdate.status === "manualInstallationRequired" ? <p className="global-settings-note" role="status">{t("updates.availability.manualInstall")}</p> : null}
+                  {innoUpdate.status === "failed" ? <p className="global-settings-error" role="alert">{t("ui.updateCheckFailed")}</p> : null}
+                  {innoCheckError ? <p className="global-settings-error" role="alert">{t(innoCheckError)}</p> : null}
+                  <div className="global-settings-update-actions">
+                    <p className="global-settings-note">{t("ui.updateInstallNote")}</p>
+                    <Button type="button" variant="secondary" onClick={() => void checkForLauncherUpdates()} disabled={checkingInnoUpdates || ["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)}>
+                      {checkingInnoUpdates || innoUpdate.status === "checking" ? t("ui.checkingForUpdates") : t("ui.checkForUpdates")}
+                    </Button>
+                  </div>
+                </div>
+              </> : null}
+
+              {name === "About" ? <>
+                <div className="global-settings-group global-settings-about">
+                  <section className="global-settings-about-info" aria-label={t("ui.applicationInformation")}>
+                    <div className="global-settings-about-column">
+                      <div className="global-settings-about-value"><span>{t("ui.version")}</span><strong>{APP_VERSION.version}</strong></div>
+                      <div className="global-settings-about-value"><span>{t("ui.operatingSystem")}</span><strong>{applicationInfo?.osVersion ?? (applicationInfoError || !isTauri() ? t("ui.unavailable") : t("ui.detecting"))}</strong></div>
+                    </div>
+                    <div className="global-settings-about-column">
+                      <div className="global-settings-about-value"><span>{t("ui.buildChannel")}</span><strong>{t(APP_VERSION.beta ? "ui.beta" : "ui.stable")}</strong></div>
+                      <div className="global-settings-about-value"><span>{t("ui.architecture")}</span><strong>{applicationInfo?.architecture ?? (applicationInfoError || !isTauri() ? t("ui.unavailable") : t("ui.detecting"))}</strong></div>
+                      <img className="global-settings-about-logo" src={fableLogoUrl} alt={t("ui.fableLauncher")} />
+                    </div>
+                  </section>
+                  {applicationInfoError ? <p className="global-settings-note" role="status">{t(applicationInfoError)}</p> : null}
+                  <a
+                    className="global-settings-support-link"
+                    href="https://discord.gg/Y8EMzETV2U"
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(event) => {
+                      if (!isTauri()) return;
+                      event.preventDefault();
+                      void openUrl("https://discord.gg/Y8EMzETV2U")
+                        .catch((error: unknown) => console.error("Unable to open the Fable Launcher support link", error));
+                    }}
+                  >
+                    <CircleHelp size={16} aria-hidden="true" />
+                    <span>{t("ui.joinDiscordSupport")}</span>
+                  </a>
+                </div>
+                <div className="global-settings-group">
+                  <h4>{t("ui.launcherPreferences")}</h4>
+                  {resetConfirmation ? <div className="global-settings-confirmation" role="group" aria-label={t("ui.confirmResetSettings")}>
+                    <div><strong>{t("ui.resetAllPreferencesQuestion")}</strong><small>{t("ui.resetDraftDescription")}</small></div>
+                    <Button type="button" variant="danger" onClick={resetToDefaults}>{t("ui.resetDraft")}</Button>
+                    <Button type="button" variant="secondary" onClick={() => setResetConfirmation(false)}>{t("ui.keepSettings")}</Button>
+                  </div> : <SettingsRow title={t("ui.resetPreferences")} description={t("ui.resetPreferencesDescription")}>
+                    <Button type="button" variant="danger" onClick={() => setResetConfirmation(true)}>{t("ui.resetSettings")}</Button>
+                  </SettingsRow>}
+                </div>
+              </> : null}
             </div>)}
           </main>
 
-          {error ? <p className="global-settings-error" role="alert">{error}</p> : null}
+          {error ? <p className="global-settings-error" role="alert">{error.values ? t(error.key, error.values) : t(error.key)}</p> : null}
           <footer className="global-settings-footer">
-            <span className={dirty ? "is-dirty" : ""} role="status">{saving ? "Saving changes…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
-            <div><Button type="button" variant="ghost" onClick={requestClose} disabled={saving}>Cancel</Button><Button type="button" icon={<Check size={15} />} onClick={() => void save()} disabled={saving || configLoading || configLoadError || !dirty}>{saving ? "Saving…" : "Save changes"}</Button></div>
+            <span className={dirty ? "is-dirty" : ""} role="status">{saving ? t("ui.savingChanges") : dirty ? t("ui.unsavedChanges") : t("ui.allChangesSaved")}</span>
+            <div><Button type="button" variant="ghost" onClick={requestClose} disabled={saving}>{t("ui.cancel")}</Button><Button type="button" icon={<Check size={15} />} onClick={() => void save()} disabled={saving || configLoading || configLoadError || !dirty}>{saving ? t("ui.saving") : t("ui.saveChanges")}</Button></div>
           </footer>
         </div>
       </section>
       <Modal
         isOpen={deleteTarget !== null}
-        title="Delete Instance"
+        title={t("ui.deleteInstance")}
         onClose={() => {
           if (deletingInstanceId === null) {
             setDeleteTarget(null);
@@ -949,14 +989,14 @@ export function Settings({
       >
         <div className="global-settings-storage-delete-copy">
           <strong>{deleteTarget?.name}</strong>
-          <p>This permanently deletes the instance and its local files in:</p>
+          <p>{t("ui.deleteInstanceDirectoryIntro")}</p>
           <code>{deleteTarget?.gameDirectory}</code>
-          <p>Worlds, mods, resource packs, shaders, configurations, and screenshots stored in this directory will be deleted. This action may be irreversible.</p>
+          <p>{t("ui.deleteInstanceWarning")}</p>
         </div>
-        {deleteError ? <p className="global-settings-error" role="alert">{deleteError}</p> : null}
+        {deleteError ? <p className="global-settings-error" role="alert">{t(`storage.${deleteError}`)}</p> : null}
         <div className="modal-actions">
-          <Button type="button" variant="ghost" onClick={() => { setDeleteTarget(null); setDeleteError(""); }} disabled={deletingInstanceId !== null}>Cancel</Button>
-          <Button type="button" variant="danger" icon={<Trash2 size={14} />} onClick={() => void confirmStorageDelete()} disabled={deletingInstanceId !== null} isLoading={deletingInstanceId !== null}>Delete Instance</Button>
+          <Button type="button" variant="ghost" onClick={() => { setDeleteTarget(null); setDeleteError(""); }} disabled={deletingInstanceId !== null}>{t("ui.cancel")}</Button>
+          <Button type="button" variant="danger" icon={<Trash2 size={14} />} onClick={() => void confirmStorageDelete()} disabled={deletingInstanceId !== null} isLoading={deletingInstanceId !== null}>{t("ui.deleteInstance")}</Button>
         </div>
       </Modal>
     </div>,

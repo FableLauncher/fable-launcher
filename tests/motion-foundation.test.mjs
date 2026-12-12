@@ -111,7 +111,7 @@ test("export-tree collapse retains an inert child group through its exit", () =>
 });
 
 test("installed-content category and search results animate row and state replacement", () => {
-  assert.match(instanceContentSource, /aria-label="Installed content type"/);
+  assert.match(instanceContentSource, /t\("content\.typeAria"\)/);
   assert.match(instanceContentSource, /className="instance-content-list-scroll"/);
   assert.match(instanceContentSource, /className="instance-content-row/);
   assert.match(themeCss, /\.app-shell\[data-page="instances"\] \.instance-detail-page \.instance-content-row,[\s\S]*?animation: fable-content-enter/);

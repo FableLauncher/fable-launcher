@@ -1,0 +1,116 @@
+{
+  "events": {
+    "instanceCreated": {
+      "title": "Instanz erstellt",
+      "message": "Die Instanz {{instanceName}} wurde erstellt."
+    },
+    "instanceImported": {
+      "title": "Instanz importiert",
+      "message": "Die Instanz {{instanceName}} wurde importiert."
+    },
+    "instanceRepaired": {
+      "title": "Instanz repariert",
+      "message": "{{instanceName}} ist spielbereit."
+    },
+    "instanceExported": {
+      "title": "Instanz exportiert",
+      "message": "{{instanceName}} wurde erfolgreich exportiert."
+    },
+    "installationCompleted": {
+      "title": "Installation abgeschlossen",
+      "message": "Minecraft ist für {{instanceName}} bereit."
+    },
+    "installationFailed": {
+      "title": "Installation fehlgeschlagen",
+      "forInstance": "Minecraft konnte nicht für {{instanceName}} installiert werden.",
+      "generic": "Die Minecraft-Installation konnte nicht abgeschlossen werden."
+    },
+    "downloadCancelled": {
+      "title": "Download abgebrochen",
+      "forInstance": "Die Minecraft-Installation für {{instanceName}} wurde abgebrochen.",
+      "generic": "Der Download wurde abgebrochen."
+    },
+    "contentInstalled": {
+      "title": "Inhalt installiert",
+      "message": "{{contentName}} wurde in {{instanceName}} installiert."
+    },
+    "contentInstallFailed": {
+      "title": "Installation fehlgeschlagen",
+      "inInstance": "{{contentName}} konnte nicht in {{instanceName}} installiert werden.",
+      "generic": "{{contentName}} konnte nicht installiert werden."
+    },
+    "updateAvailable": {
+      "title": "Update verfügbar",
+      "message": "Für {{contentName}} ist ein Update verfügbar: v{{version}}."
+    },
+    "contentUpdated": {
+      "title": "Inhalt aktualisiert",
+      "message": "{{contentName}} wurde in {{instanceName}} auf v{{version}} aktualisiert."
+    },
+    "updateFailed": {
+      "title": "Update fehlgeschlagen",
+      "message": "{{contentName}} konnte in {{instanceName}} nicht aktualisiert werden."
+    },
+    "updatesCompleted": {
+      "title": "Updates abgeschlossen",
+      "partialTitle": "Updates teilweise abgeschlossen",
+      "message": "Updates für {{instanceName}} abgeschlossen ({{updated}} erfolgreich, {{failed}} fehlgeschlagen)."
+    },
+    "launchFailed": {
+      "title": "Minecraft konnte nicht gestartet werden",
+      "java": "Die ausgewählte Java-Laufzeitumgebung konnte nicht gestartet werden.",
+      "generic": "Minecraft wurde vor Abschluss des Starts beendet.",
+      "details": "Minecraft konnte nicht gestartet werden: {{details}}"
+    },
+    "downloadFailed": {
+      "title": "Download fehlgeschlagen",
+      "modrinth": "Inhalte konnten nicht von Modrinth heruntergeladen werden.",
+      "minecraft": "Eine Minecraft-Datei konnte nicht heruntergeladen werden."
+    }
+  },
+  "actions": {
+    "viewInstance": "Instanz ansehen",
+    "viewDownloads": "Downloads ansehen"
+  },
+  "translationUnavailable": "Übersetzung nicht verfügbar",
+  "controls": {
+    "trigger": "Benachrichtigungen",
+    "triggerUnread_one": "Benachrichtigungen, {{count}} ungelesen",
+    "triggerUnread_other": "Benachrichtigungen, {{count}} ungelesen",
+    "title": "Benachrichtigungen",
+    "badgeOverflow": "{{count}}+",
+    "unread_one": "{{count}} ungelesen",
+    "unread_other": "{{count}} ungelesen",
+    "caughtUp": "Alles auf dem neuesten Stand",
+    "close": "Benachrichtigungen schließen",
+    "markAllRead": "Alle als gelesen markieren",
+    "clearAll": "Alle löschen",
+    "noNotifications": "Keine Benachrichtigungen",
+    "emptyMessage": "Du bist auf dem neuesten Stand.",
+    "storageError": "Der Benachrichtigungsverlauf ist nicht verfügbar. Versuche es erneut.",
+    "markAsRead": "Als gelesen markieren",
+    "dismiss": "Benachrichtigung entfernen",
+    "unreadIndicator": "Ungelesen"
+  },
+  "groups": {
+    "now": "Jetzt",
+    "today": "Heute",
+    "earlier": "Früher"
+  },
+  "accessibility": {
+    "viewEntry": "Benachrichtigung ansehen: {{title}}",
+    "markAndViewEntry": "Benachrichtigung als gelesen markieren und ansehen: {{title}}"
+  },
+  "time": {
+    "dateUnavailable": "Datum nicht verfügbar",
+    "justNow": "Gerade eben",
+    "minutesAgo_one": "Vor {{count}} Minute",
+    "minutesAgo_other": "Vor {{count}} Minuten",
+    "hoursAgo_one": "Vor {{count}} Stunde",
+    "hoursAgo_other": "Vor {{count}} Stunden",
+    "daysAgo_one": "Vor {{count}} Tag",
+    "daysAgo_other": "Vor {{count}} Tagen"
+  },
+  "unresolved_one": "{{count}} Benachrichtigung hat keine verfügbare Übersetzung",
+  "unresolved_other": "{{count}} Benachrichtigungen haben keine verfügbare Übersetzung"
+}

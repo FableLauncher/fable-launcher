@@ -26,7 +26,7 @@ test("existing-account selection uses a single-flight profile switch runner", ()
   assert.ok(operationStart >= 0);
   assert.ok(invokeIndex > operationStart);
   assert.ok(commitIndex > invokeIndex && commitIndex < operationEnd);
-  assert.match(selection, /catch \(error\)[\s\S]*showToast/);
+  assert.match(selection, /catch \(error\)[\s\S]*showAppToast/);
   assert.match(profileSwitchSource, /finally/);
 });
 
@@ -34,7 +34,7 @@ test("account selection presents a modal full-window Loading profile overlay", (
   assert.ok(/<ProfileSwitchOverlay[\s\S]*presence=\{profileSwitchPresence\}/.test(appSource), "LauncherApp renders the profile overlay");
   assert.ok(/inert=\{profileSwitchPresence\.isPresent/.test(appSource), "the launcher shell is inert while the overlay is present");
   assert.ok(/aria-hidden=\{profileSwitchPresence\.isPresent/.test(appSource), "the launcher shell is hidden from assistive technology");
-  assert.ok(/Loading profile\.\.\./.test(profileSwitchOverlaySource), "the overlay includes the requested loading message");
+  assert.ok(/profile\.loading/.test(profileSwitchOverlaySource), "the overlay includes the localized loading message");
   assert.ok(/role="dialog"/.test(profileSwitchOverlaySource) && /aria-modal="true"/.test(profileSwitchOverlaySource), "the overlay is announced as modal");
   assert.ok(/\.profile-switch-overlay[\s\S]*backdrop-filter:\s*blur\(/.test(themeCss), "the overlay blurs the launcher behind it");
   assert.ok(/\.profile-switch-overlay[\s\S]*rgba\(0,\s*0,\s*0,/.test(themeCss), "the overlay darkens the launcher behind it");

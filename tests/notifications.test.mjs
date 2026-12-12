@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   contentInstallFailedNotification,
@@ -45,13 +46,151 @@ function record(id, read = false, overrides = {}) {
   };
 }
 
+function legacyRecord(draft, id = "legacy") {
+  const { titleTranslation, messageTranslation, ...historical } = draft;
+  return { ...historical, id, timestamp: 1_800_000_000, read: false };
+}
+
 test("notification event builders create normalized persistent records", () => {
   const draft = instanceCreatedNotification(instance);
   assert.equal(draft.type, "instance_created");
   assert.equal(draft.title, "Instance created");
   assert.equal(draft.message, "Survival Plus was created.");
+  assert.deepEqual(draft.titleTranslation, { key: "events.instanceCreated.title" });
+  assert.deepEqual(draft.messageTranslation, {
+    key: "events.instanceCreated.message",
+    params: { instanceName: "Survival Plus" },
+  });
   assert.equal(draft.severity, "success");
   assert.equal(draft.persistent, true);
+});
+
+test("notification center uses localized labels and a pure presentation adapter", () => {
+  const center = readFileSync(new URL("../src/components/layout/NotificationCenter.tsx", import.meta.url), "utf8");
+  assert.match(center, /useTranslation/);
+  assert.match(center, /presentNotification/);
+});
+
+test("notification history is loaded, mutated, and exposed from the active top bar", () => {
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const topBar = readFileSync(new URL("../src/components/layout/TopBar.tsx", import.meta.url), "utf8");
+
+  assert.match(app, /get_notifications/);
+  assert.match(app, /mark_notification_read/);
+  assert.match(app, /mark_all_notifications_read/);
+  assert.match(app, /dismiss_notification/);
+  assert.match(app, /clear_notifications/);
+  assert.match(topBar, /NotificationCenter/);
+  assert.match(app, /notifications=\{notifications\}/);
+});
+
+test("notification presentation adapter is available for legacy and keyed records", async () => {
+  const { presentNotification } = await import("../src/features/notifications/presentation.ts");
+  const { initializeI18n, i18n } = await import("../src/i18n/index.ts");
+  await initializeI18n("es");
+  const translate = (key, params) => i18n.t(key, { ns: "notifications", ...params });
+  const historical = legacyRecord(instanceCreatedNotification(instance));
+  const snapshot = structuredClone(historical);
+
+  const view = presentNotification(historical, translate);
+
+  assert.equal(view.title, "Instancia creada");
+  assert.equal(view.message, "Se creó la instancia Survival Plus.");
+  assert.equal(view.actionLabel, "Ver instancia");
+  assert.equal(view.translationUnavailable, false);
+  assert.deepEqual(historical, snapshot);
+
+  const unknown = legacyRecord({
+    ...instanceCreatedNotification(instance),
+    title: "Unknown old event",
+    message: "Original text stays intact.",
+    action: { label: "Old action", destination: "downloads", instanceId: null },
+  });
+  const unknownView = presentNotification(unknown, translate);
+  assert.equal(unknownView.title, "Unknown old event");
+  assert.equal(unknownView.message, "Original text stays intact.");
+  assert.equal(unknownView.actionLabel, "Ver descargas");
+  assert.equal(unknownView.translationUnavailable, true);
+  assert.equal(translate("translationUnavailable"), "Traducción no disponible");
+
+  const keyed = instanceCreatedNotification(instance);
+  const germanTranslate = await import("../src/i18n/index.ts").then(async ({ initializeI18n, i18n }) => {
+    await initializeI18n("de");
+    return (key, params) => i18n.t(key, { ns: "notifications", ...params });
+  });
+  assert.equal(presentNotification(keyed, germanTranslate).title, "Instanz erstellt");
+});
+
+test("notification catalogues translate templates and plural time values in every supported locale", async () => {
+  const { initializeI18n, i18n, SUPPORTED_LOCALES } = await import("../src/i18n/index.ts");
+  const englishMessages = new Map();
+
+  for (const locale of SUPPORTED_LOCALES) {
+    await initializeI18n(locale);
+    const message = i18n.t("notifications:events.updateAvailable.message", {
+      contentName: "Sodium",
+      version: "2",
+    });
+    const relativeTime = i18n.t("notifications:time.minutesAgo", { count: 2 });
+    const unresolved = i18n.t("notifications:unresolved", { count: 22 });
+
+    assert.match(message, /Sodium/);
+    assert.match(message, /2/);
+    assert.match(relativeTime, /2/);
+    assert.match(unresolved, /22/);
+    assert.doesNotMatch(message, /events\.updateAvailable|{{contentName}}/);
+    assert.doesNotMatch(relativeTime, /time\.minutesAgo|{{count}}/);
+    englishMessages.set(locale, message);
+  }
+
+  for (const locale of SUPPORTED_LOCALES.filter((value) => value !== "en")) {
+    assert.notEqual(englishMessages.get(locale), englishMessages.get("en"), `${locale} must not silently use English fallback`);
+  }
+});
+
+test("legacy adapter recognizes only reviewed notification factory templates", async () => {
+  const { presentNotification } = await import("../src/features/notifications/presentation.ts");
+  const { initializeI18n, i18n } = await import("../src/i18n/index.ts");
+  await initializeI18n("en");
+  const translate = (key, params) => i18n.t(key, { ns: "notifications", ...params });
+  const fixtures = [
+    instanceCreatedNotification(instance),
+    instanceImportedNotification(instance),
+    instanceRepairedNotification(instance),
+    instanceExportedNotification(instance),
+    installationCompletedNotification(instance),
+    installationFailedNotification(instance),
+    installationFailedNotification(null),
+    downloadCancelledNotification(instance),
+    downloadCancelledNotification(null),
+    contentInstalledNotification(instance, "Sodium", "project-1"),
+    contentInstallFailedNotification(instance, "Sodium", "project-1"),
+    contentInstallFailedNotification(null, "Sodium", "project-1"),
+    updateAvailableNotification(instance, "project-1", "record-1", "Sodium", "2"),
+    contentUpdatedNotification(instance, "Sodium", "record-1", "3"),
+    updateFailedNotification(instance, "Sodium", "record-1"),
+    updatesCompletedNotification(instance, 5, 1),
+    updatesCompletedNotification(instance, 3, 0),
+    launchFailedNotification(instance, "java"),
+    launchFailedNotification(instance),
+    downloadFailedNotification("modrinth", instance),
+    downloadFailedNotification("minecraft", instance),
+  ];
+
+  for (const [index, fixture] of fixtures.entries()) {
+    assert.equal(presentNotification(legacyRecord(fixture, `known-${index}`), translate).translationUnavailable, false);
+  }
+  assert.equal(
+    presentNotification(legacyRecord(launchFailedNotification(instance, "Custom English diagnostic")), translate).translationUnavailable,
+    true,
+  );
+});
+
+test("toast entries can render live locale-bound keys with interpolation", () => {
+  const toast = readFileSync(new URL("../src/components/ui/Toast.tsx", import.meta.url), "utf8");
+  assert.match(toast, /translation\?:\s*\{\s*namespace:\s*string;\s*key:\s*string;\s*values\?:/);
+  assert.match(toast, /useTranslation/);
+  assert.match(toast, /t\(`\$\{toast\.translation\.namespace\}:\$\{toast\.translation\.key\}`/);
 });
 
 test("notifications preserve required fields and instance/content identifiers", () => {
@@ -69,6 +208,24 @@ test("new records are unread and individual mark-read changes only the target", 
   assert.equal(updated[0].read, true);
   assert.equal(updated[1].read, false);
   assert.equal(items[0].read, false);
+});
+
+test("loading persisted history preserves newer in-memory notifications and read state", async () => {
+  const { mergeNotifications } = await import("../src/features/notifications/store.ts");
+  assert.equal(typeof mergeNotifications, "function");
+  const current = [
+    record("created-during-load", false, { timestamp: 200 }),
+    record("same-record", true, { timestamp: 100 }),
+  ];
+  const persisted = [
+    record("same-record", false, { timestamp: 100 }),
+    record("older", false, { timestamp: 50 }),
+  ];
+
+  const merged = mergeNotifications(current, persisted);
+
+  assert.deepEqual(merged.map((notification) => notification.id), ["created-during-load", "same-record", "older"]);
+  assert.equal(merged[1].read, true);
 });
 
 test("mark all as read updates every record", () => {
@@ -219,15 +376,15 @@ test("notification serialization survives a reload-shaped JSON round trip", () =
   assert.equal(restarted[0].contentId, "record-1");
 });
 
-test("notification grouping uses Now, Today, and Earlier", () => {
+test("notification grouping and relative-time states use locale-neutral keys", () => {
   const now = new Date(2026, 9, 3, 12).getTime();
   const nowSeconds = Math.floor(now / 1000);
   const todaySeconds = Math.floor(new Date(2026, 9, 3, 8).getTime() / 1000);
   const earlierSeconds = Math.floor(new Date(2026, 9, 2, 23).getTime() / 1000);
-  assert.equal(notificationGroup(nowSeconds, now), "Now");
-  assert.equal(notificationGroup(todaySeconds, now), "Today");
-  assert.equal(notificationGroup(earlierSeconds, now), "Earlier");
-  assert.equal(relativeNotificationTime(nowSeconds, now), "Just now");
+  assert.equal(notificationGroup(nowSeconds, now), "now");
+  assert.equal(notificationGroup(todaySeconds, now), "today");
+  assert.equal(notificationGroup(earlierSeconds, now), "earlier");
+  assert.deepEqual(relativeNotificationTime(nowSeconds, now), { key: "time.justNow" });
 });
 
 test("notification content stays plain text and never evaluates remote markup", () => {

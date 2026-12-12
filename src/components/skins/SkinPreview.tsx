@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Pencil, RotateCw } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getMotionDurationMs } from "../../features/motion/tokens";
@@ -26,9 +27,9 @@ type CapePreviewState = "normal" | "elytra" | "flying";
 
 const CAPE_PREVIEW_STATES: readonly CapePreviewState[] = ["normal", "elytra", "flying"];
 const CAPE_PREVIEW_LABELS: Record<CapePreviewState, string> = {
-  normal: "Normal",
-  elytra: "Elytra",
-  flying: "Flying",
+  normal: "normal",
+  elytra: "elytra",
+  flying: "flying",
 };
 
 function createNeutralPreviewSkin(): HTMLCanvasElement {
@@ -101,6 +102,7 @@ export function SkinPreview({
   browsePreview = false,
   browseDetails,
 }: SkinPreviewProps) {
+  const { t } = useTranslation("accounts");
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modelEditButtonRef = useRef<HTMLButtonElement>(null);
@@ -182,7 +184,7 @@ export function SkinPreview({
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setRenderError(error instanceof Error ? error.message : "The 3D player preview could not start.");
+          setRenderError(error instanceof Error ? t("skins.preview.renderStartError") : t("skins.preview.renderStartError"));
         }
       });
     return () => {
@@ -206,7 +208,7 @@ export function SkinPreview({
         viewer.loadSkin(createNeutralPreviewSkin(), { model: "default" });
         animateSkinTextureChange();
       } catch (error) {
-        setRenderError(error instanceof Error ? error.message : "The default player preview could not load.");
+        setRenderError(t("skins.preview.defaultLoadError"));
       }
       return;
     }
@@ -218,18 +220,18 @@ export function SkinPreview({
           model: model === "auto-detect" ? "auto-detect" : model === "slim" ? "slim" : "default",
         })).then(() => {
           if (loadSequenceRef.current === sequence && !viewer.disposed) animateSkinTextureChange();
-        }).catch((error: unknown) => {
+        }).catch(() => {
           if (loadSequenceRef.current === sequence) {
-            setRenderError(error instanceof Error ? error.message : "The selected skin could not be rendered.");
+            setRenderError(t("skins.preview.skinRenderError"));
           }
         });
-      } catch (error) {
-        setRenderError(error instanceof Error ? error.message : "The selected skin could not be rendered.");
+      } catch {
+        setRenderError(t("skins.preview.skinRenderError"));
       }
     };
     image.onerror = () => {
       if (loadSequenceRef.current === sequence) {
-        setRenderError("The selected skin image could not be loaded.");
+        setRenderError(t("skins.preview.skinImageError"));
       }
     };
     image.src = textureDataUrl;
@@ -423,7 +425,7 @@ export function SkinPreview({
         viewer.playerObject.elytra.visible = state !== "normal";
       } catch (error) {
         if (current) {
-          setRenderError(error instanceof Error ? error.message : "The cape or Elytra texture could not be rendered.");
+          setRenderError(t("skins.preview.capeRenderError"));
         }
       }
     };
@@ -484,15 +486,15 @@ export function SkinPreview({
   };
 
   return (
-    <section className={`skin-preview-panel${browsePreview ? " skin-preview-panel-browse" : ""}`} aria-label="Player preview">
+    <section className={`skin-preview-panel${browsePreview ? " skin-preview-panel-browse" : ""}`} aria-label={t("skins.preview.sectionAria")}>
       {modelEditName && onModelChange ? (
         <button
           ref={modelEditButtonRef}
           type="button"
           className="skin-preview-model-edit-trigger"
-          aria-label={`Edit model type for ${modelEditName}`}
+          aria-label={t("skins.preview.editModelAria", { name: modelEditName })}
           aria-expanded={modelEditorOpen}
-          title="Edit model type"
+          title={t("skins.preview.editModel")}
           onClick={toggleModelEditor}
         >
           <Pencil size={14} aria-hidden="true" />
@@ -500,16 +502,16 @@ export function SkinPreview({
       ) : null}
       {showCapeControls ? (
         <div className="skin-preview-controls">
-          <span className="skin-preview-state-caption">Preview state</span>
+          <span className="skin-preview-state-caption">{t("skins.preview.previewState")}</span>
           <button
             type="button"
             className="skin-preview-state-toggle"
             onClick={cycleCapePreviewState}
-            aria-label={`Preview state: ${CAPE_PREVIEW_LABELS[capePreviewState]}. Click to cycle through preview states.`}
-            title="Click to cycle preview state"
+            aria-label={t("skins.preview.previewStateAria", { state: t(`skins.preview.states.${CAPE_PREVIEW_LABELS[capePreviewState]}`) })}
+            title={t("skins.preview.previewStateTitle")}
           >
             <RotateCw size={14} aria-hidden="true" />
-            <span>{CAPE_PREVIEW_LABELS[capePreviewState]}</span>
+            <span>{t(`skins.preview.states.${CAPE_PREVIEW_LABELS[capePreviewState]}`)}</span>
           </button>
         </div>
       ) : null}
@@ -518,7 +520,7 @@ export function SkinPreview({
         className="skin-preview-canvas-wrap"
         tabIndex={0}
         onKeyDown={rotateWithKeyboard}
-        aria-label="Interactive Minecraft player preview. Drag horizontally and vertically to orbit, scroll to zoom, or use the arrow keys."
+        aria-label={t("skins.preview.interactiveAria")}
       >
         <canvas ref={canvasRef} className="skin-preview-canvas" aria-hidden="true" />
         {renderError ? <p className="skin-preview-error" role="status">{renderError}</p> : null}
@@ -531,20 +533,20 @@ export function SkinPreview({
         align="end"
         className="skin-model-edit-popover"
         role="group"
-        ariaLabel={`Model type for ${modelEditName}`}
+        ariaLabel={t("skins.preview.modelAria", { name: modelEditName })}
       >
-          <span className="skin-model-edit-title">Model Type</span>
+          <span className="skin-model-edit-title">{t("skins.preview.modelType")}</span>
           <button type="button" className={model === "classic" ? "active" : ""} aria-pressed={model === "classic"} disabled={modelUpdateBusy} onClick={() => void changeModel("classic")}>
-            Wide (Classic)
+            {t("skins.preview.wideClassic")}
           </button>
           <button type="button" className={model === "slim" ? "active" : ""} aria-pressed={model === "slim"} disabled={modelUpdateBusy} onClick={() => void changeModel("slim")}>
-            Slim (Alex)
+            {t("skins.preview.slimAlex")}
           </button>
       </AnchoredPopover> : null}
       {browseDetails}
       <div className="skin-preview-footer">
         <span className="skin-preview-help-icon" aria-hidden="true">i</span>
-        <span>Drag to rotate · Scroll to zoom</span>
+        <span>{t("skins.preview.help")}</span>
         <span className="skin-preview-label">{label}</span>
       </div>
     </section>

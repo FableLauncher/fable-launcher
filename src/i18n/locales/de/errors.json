@@ -1,0 +1,10 @@
+{
+    "INSTANCE_INSTALL_FAILED": "Instanz {{instanceName}} konnte nicht installiert werden.",
+    "LAUNCHER_PROFILE_DIRECTORY_MISSING": "Der Launcher wurde erkannt, aber sein Profilordner fehlt.",
+    "LAUNCHER_PROFILE_DIRECTORY_INACCESSIBLE": "Der Launcher wurde erkannt, aber auf seinen Profilordner kann nicht zugegriffen werden.",
+    "LAUNCHER_PROFILES_NOT_FOUND": "In den Daten dieses Launchers wurden keine Profile gefunden.",
+    "LAUNCHER_METADATA_INVALID": "Die Launcher-Profilmetadaten sind ungültig oder konnten nicht gelesen werden.",
+    "LAUNCHER_FORMAT_UNSUPPORTED": "Dieses Launcher-Profilformat wird nicht unterstützt.",
+    "LAUNCHER_DISCOVERY_FAILED": "Die Profilsuche ist fehlgeschlagen. Aktualisiere die Suche oder wähle den Profilordner des Launchers aus.",
+    "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten."
+}

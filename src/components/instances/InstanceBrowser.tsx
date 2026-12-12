@@ -3,6 +3,7 @@
 
 import { Box, Grid3X3, List, Plus, Search } from "lucide-react";
 import type { ChangeEvent, ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import type { Instance, InstanceOrganization, LibraryGroup, MinecraftInstallProgress, MinecraftLaunchState } from "../../types/instance";
 import { Button } from "../ui/Button";
 import type { InstanceAction } from "./InstanceActionMenu";
@@ -65,6 +66,7 @@ export function InstanceBrowser({
   onGroupMembershipChange,
   emptyState,
 }: InstanceBrowserProps) {
+  const { t } = useTranslation("instances");
   const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
     onSearch(event.target.value);
   };
@@ -80,16 +82,16 @@ export function InstanceBrowser({
 
           {showHeaderActions ? (
             <div className="toolbar-actions">
-              <label className="search-bar compact-search" aria-label="Search instances">
+              <label className="search-bar compact-search" aria-label={t("browser.search")}>
                 <Search size={15} />
-                <input type="search" value={searchValue} onChange={handleSearchChange} placeholder="Search instances..." />
+                <input type="search" value={searchValue} onChange={handleSearchChange} placeholder={t("browser.searchPlaceholder")} />
               </label>
 
-              <div className="view-toggle" aria-label="Instance view toggle">
-                <button type="button" className={view === "grid" ? "active" : ""} onClick={() => onViewChange("grid")} aria-label="Grid view">
+              <div className="view-toggle" aria-label={t("browser.viewToggle")}>
+                <button type="button" className={view === "grid" ? "active" : ""} onClick={() => onViewChange("grid")} aria-label={t("browser.gridView")}>
                   <Grid3X3 size={14} />
                 </button>
-                <button type="button" className={view === "list" ? "active" : ""} onClick={() => onViewChange("list")} aria-label="List view">
+                <button type="button" className={view === "list" ? "active" : ""} onClick={() => onViewChange("list")} aria-label={t("browser.listView")}>
                   <List size={14} />
                 </button>
               </div>
@@ -99,13 +101,23 @@ export function InstanceBrowser({
       )}
 
       {isLoading ? (
-        <div className="empty-state"><h4>Loading instances...</h4></div>
+        <div className="empty-state"><h4>{t("browser.loading")}</h4></div>
       ) : instances.length === 0 && emptyState ? emptyState : instances.length === 0 ? (
         <div className={`empty-state ${libraryLayout ? "library-empty-state" : ""}`.trim()}>
           {libraryLayout && !searchValue ? <Box size={38} aria-hidden="true" /> : null}
-          <h4>{searchValue ? "No instances match your search." : libraryLayout ? "No instances yet" : "No Minecraft instances yet."}</h4>
-          <p>{searchValue ? "Try a different keyword." : libraryLayout ? "Create an instance to start building your library." : "Create a Vanilla profile to get started."}</p>
-          {!searchValue && libraryLayout ? <Button type="button" variant="primary" icon={<Plus size={16} />} onClick={onCreate}>Create instance</Button> : null}
+          <h4>{searchValue
+            ? t("browser.empty.searchTitle")
+            : libraryLayout
+              ? t("browser.empty.libraryTitle")
+              : t("browser.empty.genericTitle")}</h4>
+          <p>{searchValue
+            ? t("browser.empty.searchMessage")
+            : libraryLayout
+              ? t("browser.empty.libraryMessage")
+              : t("browser.empty.genericMessage")}</p>
+          {!searchValue && libraryLayout
+            ? <Button type="button" variant="primary" icon={<Plus size={16} />} onClick={onCreate}>{t("browser.create")}</Button>
+            : null}
           {!searchValue && !libraryLayout && showCreateCard ? <CreateInstanceCard onCreate={onCreate} /> : null}
         </div>
       ) : view === "grid" ? (

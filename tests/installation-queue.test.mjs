@@ -330,6 +330,26 @@ test("queue error summaries do not expose paths, filenames or download URLs", ()
   assert.match(message, /Check the launcher logs/i);
 });
 
+test("queue installation errors map to stable localized message keys", async () => {
+  const queue = await import("../src/features/content/installationQueue.ts");
+
+  assert.equal(typeof queue.installationErrorKey, "function");
+  assert.equal(queue.installationErrorKey(
+    "Installation was interrupted when Fable Launcher closed. Automatic retry is disabled; inspect the target instance before removing this job.",
+    "Failed",
+  ), "errors.interrupted");
+  assert.equal(queue.installationErrorKey("Installation cancelled.", "Cancelled"), "errors.cancelled");
+  assert.equal(queue.installationErrorKey(
+    "Another queued installation is already running for this instance.",
+    "Failed",
+  ), "errors.concurrent");
+  assert.equal(queue.installationErrorKey("Unable to download technical/path.jar", "Failed"), "errors.generic");
+  assert.equal(queue.installationRetryDisabled(
+    "Installation was interrupted when Fable Launcher closed. Automatic retry is disabled; inspect the target instance before removing this job.",
+  ), true);
+  assert.equal(queue.installationRetryDisabled("An installation failed."), false);
+});
+
 test("queued jobs restore while interrupted active jobs become failed", () => {
   const priorStorage = globalThis.localStorage;
   const values = new Map();

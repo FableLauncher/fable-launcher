@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { ArrowLeftRight, Check, CircleCheck, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import type { JavaRuntime, JavaRuntimeInstallResult, JavaSource, MinecraftInstallProgress } from "../../types/instance";
 
 const supportedJavaMajors = [25, 21, 17, 16, 8];
@@ -25,6 +26,7 @@ interface JavaManagerProps {
 }
 
 export function JavaManager({ runtimes, loading, preferredJavaPath, source, onRefresh, onPreferredJavaChange, onSourceChange }: JavaManagerProps) {
+  const { t } = useTranslation("settings");
   const [installingMajor, setInstallingMajor] = useState<number | null>(null);
   const [progress, setProgress] = useState<MinecraftInstallProgress | null>(null);
   const [notice, setNotice] = useState("");
@@ -52,39 +54,80 @@ export function JavaManager({ runtimes, loading, preferredJavaPath, source, onRe
     setProgress(null);
     setError("");
     setNotice("");
+    let result: JavaRuntimeInstallResult;
     try {
-      const result = await invoke<JavaRuntimeInstallResult>("install_java_runtime", {
+      result = await invoke<JavaRuntimeInstallResult>("install_java_runtime", {
         operationId,
         major,
         source,
       });
-      await onRefresh();
-      try {
-        await onPreferredJavaChange(result.runtime.path);
-      } catch {
-        setNotice(`Java ${major} installed from ${javaSources.find((item) => item.id === result.source)?.label ?? result.source}, but could not be selected as preferred.`);
-        return;
-      }
-      setNotice(result.fallbackReason ?? `Java ${major} installed. Its preferred-runtime setting will apply when you save Settings.`);
     } catch (installError) {
-      setError(typeof installError === "string" ? installError : `Unable to install Java ${major}. You can retry the installation.`);
-    } finally {
+      console.error("Unable to install Java runtime", installError);
+      setError(t("javaManager.errors.install", { major }));
       setInstallingMajor(null);
       setProgress(null);
+      return;
+    }
+
+    try {
+      await onRefresh();
+    } catch (refreshError) {
+      console.error("Unable to refresh Java runtimes after installation", refreshError);
+      setError(t("javaManager.errors.refresh"));
+      setInstallingMajor(null);
+      setProgress(null);
+      return;
+    }
+
+    try {
+      await onPreferredJavaChange(result.runtime.path);
+    } catch (selectError) {
+      console.error("Unable to select newly installed Java runtime", selectError);
+      setNotice(t("javaManager.notices.installedNotSelected", {
+        major,
+        source: javaSources.find((item) => item.id === result.source)?.label ?? result.source,
+      }));
+      setInstallingMajor(null);
+      setProgress(null);
+      return;
+    }
+
+    if (result.fallbackReason) {
+      console.warn("Java runtime installation used a fallback source", result.fallbackReason);
+      setNotice(t("javaManager.notices.installedFromFallback", {
+        major,
+        source: javaSources.find((item) => item.id === result.source)?.label ?? result.source,
+        requestedSource: javaSources.find((item) => item.id === result.requestedSource)?.label ?? result.requestedSource,
+      }));
+    } else {
+      setNotice(t("javaManager.notices.installed", { major }));
+    }
+    setInstallingMajor(null);
+    setProgress(null);
+  };
+
+  const changeSource = async (nextSource: JavaSource) => {
+    setError("");
+    try {
+      await onSourceChange(nextSource);
+    } catch (sourceError) {
+      console.error("Unable to save Java source preference", sourceError);
+      setError(t("javaManager.errors.saveSource"));
     }
   };
 
   const remove = async (runtime: JavaRuntime) => {
-    if (!window.confirm(`Remove the Fable-managed Java ${runtime.majorVersion} runtime?`)) return;
+    if (!window.confirm(t("javaManager.confirmRemove", { major: runtime.majorVersion }))) return;
     setError("");
     setNotice("");
     try {
       await invoke("remove_java_runtime", { javaPath: runtime.path });
       if (preferredJavaPath === runtime.path) await onPreferredJavaChange("");
       await onRefresh();
-      setNotice(`Java ${runtime.majorVersion} removed.`);
+      setNotice(t("javaManager.notices.removed", { major: runtime.majorVersion }));
     } catch (removeError) {
-      setError(typeof removeError === "string" ? removeError : "Unable to remove this managed Java runtime.");
+      console.error("Unable to remove managed Java runtime", removeError);
+      setError(t("javaManager.errors.remove"));
     }
   };
 
@@ -92,29 +135,30 @@ export function JavaManager({ runtimes, loading, preferredJavaPath, source, onRe
     setError("");
     try {
       await onPreferredJavaChange(runtime.path);
-      setNotice(`Java ${runtime.majorVersion} will be preferred after you save Settings.`);
+      setNotice(t("javaManager.notices.preferredAfterSave", { major: runtime.majorVersion }));
     } catch (selectError) {
-      setError(typeof selectError === "string" ? selectError : "Unable to select this Java runtime.");
+      console.error("Unable to select Java runtime", selectError);
+      setError(t("javaManager.errors.select"));
     }
   };
 
   return (
-    <section className="java-manager" aria-label="Java Manager">
+    <section className="java-manager" aria-label={t("javaManager.ariaLabel")}>
       <header className="java-manager-heading">
         <div>
-          <h3>Java Manager</h3>
-          <p>Install and manage Java runtimes for Minecraft</p>
+          <h3>{t("javaManager.title")}</h3>
+          <p>{t("javaManager.description")}</p>
         </div>
       </header>
 
       <div className="java-source-selector">
-        <div><strong>Default Java source</strong><small>Used by automatic installs when a runtime is needed</small></div>
-        <div className="java-source-options" role="group" aria-label="Default Java source">
-          {javaSources.map((item) => <button key={item.id} type="button" aria-pressed={source === item.id} onClick={() => void onSourceChange(item.id)}>{item.label}</button>)}
+        <div><strong>{t("javaManager.source.title")}</strong><small>{t("javaManager.source.description")}</small></div>
+        <div className="java-source-options" role="group" aria-label={t("javaManager.source.title")}>
+          {javaSources.map((item) => <button key={item.id} type="button" aria-pressed={source === item.id} onClick={() => void changeSource(item.id)}>{item.label}</button>)}
         </div>
       </div>
 
-      <div className="java-runtimes-heading"><strong>Runtimes</strong><span>Installed automatically when a game needs them</span></div>
+      <div className="java-runtimes-heading"><strong>{t("javaManager.runtimes.title")}</strong><span>{t("javaManager.runtimes.description")}</span></div>
       <div className="java-manager-list">
         {supportedJavaMajors.map((major) => {
           const runtime = runtimes.find((item) => item.majorVersion === major);
@@ -125,25 +169,25 @@ export function JavaManager({ runtimes, loading, preferredJavaPath, source, onRe
               <span className={`java-major-badge ${runtime ? "installed" : ""}`}>{major}</span>
               <div className="java-runtime-info">
                 <strong>Java {major}</strong>
-                <small>{runtime ? <><CircleCheck size={13} /> {runtime.runtimeVersion} · {runtime.provider}{runtime.managed ? " · Fable-managed" : " · Detected"}</> : `Not installed · ${javaSources.find((item) => item.id === source)?.label}`}</small>
-                {installing && progress ? <div className="java-runtime-progress" role="progressbar" aria-label={`Installing Java ${major}`} aria-valuenow={Math.round(progress.percentage)} aria-valuemin={0} aria-valuemax={100}>
+                <small>{runtime ? <><CircleCheck size={13} /> {runtime.runtimeVersion} · {runtime.provider}{runtime.managed ? ` · ${t("javaManager.runtime.managed")}` : ` · ${t("javaManager.runtime.detected")}`}</> : t("javaManager.runtime.notInstalled", { source: javaSources.find((item) => item.id === source)?.label ?? source })}</small>
+                {installing && progress ? <div className="java-runtime-progress" role="progressbar" aria-label={t("javaManager.progress.installing", { major })} aria-valuenow={Math.round(progress.percentage)} aria-valuemin={0} aria-valuemax={100}>
                   <span style={{ width: `${Math.max(0, Math.min(100, progress.percentage))}%` }} />
-                  <small>{progress.phase}{progress.total > 0 ? ` · ${Math.round(progress.percentage)}%` : "..."}</small>
+                  <small>{t("javaManager.progress.installing", { major })}{progress.total > 0 ? ` ${t("javaManager.progress.percentage", { percentage: Math.round(progress.percentage) })}` : "..."}</small>
                 </div> : null}
               </div>
-              <button type="button" className={`java-runtime-select ${selected ? "selected" : ""}`} title={runtime ? `Select Java ${major}` : "Java will be selected automatically when installed"} aria-label={`Select Java ${major}`} disabled={!runtime || selected || installingMajor !== null} onClick={() => runtime && void select(runtime)}>
+              <button type="button" className={`java-runtime-select ${selected ? "selected" : ""}`} title={runtime ? t("javaManager.actions.select", { major }) : t("javaManager.actions.autoSelect")} aria-label={t("javaManager.actions.select", { major })} disabled={!runtime || selected || installingMajor !== null} onClick={() => runtime && void select(runtime)}>
                 {selected ? <Check size={17} /> : <ArrowLeftRight size={17} />}
               </button>
-              {runtime?.managed ? <button type="button" className="java-runtime-remove" title={`Remove Java ${major}`} aria-label={`Remove Java ${major}`} disabled={installingMajor !== null} onClick={() => void remove(runtime)}><Trash2 size={16} /></button>
-                : runtime ? <span className="java-runtime-installed">Installed</span>
-                  : <button type="button" className="java-runtime-install" disabled={installingMajor !== null || loading} onClick={() => void install(major)}>{installing ? "Installing..." : "Install"}</button>}
+              {runtime?.managed ? <button type="button" className="java-runtime-remove" title={t("javaManager.actions.remove", { major })} aria-label={t("javaManager.actions.remove", { major })} disabled={installingMajor !== null} onClick={() => void remove(runtime)}><Trash2 size={16} /></button>
+                : runtime ? <span className="java-runtime-installed">{t("javaManager.runtime.installed")}</span>
+                  : <button type="button" className="java-runtime-install" disabled={installingMajor !== null || loading} onClick={() => void install(major)}>{installing ? t("javaManager.actions.installing") : t("javaManager.actions.install")}</button>}
             </div>
           );
         })}
       </div>
       {error ? <p className="java-manager-message error" role="alert">{error}</p> : null}
       {notice ? <p className="java-manager-message" role="status">{notice}</p> : null}
-      {loading ? <p className="java-manager-footnote">Detecting installed Java runtimes...</p> : <p className="java-manager-footnote">Automatic installation chooses Java from the selected source and verifies the executable before continuing.</p>}
+      {loading ? <p className="java-manager-footnote">{t("javaManager.states.detecting")}</p> : <p className="java-manager-footnote">{t("javaManager.states.automaticInstallDetails")}</p>}
     </section>
   );
 }
