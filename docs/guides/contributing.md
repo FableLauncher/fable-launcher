@@ -42,7 +42,7 @@ The Tauri host runs the React/Vite frontend in a native webview. Frontend code c
 2. Clone your fork and add the upstream repository:
 
    ```powershell
-   git clone https://github.com/YOUR-ACCOUNT/fable-launcher.git
+   git clone https://github.com/FableLauncher/fable-launcher.git
    Set-Location fable-launcher
    git remote add upstream https://github.com/FableLauncher/fable-launcher.git
    npm ci
