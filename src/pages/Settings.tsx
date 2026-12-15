@@ -13,6 +13,7 @@ import {
   CircleHelp,
   Cpu,
   Download,
+  ExternalLink,
   Gamepad2,
   HardDrive,
   Info,
@@ -954,6 +955,31 @@ export function Settings({
                     <CircleHelp size={16} aria-hidden="true" />
                     <span>{t("ui.joinDiscordSupport")}</span>
                   </a>
+                </div>
+                <div className="global-settings-group">
+                  <h4>{t("ui.legal")}</h4>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    icon={<ExternalLink size={16} aria-hidden="true" />}
+                    onClick={() => {
+                      void openUrl("https://fablelauncher.lol/terms")
+                        .catch((error: unknown) => console.error("Unable to open the Fable Launcher Terms of Service", error));
+                    }}
+                  >
+                    {t("ui.termsOfService")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    icon={<ExternalLink size={16} aria-hidden="true" />}
+                    onClick={() => {
+                      void openUrl("https://fablelauncher.lol/privacy")
+                        .catch((error: unknown) => console.error("Unable to open the Fable Launcher Privacy Policy", error));
+                    }}
+                  >
+                    {t("ui.privacyPolicy")}
+                  </Button>
                 </div>
                 <div className="global-settings-group">
                   <h4>{t("ui.launcherPreferences")}</h4>

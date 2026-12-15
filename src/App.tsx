@@ -9,6 +9,7 @@ import { CreateInstanceDialog, InstanceActionsDialog } from "./components/instan
 import { InstanceImportDialog } from "./components/instances/InstanceImportDialog";
 import { ImportSourceDialog } from "./components/instances/ImportSourceDialog";
 import { AddAccountView } from "./components/layout/AddAccountView";
+import { ApplicationErrorBoundary } from "./components/layout/ApplicationErrorBoundary";
 import { OfflineProfileDialog } from "./components/layout/OfflineProfileDialog";
 import { Sidebar, type NavKey } from "./components/layout/Sidebar";
 import { BetaWarningDialog } from "./components/layout/BetaWarningDialog";
@@ -344,6 +345,7 @@ function LauncherApp({
   const updateBusy = ["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status);
   const updateStatus = innoUpdate.status;
   const [activePage, setActivePage] = useState<NavKey>("home");
+  const [pageRecoveryAttempt, setPageRecoveryAttempt] = useState(0);
   const mainContentRef = useRef<HTMLElement | null>(null);
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [browseInitialCategory, setBrowseInitialCategory] = useState<BrowseCategory>("Modpacks");
@@ -1545,6 +1547,12 @@ function LauncherApp({
     });
   };
 
+  const recoverPageError = () => {
+    handleNavigate("home");
+    setPageRecoveryAttempt((attempt) => attempt + 1);
+  };
+  const pageErrorBoundaryKey = `${activePage}:${activePage === "instances" ? instanceDetailId ?? "" : ""}:${pageRecoveryAttempt}`;
+
   const saveLauncherSettings = async (draft: SettingsDraft) => {
     if (!isTauri()) {
       setLauncherPreferences(draft.preferences);
@@ -1891,7 +1899,17 @@ function LauncherApp({
         />
         <div className="app-workspace">
           <Sidebar active={activePage} onNavigate={handleNavigate} installationQueueCount={activeQueueCount} />
-          <main ref={mainContentRef} className="main-content">{renderPage()}</main>
+          <main ref={mainContentRef} className="main-content">
+            <ApplicationErrorBoundary
+              key={pageErrorBoundaryKey}
+              context="page"
+              page={activePage}
+              captureRuntimeErrors
+              onGoHome={recoverPageError}
+            >
+              {renderPage()}
+            </ApplicationErrorBoundary>
+          </main>
         </div>
       </div>
 

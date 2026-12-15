@@ -1,6 +1,8 @@
 // Copyright 2026 Wisp Studios
 // SPDX-License-Identifier: Apache-2.0
 
+import { sanitizeSensitiveText } from "../errors/runtime.ts";
+
 export type NotificationSeverity = "success" | "info" | "warning" | "error";
 export type NotificationType =
   | "download_failed"
@@ -263,9 +265,7 @@ export function launchFailedNotification(
   const safeMessage = message === "java"
     ? "The selected Java runtime could not be started."
     : message
-      ? message
-        .replace(/\b(access[_ -]?token|refresh[_ -]?token|client[_ -]?secret|password)\b\s*[=:]\s*\S+/gi, "$1=<redacted>")
-        .replace(/[A-Z]:\\[^\s]+/gi, "<path>")
+      ? sanitizeSensitiveText(message)
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, 350)

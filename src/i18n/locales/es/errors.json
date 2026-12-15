@@ -6,5 +6,10 @@
     "LAUNCHER_METADATA_INVALID": "Los metadatos del perfil del launcher no son válidos o no se pudieron leer.",
     "LAUNCHER_FORMAT_UNSUPPORTED": "Este formato de perfil del launcher no es compatible.",
     "LAUNCHER_DISCOVERY_FAILED": "No se pudieron buscar los perfiles. Actualiza la búsqueda o elige la carpeta de perfiles del launcher.",
+    "applicationError": {
+        "title": "Se produjo un error desconocido",
+        "description": "Algo salió mal al cargar esta página. Puedes volver al inicio y seguir usando Fable Launcher.",
+        "goHome": "Ir al inicio"
+    },
     "unexpectedError": "Se produjo un error inesperado."
 }

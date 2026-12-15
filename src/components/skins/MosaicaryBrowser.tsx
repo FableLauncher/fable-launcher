@@ -1,12 +1,11 @@
 // Copyright 2026 Wisp Studios
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useReducer, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Check, Clock3, ExternalLink, Flame, Search, UserRound, X } from "lucide-react";
-import { SkinPreview } from "./SkinPreview";
 import type { Account } from "../../types/instance";
 import type { MinecraftSkinLookup, MinecraftSkinPreview, SkinEntry, SkinFilePreview, SkinModel } from "../../features/skins/model";
 import { parseMinecraftRateLimitError, type MicrosoftApplicationCooldownSnapshot, type ObserveMicrosoftRateLimit } from "../../features/skins/application-cooldown";
@@ -37,6 +36,21 @@ export type BrowseSkinSelection =
   | { kind: "mosaicary"; skin: MosaicarySkin; preview: SkinFilePreview }
   | { kind: "player"; lookup: MinecraftSkinLookup; preview: SkinFilePreview };
 
+export interface BrowsePreviewSelectionState {
+  selectedSkin: MosaicarySkin | null;
+  selectedPreview: Omit<SkinFilePreview, "importToken"> | null;
+  playerLookup: Omit<MinecraftSkinLookup, "importToken"> | null;
+  playerPreviewActive: boolean;
+}
+
+export interface BrowsePreviewDescriptor {
+  textureDataUrl: string | null;
+  model: SkinModel;
+  modelEditName: string | null;
+  onModelChange?: (model: "classic" | "slim") => Promise<boolean>;
+  details: ReactNode;
+}
+
 interface MosaicaryBrowserProps {
   activeAccount: Account | null;
   activeMinecraftSkin: MinecraftSkinPreview | null;
@@ -45,14 +59,24 @@ interface MosaicaryBrowserProps {
   savedSkins: SkinEntry[];
   fallbackTextureDataUrl: string | null;
   fallbackModel: SkinModel;
-  fallbackLabel: string;
+  browsePreviewSelection: BrowsePreviewSelectionState;
+  onBrowsePreviewSelectionChange: (update: (current: BrowsePreviewSelectionState) => BrowsePreviewSelectionState) => void;
+  onPreviewDescriptorChange: (descriptor: BrowsePreviewDescriptor | null) => void;
+  transitionLoading: boolean;
   applicationCooldown: MicrosoftApplicationCooldownSnapshot;
   onMicrosoftRateLimit: ObserveMicrosoftRateLimit;
-  reducedMotion: boolean;
   onSavedSkinModelChange: (skinId: string, model: "classic" | "slim") => Promise<boolean>;
   onSave: (selection: BrowseSkinSelection, model: SkinModel) => Promise<SkinEntry>;
   onApply: (skin: SkinEntry) => Promise<Pick<MinecraftSkinPreview, "savedSkinId" | "model">>;
   onSignIn: () => void;
+  onInitialLoadSettled?: () => void;
+}
+
+function stripImportToken<T extends { importToken: string }>(preview: T | null): Omit<T, "importToken"> | null {
+  if (!preview) return null;
+  const { importToken, ...persistedPreview } = preview;
+  void importToken;
+  return persistedPreview;
 }
 
 async function responseError(response: Response, provider: string): Promise<Error> {
@@ -107,14 +131,17 @@ export function MosaicaryBrowser({
   savedSkins,
   fallbackTextureDataUrl,
   fallbackModel,
-  fallbackLabel,
+  browsePreviewSelection,
+  onBrowsePreviewSelectionChange,
+  onPreviewDescriptorChange,
   applicationCooldown,
   onMicrosoftRateLimit,
-  reducedMotion,
   onSavedSkinModelChange,
   onSave,
   onApply,
   onSignIn,
+  onInitialLoadSettled,
+  transitionLoading,
 }: MosaicaryBrowserProps) {
   const { t } = useTranslation("accounts");
   const [query, setQuery] = useState("");
@@ -131,13 +158,25 @@ export function MosaicaryBrowser({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tagError, setTagError] = useState<string | null>(null);
-  const [selectedSkin, setSelectedSkin] = useState<MosaicarySkin | null>(null);
-  const [selectedPreview, setSelectedPreview] = useState<SkinFilePreview | null>(null);
+  const selectedSkin = browsePreviewSelection.selectedSkin;
+  const [selectedPreviewImportToken, setSelectedPreviewImportToken] = useState("");
+  const selectedPreview = useMemo(
+    () => browsePreviewSelection.selectedPreview
+      ? { ...browsePreviewSelection.selectedPreview, importToken: selectedPreviewImportToken }
+      : null,
+    [browsePreviewSelection.selectedPreview, selectedPreviewImportToken],
+  );
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [playerLookup, setPlayerLookup] = useState<MinecraftSkinLookup | null>(null);
+  const [playerLookupImportToken, setPlayerLookupImportToken] = useState("");
+  const playerLookup = useMemo(
+    () => browsePreviewSelection.playerLookup
+      ? { ...browsePreviewSelection.playerLookup, importToken: playerLookupImportToken }
+      : null,
+    [browsePreviewSelection.playerLookup, playerLookupImportToken],
+  );
   const [playerLoading, setPlayerLoading] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
-  const [playerPreviewActive, setPlayerPreviewActive] = useState(false);
+  const playerPreviewActive = browsePreviewSelection.playerPreviewActive;
   const [savedEntries, setSavedEntries] = useState<Record<string, SkinEntry>>({});
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -148,17 +187,49 @@ export function MosaicaryBrowser({
     : applicationCooldown.message;
   const activeTokenRef = useRef<string | null>(null);
   const applyInFlightRef = useRef(false);
+  const initialLoadSettledRef = useRef(false);
+  const onInitialLoadSettledRef = useRef(onInitialLoadSettled);
+  onInitialLoadSettledRef.current = onInitialLoadSettled;
   const selectionKeyRef = useRef<string | null>(null);
   const previewSequenceRef = useRef(0);
   const playerSequenceRef = useRef(0);
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const selectedPreviewRef = useRef(selectedPreview);
+  selectedPreviewRef.current = selectedPreview;
+  const playerLookupRef = useRef(playerLookup);
+  playerLookupRef.current = playerLookup;
+
+  const updateBrowseSelection = useCallback(
+    (update: Partial<BrowsePreviewSelectionState>) => {
+      onBrowsePreviewSelectionChange((current) => ({ ...current, ...update }));
+    },
+    [onBrowsePreviewSelectionChange],
+  );
+  const setBrowsePlayerLookup = useCallback((lookup: MinecraftSkinLookup | null) => {
+    setPlayerLookupImportToken(lookup?.importToken ?? "");
+    updateBrowseSelection({ playerLookup: stripImportToken(lookup) });
+  }, [updateBrowseSelection]);
+  const setBrowseSelectedPreview = useCallback((preview: SkinFilePreview | null) => {
+    setSelectedPreviewImportToken(preview?.importToken ?? "");
+    updateBrowseSelection({ selectedPreview: stripImportToken(preview) });
+  }, [updateBrowseSelection]);
+
+  useEffect(() => () => onPreviewDescriptorChange(null), [onPreviewDescriptorChange]);
 
   const discardToken = useCallback((token = activeTokenRef.current, clearPreview = true) => {
     if (token && isTauri()) void invoke("discard_skin_import", { importToken: token }).catch(() => undefined);
     if (token && clearPreview) {
-      setSelectedPreview((current) => current?.importToken === token ? { ...current, importToken: "" } : current);
-      setPlayerLookup((current) => current?.importToken === token ? { ...current, importToken: "" } : current);
+      if (selectedPreviewRef.current?.importToken === token) setSelectedPreviewImportToken("");
+      if (playerLookupRef.current?.importToken === token) setPlayerLookupImportToken("");
     }
     if (token === activeTokenRef.current) activeTokenRef.current = null;
+  }, []);
+
+  const settleInitialLoad = useCallback(() => {
+    if (initialLoadSettledRef.current) return;
+    initialLoadSettledRef.current = true;
+    onInitialLoadSettledRef.current?.();
   }, []);
 
   useEffect(() => {
@@ -170,10 +241,15 @@ export function MosaicaryBrowser({
     const sequence = ++previewSequenceRef.current;
     discardToken();
     dispatchApplyState({ type: "select", selectionKey: `${activeAccount?.id ?? "no-account"}:mosaicary:${skin.id}` });
-    setSelectedSkin(skin);
-    setSelectedPreview(null);
-    setPlayerPreviewActive(false);
-    setPlayerLookup(null);
+    onBrowsePreviewSelectionChange((current) => ({
+      ...current,
+      selectedSkin: skin,
+      selectedPreview: null,
+      playerLookup: null,
+      playerPreviewActive: false,
+    }));
+    setSelectedPreviewImportToken("");
+    setPlayerLookupImportToken("");
     setActionError(null);
     setPreviewLoading(true);
     try {
@@ -183,7 +259,11 @@ export function MosaicaryBrowser({
         return null;
       }
       activeTokenRef.current = preview.importToken || null;
-      setSelectedPreview(preview);
+      setSelectedPreviewImportToken(preview.importToken);
+      onBrowsePreviewSelectionChange((current) => ({
+        ...current,
+        selectedPreview: stripImportToken(preview),
+      }));
       return preview;
     } catch {
       if (sequence === previewSequenceRef.current) {
@@ -193,7 +273,7 @@ export function MosaicaryBrowser({
     } finally {
       if (sequence === previewSequenceRef.current) setPreviewLoading(false);
     }
-  }, [activeAccount?.id, discardToken]);
+  }, [activeAccount?.id, discardToken, onBrowsePreviewSelectionChange]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 350);
@@ -218,22 +298,25 @@ export function MosaicaryBrowser({
     if (searchMode !== "player") return;
     const sequence = ++playerSequenceRef.current;
     let active = true;
-    setPlayerLookup(null);
-    setPlayerPreviewActive(false);
+    setBrowsePlayerLookup(null);
+    updateBrowseSelection({ playerPreviewActive: false });
     setPlayerError(null);
     if (!debouncedQuery) {
       setPlayerLoading(false);
+      if (!queryRef.current.trim()) settleInitialLoad();
       return () => { active = false; };
     }
     const validationError = validateMinecraftUsername(debouncedQuery);
     if (validationError) {
       setPlayerError(validationError);
       setPlayerLoading(false);
+      if (queryRef.current.trim() === debouncedQuery) settleInitialLoad();
       return () => { active = false; };
     }
     if (!isTauri()) {
       setPlayerError(t("skins.browse.lookupDesktopOnly"));
       setPlayerLoading(false);
+      if (queryRef.current.trim() === debouncedQuery) settleInitialLoad();
       return () => { active = false; };
     }
     setPlayerLoading(true);
@@ -245,8 +328,8 @@ export function MosaicaryBrowser({
         }
         discardToken();
         activeTokenRef.current = result.importToken;
-        setPlayerLookup(result);
-        setPlayerPreviewActive(true);
+        setBrowsePlayerLookup(result);
+        updateBrowseSelection({ playerPreviewActive: true });
       })
       .catch((requestError: unknown) => {
         const rateLimit = parseMinecraftRateLimitError(requestError);
@@ -256,10 +339,13 @@ export function MosaicaryBrowser({
         }
       })
       .finally(() => {
-        if (active && playerSequenceRef.current === sequence) setPlayerLoading(false);
+        if (active && playerSequenceRef.current === sequence) {
+          setPlayerLoading(false);
+          if (queryRef.current.trim() === debouncedQuery) settleInitialLoad();
+        }
       });
     return () => { active = false; };
-  }, [activeAccount?.id, debouncedQuery, discardToken, onMicrosoftRateLimit, searchMode]);
+  }, [activeAccount?.id, debouncedQuery, discardToken, onMicrosoftRateLimit, searchMode, setBrowsePlayerLookup, settleInitialLoad, updateBrowseSelection]);
 
   useEffect(() => {
     if (searchMode === "player") {
@@ -316,10 +402,11 @@ export function MosaicaryBrowser({
         if (!controller.signal.aborted) {
           setLoading(false);
           setLoadingMore(false);
+          settleInitialLoad();
         }
       });
     return () => controller.abort();
-  }, [debouncedQuery, page, searchMode, selectMosaicarySkin, selectedTags, sort]);
+  }, [debouncedQuery, page, searchMode, selectMosaicarySkin, selectedTags, settleInitialLoad, sort]);
 
   useEffect(() => () => {
     previewSequenceRef.current += 1;
@@ -332,8 +419,8 @@ export function MosaicaryBrowser({
     previewSequenceRef.current += 1;
     playerSequenceRef.current += 1;
     setSearchMode((current) => current === "skins" ? "player" : "skins");
-    setPlayerLookup(null);
-    setPlayerPreviewActive(false);
+    setBrowsePlayerLookup(null);
+    updateBrowseSelection({ playerPreviewActive: false });
     setPlayerError(null);
     setPage(1);
   };
@@ -348,8 +435,8 @@ export function MosaicaryBrowser({
     if (playerPreviewActive) discardToken();
     setQuery("");
     setDebouncedQuery("");
-    setPlayerLookup(null);
-    setPlayerPreviewActive(false);
+    setBrowsePlayerLookup(null);
+    updateBrowseSelection({ playerPreviewActive: false });
     setPlayerError(null);
     setPage(1);
   };
@@ -364,7 +451,7 @@ export function MosaicaryBrowser({
     setPage(1);
   };
 
-  const saveSelection = async (selection: BrowseSkinSelection, model: SkinModel) => {
+  const saveSelection = useCallback(async (selection: BrowseSkinSelection, model: SkinModel) => {
     if (!activeAccount || !isTauri()) {
       throw new Error(t("skins.browse.saveDesktopOnly"));
     }
@@ -376,18 +463,18 @@ export function MosaicaryBrowser({
         setSavedEntries((current) => ({ ...current, [selection.skin.id]: entry }));
         if (selectedSkin?.id === selection.skin.id) {
           activeTokenRef.current = null;
-          setSelectedPreview((current) => current ? { ...current, importToken: "" } : current);
+          setSelectedPreviewImportToken("");
         }
       } else {
         setSavedEntries((current) => ({ ...current, [`player:${selection.lookup.username.toLowerCase()}`]: entry }));
         activeTokenRef.current = null;
-        setPlayerLookup((current) => current ? { ...current, importToken: "" } : current);
+        setPlayerLookupImportToken("");
       }
       return entry;
     } finally {
       setActionBusy(false);
     }
-  };
+  }, [activeAccount, onSave, selectedSkin]);
 
   const activeSkin = playerPreviewActive ? null : selectedSkin;
   const activePlayer = playerPreviewActive ? playerLookup : null;
@@ -402,20 +489,17 @@ export function MosaicaryBrowser({
     ?? activeSkin?.arms
     ?? fallbackModel;
   const activeTexture = activePreview?.textureDataUrl ?? fallbackTextureDataUrl;
-  const activeLabel = activePlayer
-    ? t("skins.browse.minecraftSkinFor", { username: activePlayer.username })
-    : activeSkin?.name ?? fallbackLabel;
-  const currentSelection: BrowseSkinSelection | null = activePlayer
+  const currentSelection: BrowseSkinSelection | null = useMemo(() => activePlayer
     ? { kind: "player", lookup: activePlayer, preview: activePlayer }
     : activeSkin && selectedPreview
       ? { kind: "mosaicary", skin: activeSkin, preview: selectedPreview }
-      : null;
+      : null, [activePlayer, activeSkin, selectedPreview]);
 
   const selectedModel: SkinModel = activeSavedEntry?.model
     ?? activePlayer?.model
     ?? activeSkin?.arms
     ?? fallbackModel;
-  const updateActiveSavedSkinModel = async (model: "classic" | "slim") => {
+  const updateActiveSavedSkinModel = useCallback(async (model: "classic" | "slim") => {
     if (!activeSavedEntry) return false;
     const updated = await onSavedSkinModelChange(activeSavedEntry.id, model);
     const entryKey = activePlayer
@@ -428,7 +512,7 @@ export function MosaicaryBrowser({
       }));
     }
     return updated;
-  };
+  }, [activePlayer, activeSavedEntry, activeSkin, onSavedSkinModelChange]);
   const selectionIdentity = activePlayer
     ? `player:${activePlayer.username.toLowerCase()}:${selectedModel}`
     : activeSkin
@@ -472,7 +556,7 @@ export function MosaicaryBrowser({
     && activeSavedEntry?.id === applyState.appliedSkinId,
   );
 
-  const applySelection = async () => {
+  const applySelection = useCallback(async () => {
     if (!currentSelection || !currentSelectionKey || applyBusy || applyInFlightRef.current) return;
     if (!canApplySkin || activeSkinLoading) return;
     const requestKey = currentSelectionKey;
@@ -486,13 +570,13 @@ export function MosaicaryBrowser({
         setPreviewLoading(true);
         const preview = await prepareMosaicarySkin(selection.skin);
         activeTokenRef.current = preview.importToken || null;
-        if (selectionKeyRef.current === requestKey) setSelectedPreview(preview);
+        if (selectionKeyRef.current === requestKey) setBrowseSelectedPreview(preview);
         selection = { ...selection, preview };
         setPreviewLoading(false);
       } else if (selection.kind === "player" && !selection.preview.importToken) {
         const lookup = await invoke<MinecraftSkinLookup>("lookup_minecraft_skin", { username: selection.lookup.username });
         activeTokenRef.current = lookup.importToken;
-        if (selectionKeyRef.current === requestKey) setPlayerLookup(lookup);
+        if (selectionKeyRef.current === requestKey) setBrowsePlayerLookup(lookup);
         selection = { kind: "player", lookup, preview: lookup };
       }
       let saved = activeSavedEntry;
@@ -511,7 +595,7 @@ export function MosaicaryBrowser({
       applyInFlightRef.current = false;
       setApplyBusy(false);
     }
-  };
+  }, [activeAccount, activeSavedEntry, activeSkinLoading, applicationCooldown.blocked, applyBusy, canApplySkin, currentSelection, currentSelectionKey, onApply, saveSelection, selectedModel, t]);
 
   const handlePlayerSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -519,60 +603,91 @@ export function MosaicaryBrowser({
     setPage(1);
   };
 
-  return (
-    <div className="skins-workspace skins-workspace-browse">
-      <SkinPreview
-        textureDataUrl={activeTexture}
-        capeTextureDataUrl={null}
-        model={activeModel}
-        label={activeLabel}
-        reducedMotion={reducedMotion}
-        modelEditName={activeSavedEntry?.name ?? null}
-        onModelChange={activeSavedEntry ? updateActiveSavedSkinModel : undefined}
-        showCapeControls={false}
-        browsePreview
-        browseDetails={(
-          <div className="mosaicary-selected-details">
-            <div className="mosaicary-skin-identity">
-              <h3 title={activePlayer?.username ?? activeSkin?.name}>{activePlayer?.username ?? activeSkin?.name ?? t("skins.browse.choose")}</h3>
-            </div>
-            <Button
-              type="button"
-              variant={skinIsApplied ? "secondary" : "primary"}
-              className={`mosaicary-apply-button${skinIsApplied ? " applied" : ""}`}
-              icon={skinIsApplied ? <Check size={17} /> : undefined}
-              isLoading={applyBusy || applicationCooldown.applying}
-              disabled={!currentSelection || previewLoading || actionBusy || applyBusy || !canApplySkin || activeSkinLoading || skinIsApplied || (activeAccount?.accountType === "microsoft" && applicationCooldown.blocked)}
-              onClick={() => void applySelection()}
-              title={activeAccount?.accountType === "offline" ? t("skins.browse.offlineTitle") : t("skins.browse.accountTitle")}
-            >{activeAccount?.accountType === "microsoft" && applicationCooldownMessage
-              ? applicationCooldownMessage
-              : applyBusy ? t("skins.apply.applying") : applicationCooldown.applying ? t("skins.apply.applying") : skinIsApplied ? t("skins.apply.applied") : applicationStateMatches && applyState.phase === "failed" ? t("skins.apply.retry") : requiresAccountSelection ? t("skins.apply.selectAccount") : requiresMicrosoftSignIn ? t("skins.apply.signIn") : requiresDesktopApp ? t("skins.apply.openDesktop") : !currentSelection ? t("skins.browse.choose") : activeSkinLoading ? t("skins.browse.checking") : previewLoading ? t("skins.browse.preparing") : t("skins.apply.action")}</Button>
-            {requiresAccountSelection ? <p className="mosaicary-auth-note">{t("skins.browse.selectAccount")}</p> : null}
-            {requiresDesktopApp ? <p className="mosaicary-auth-note">{t("skins.browse.desktopOnly")}</p> : null}
-            {requiresMicrosoftSignIn ? (
-              <>
-                <p className="mosaicary-auth-note">{t("skins.browse.microsoftRequired")}</p>
-                <Button type="button" variant="secondary" onClick={onSignIn}>{t("skins.browse.signInMicrosoft")}</Button>
-              </>
-            ) : null}
-            {localSelectionIsActive ? <p className="mosaicary-auth-note" role="status">{t("skins.browse.appliedLocally")}</p> : null}
-            {applyState.error && applicationStateMatches ? <p className="mosaicary-action-error" role="alert">{applyState.error}</p> : null}
-            {activeAccount?.accountType === "microsoft" && applyState.error && applicationStateMatches && /sign in again|requires sign-in|expired|authentication/i.test(applyState.error) ? (
-              <Button type="button" variant="secondary" onClick={onSignIn}>{t("skins.browse.signInMicrosoft")}</Button>
-            ) : null}
-            {activeSkin ? (
-              <a className="mosaicary-original-link" href={activeSkin.page} target="_blank" rel="noreferrer" onClick={(event) => { if (isTauri()) { event.preventDefault(); openExternal(activeSkin.page); } }}>
-                <ExternalLink size={15} aria-hidden="true" />{t("skins.browse.viewOn")}
-              </a>
-            ) : null}
-            {actionError ? <p className="mosaicary-action-error" role="alert">{actionError}</p> : null}
-            {previewLoading ? <p className="mosaicary-preview-status" role="status">{t("skins.browse.preparingSelected")}</p> : null}
-          </div>
-        )}
-      />
+  const browseDetails = useMemo(() => (
+    <div className="mosaicary-selected-details">
+      <div className="mosaicary-skin-identity">
+        <h3 title={activePlayer?.username ?? activeSkin?.name}>{activePlayer?.username ?? activeSkin?.name ?? t("skins.browse.choose")}</h3>
+      </div>
+      <Button
+        type="button"
+        variant={skinIsApplied ? "secondary" : "primary"}
+        className={`mosaicary-apply-button${skinIsApplied ? " applied" : ""}`}
+        icon={skinIsApplied ? <Check size={17} /> : undefined}
+        isLoading={applyBusy || applicationCooldown.applying}
+        disabled={!currentSelection || previewLoading || actionBusy || applyBusy || !canApplySkin || activeSkinLoading || skinIsApplied || (activeAccount?.accountType === "microsoft" && applicationCooldown.blocked)}
+        onClick={() => void applySelection()}
+        title={activeAccount?.accountType === "offline" ? t("skins.browse.offlineTitle") : t("skins.browse.accountTitle")}
+      >{activeAccount?.accountType === "microsoft" && applicationCooldownMessage
+        ? applicationCooldownMessage
+        : applyBusy ? t("skins.apply.applying") : applicationCooldown.applying ? t("skins.apply.applying") : skinIsApplied ? t("skins.apply.applied") : applicationStateMatches && applyState.phase === "failed" ? t("skins.apply.retry") : requiresAccountSelection ? t("skins.apply.selectAccount") : requiresMicrosoftSignIn ? t("skins.apply.signIn") : requiresDesktopApp ? t("skins.apply.openDesktop") : !currentSelection ? t("skins.browse.choose") : activeSkinLoading ? t("skins.browse.checking") : previewLoading ? t("skins.browse.preparing") : t("skins.apply.action")}</Button>
+      {requiresAccountSelection ? <p className="mosaicary-auth-note">{t("skins.browse.selectAccount")}</p> : null}
+      {requiresDesktopApp ? <p className="mosaicary-auth-note">{t("skins.browse.desktopOnly")}</p> : null}
+      {requiresMicrosoftSignIn ? (
+        <>
+          <p className="mosaicary-auth-note">{t("skins.browse.microsoftRequired")}</p>
+          <Button type="button" variant="secondary" onClick={onSignIn}>{t("skins.browse.signInMicrosoft")}</Button>
+        </>
+      ) : null}
+      {localSelectionIsActive ? <p className="mosaicary-auth-note" role="status">{t("skins.browse.appliedLocally")}</p> : null}
+      {applyState.error && applicationStateMatches ? <p className="mosaicary-action-error" role="alert">{applyState.error}</p> : null}
+      {activeAccount?.accountType === "microsoft" && applyState.error && applicationStateMatches && /sign in again|requires sign-in|expired|authentication/i.test(applyState.error) ? (
+        <Button type="button" variant="secondary" onClick={onSignIn}>{t("skins.browse.signInMicrosoft")}</Button>
+      ) : null}
+      {activeSkin ? (
+        <a className="mosaicary-original-link" href={activeSkin.page} target="_blank" rel="noreferrer" onClick={(event) => { if (isTauri()) { event.preventDefault(); openExternal(activeSkin.page); } }}>
+          <ExternalLink size={15} aria-hidden="true" />{t("skins.browse.viewOn")}
+        </a>
+      ) : null}
+      {actionError ? <p className="mosaicary-action-error" role="alert">{actionError}</p> : null}
+      {previewLoading ? <p className="mosaicary-preview-status" role="status">{t("skins.browse.preparingSelected")}</p> : null}
+    </div>
+  ), [
+    activeAccount?.accountType,
+    activePlayer?.username,
+    activeSkin,
+    activeSkinLoading,
+    actionBusy,
+    actionError,
+    applicationCooldown.applying,
+    applicationCooldown.blocked,
+    applicationCooldownMessage,
+    applicationStateMatches,
+    applyBusy,
+    applySelection,
+    applyState.error,
+    applyState.phase,
+    canApplySkin,
+    currentSelection,
+    localSelectionIsActive,
+    onSignIn,
+    previewLoading,
+    requiresAccountSelection,
+    requiresDesktopApp,
+    requiresMicrosoftSignIn,
+    skinIsApplied,
+    t,
+  ]);
+  const browsePreviewDescriptor = useMemo<BrowsePreviewDescriptor>(() => ({
+    textureDataUrl: activeTexture,
+    model: activeModel,
+    modelEditName: activeSavedEntry?.name ?? null,
+    onModelChange: activeSavedEntry ? updateActiveSavedSkinModel : undefined,
+    details: browseDetails,
+  }), [activeModel, activeSavedEntry, activeTexture, browseDetails, updateActiveSavedSkinModel]);
 
-      <section className="mosaicary-browser-panel" aria-label={t("skins.browse.catalogueAria")}>
+  useLayoutEffect(() => {
+    onPreviewDescriptorChange(browsePreviewDescriptor);
+  }, [browsePreviewDescriptor, onPreviewDescriptorChange]);
+
+  return (
+      <section className={`mosaicary-browser-panel${transitionLoading ? "" : " skins-panel-reveal"}`} aria-label={t("skins.browse.catalogueAria")}>
+        {transitionLoading ? (
+          <div className="skin-library-loading" role="status" aria-live="polite">
+            <span className="skin-loading-block" aria-hidden="true" />
+            <span>{t("skins.browse.loadingSkins")}</span>
+          </div>
+        ) : (
+          <>
         <form className="mosaicary-browser-toolbar" onSubmit={searchMode === "player" ? handlePlayerSearch : submitSearch}>
           <div className="mosaicary-search-field">
             <Search size={17} aria-hidden="true" />
@@ -591,8 +706,8 @@ export function MosaicaryBrowser({
                   playerSequenceRef.current += 1;
                   setPlayerLoading(false);
                   if (playerPreviewActive) discardToken();
-                  setPlayerLookup(null);
-                  setPlayerPreviewActive(false);
+                  setBrowsePlayerLookup(null);
+                  updateBrowseSelection({ playerPreviewActive: false });
                   setPlayerError(null);
                 }
               }}
@@ -636,7 +751,7 @@ export function MosaicaryBrowser({
                   <h3>{playerLookup.username}</h3>
                   <p>{playerLookup.modelKnown ? modelLabel(playerLookup.model) : t("skins.browse.classicFallback")} · {t("skins.browse.javaProfile")}</p>
                 </div>
-                <Button type="button" variant="secondary" icon={<Check size={15} />} aria-pressed={playerPreviewActive} onClick={() => setPlayerPreviewActive(true)}>
+                <Button type="button" variant="secondary" icon={<Check size={15} />} aria-pressed={playerPreviewActive} onClick={() => updateBrowseSelection({ playerPreviewActive: true })}>
                   {playerPreviewActive ? t("skins.browse.previewing") : t("skins.browse.previewSkin")}
                 </Button>
               </article>
@@ -693,7 +808,8 @@ export function MosaicaryBrowser({
             ) : null}
           </>
         )}
+        </>
+      )}
       </section>
-    </div>
   );
 }

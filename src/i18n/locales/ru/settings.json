@@ -179,6 +179,7 @@
     "ui": {
         "settingsTitle": "Настройки",
         "launcherPreferences": "Настройки лаунчера",
+        "legal": "Правовая информация",
         "accountsProfileMenuNote": "Учётные записи и профили доступны в меню профиля.",
         "searchPlaceholder": "Поиск настроек",
         "clearSearch": "Очистить поиск настроек",
@@ -350,6 +351,8 @@
         "detecting": "Определение…",
         "fableLauncher": "Логотип Fable Launcher",
         "joinDiscordSupport": "Присоединяйтесь к нашему серверу Discord за помощью",
+        "termsOfService": "Условия использования",
+        "privacyPolicy": "Политика конфиденциальности",
         "savingChanges": "Сохранение изменений…",
         "unsavedChanges": "Есть несохранённые изменения",
         "allChangesSaved": "Все изменения сохранены",

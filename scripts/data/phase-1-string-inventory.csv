@@ -476,6 +476,9 @@ settings.ui.versionLoader,Version / Loader,src/pages/Settings.tsx,Settings popup
 settings.ui.instanceSize,Instance size,src/pages/Settings.tsx,Settings popup,frontend,string,,settings,phase_2_migration,,Settings interface or localized search metadata,application_ui,,shared-shell
 settings.ui.action,Action,src/pages/Settings.tsx,Settings popup,frontend,string,,settings,phase_2_migration,,Settings interface or localized search metadata,application_ui,,shared-shell
 settings.ui.versionUnavailable,Version unavailable,src/pages/Settings.tsx,Settings popup,frontend,string,,settings,phase_2_migration,,Settings interface or localized search metadata,application_ui,,shared-shell
+settings.ui.legal,Legal,src/pages/Settings.tsx,Settings popup,frontend,string,,settings,phase_2_migration,,About category legal links,application_ui,,shared-shell
+settings.ui.termsOfService,Terms of Service,src/pages/Settings.tsx,Settings popup,frontend,string,,settings,phase_2_migration,,About category legal links,application_ui,,shared-shell
+settings.ui.privacyPolicy,Privacy Policy,src/pages/Settings.tsx,Settings popup,frontend,string,,settings,phase_2_migration,,About category legal links,application_ui,,shared-shell
 settings.ui.unableToCalculate,Unable to calculate,src/pages/Settings.tsx,Settings popup,frontend,string,,settings,phase_2_migration,,Settings interface or localized search metadata,application_ui,,shared-shell
 settings.ui.instanceSizeUnavailable,Instance size is unavailable.,src/pages/Settings.tsx,Settings popup,frontend,string,,settings,phase_2_migration,,Settings interface or localized search metadata,application_ui,,shared-shell
 settings.ui.driveLabel,Drive {{volumeId}},src/pages/Settings.tsx,Settings popup,frontend,interpolated_string,volumeId,settings,phase_2_migration,,Settings interface or localized search metadata,interpolated_application_ui,,shared-shell

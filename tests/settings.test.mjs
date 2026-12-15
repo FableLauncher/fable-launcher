@@ -99,6 +99,32 @@ test("Settings categories and descriptions are rendered from localized keys", ()
   assert.match(settings, /<p>\{t\(`descriptions\.\$\{category\}`\)\}<\/p>/);
 });
 
+test("About opens localized legal links in the external browser", () => {
+  const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
+  const aboutPanel = settings.slice(settings.indexOf('{name === "About" ?'));
+  const legalStart = aboutPanel.indexOf('t("ui.legal")');
+  assert.ok(legalStart >= 0, "About must have a localized Legal group");
+  const legalGroup = aboutPanel.slice(legalStart, aboutPanel.indexOf("</div>", legalStart) + "</div>".length);
+
+  assert.match(legalGroup, /<Button\b[^>]*type="button"/);
+  assert.match(legalGroup, /t\("ui\.termsOfService"\)/);
+  assert.match(legalGroup, /t\("ui\.privacyPolicy"\)/);
+  assert.match(legalGroup, /openUrl\("https:\/\/fablelauncher\.lol\/terms"\)/);
+  assert.match(legalGroup, /openUrl\("https:\/\/fablelauncher\.lol\/privacy"\)/);
+  assert.match(legalGroup, /\.catch\(\(error: unknown\) => console\.error/);
+  assert.doesNotMatch(legalGroup, /activeAccount|accountType|window\.location/);
+
+  for (const locale of ["en", "es", "de", "ru", "pt-BR"]) {
+    const translations = JSON.parse(readFileSync(
+      new URL(`../src/i18n/locales/${locale}/settings.json`, import.meta.url),
+      "utf8",
+    ));
+    assert.ok(translations.ui.legal, `${locale} Legal heading is missing`);
+    assert.ok(translations.ui.termsOfService, `${locale} Terms button label is missing`);
+    assert.ok(translations.ui.privacyPolicy, `${locale} Privacy button label is missing`);
+  }
+});
+
 test("Privacy & Security replaces legacy categories and keeps reset in About", () => {
   const settings = readFileSync(new URL("../src/pages/Settings.tsx", import.meta.url), "utf8");
   const categoryBlock = settings.match(/const categories:[\s\S]*?= \[([\s\S]*?)\n\];/)?.[1] ?? "";

@@ -18,6 +18,8 @@ interface CapeLibrarySectionProps {
   runMicrosoftApplication: RunMicrosoftApplication;
   onCapePreviewChange: (cape: CapeEntry | null) => void;
   onSignIn: () => void;
+  onInitialLoadSettled?: () => void;
+  transitionLoading: boolean;
 }
 
 const EMPTY_LIBRARY: CapeLibrary = {
@@ -27,7 +29,7 @@ const EMPTY_LIBRARY: CapeLibrary = {
   warning: null,
 };
 
-export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicrosoftRateLimit, runMicrosoftApplication, onCapePreviewChange, onSignIn }: CapeLibrarySectionProps) {
+export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicrosoftRateLimit, runMicrosoftApplication, onCapePreviewChange, onSignIn, onInitialLoadSettled, transitionLoading }: CapeLibrarySectionProps) {
   const { t } = useTranslation("accounts");
   const applicationCooldownMessage = applicationCooldown.message === "SKIN_COOLDOWN_WAIT"
     ? t("capes.cooldownWait", { seconds: Math.ceil(applicationCooldown.remainingMs / 1000) })
@@ -42,6 +44,8 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
     && !activeAccount.requiresReauthentication;
   const activeAccountId = useRef(accountId);
   activeAccountId.current = accountId;
+  const onInitialLoadSettledRef = useRef(onInitialLoadSettled);
+  onInitialLoadSettledRef.current = onInitialLoadSettled;
   const [libraryState, setLibraryState] = useState<{ accountId: string; library: CapeLibrary } | null>(null);
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -79,6 +83,7 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
       setSyncError(null);
       setActionError(null);
       onCapePreviewChange(null);
+      onInitialLoadSettledRef.current?.();
       return;
     }
 
@@ -98,7 +103,10 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
       } catch (error) {
         if (current) setLibraryError(error instanceof Error ? error.message : String(error));
       } finally {
-        if (current) setLoading(false);
+        if (current) {
+          setLoading(false);
+          onInitialLoadSettledRef.current?.();
+        }
       }
 
       try {
@@ -183,20 +191,36 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
 
   if (!canLoadCapes) {
     return (
-      <section className="cape-library-panel" aria-label={t("capes.sectionAria")}>
-        <header className="cape-library-header"><div><h3>{t("capes.title")}</h3></div></header>
-        <div className="skin-empty-state cape-empty-state">
-          <Shirt size={25} aria-hidden="true" />
-          <p>{t("capes.signInPrompt")}</p>
-          <span>{t("capes.signInHelp")}</span>
-          <Button type="button" onClick={onSignIn}>{t("capes.signIn")}</Button>
-        </div>
+      <section className={`cape-library-panel${transitionLoading ? "" : " skins-panel-reveal"}`} aria-label={t("capes.sectionAria")}>
+        {transitionLoading ? (
+          <div className="skin-library-loading" role="status" aria-live="polite">
+            <span className="skin-loading-block" aria-hidden="true" />
+            <span>{t("capes.loading")}</span>
+          </div>
+        ) : (
+          <>
+            <header className="cape-library-header"><div><h3>{t("capes.title")}</h3></div></header>
+            <div className="skin-empty-state cape-empty-state">
+              <Shirt size={25} aria-hidden="true" />
+              <p>{t("capes.signInPrompt")}</p>
+              <span>{t("capes.signInHelp")}</span>
+              <Button type="button" onClick={onSignIn}>{t("capes.signIn")}</Button>
+            </div>
+          </>
+        )}
       </section>
     );
   }
 
   return (
-    <section className="cape-library-panel" aria-label={t("capes.sectionAria")}>
+    <section className={`cape-library-panel${transitionLoading ? "" : " skins-panel-reveal"}`} aria-label={t("capes.sectionAria")}>
+      {transitionLoading ? (
+        <div className="skin-library-loading" role="status" aria-live="polite">
+          <span className="skin-loading-block" aria-hidden="true" />
+          <span>{t("capes.loading")}</span>
+        </div>
+      ) : (
+        <>
       <header className="cape-library-header">
         <div>
           <h3>{t("capes.title")}</h3>
@@ -293,6 +317,8 @@ export function CapeLibrarySection({ activeAccount, applicationCooldown, onMicro
         </div>
       ) : null}
       <p className="skin-runtime-note"><Shirt size={14} aria-hidden="true" />{t("capes.runtimeNote")}</p>
+        </>
+      )}
     </section>
   );
 }

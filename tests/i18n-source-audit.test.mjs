@@ -68,6 +68,51 @@ test("source audit detects visible literals, respects translation calls, and req
   }
 });
 
+test("source audit detects translation keys addressed through the wrong namespace", async () => {
+  const root = await mkdtemp(join(tmpdir(), "fable-i18n-reference-audit-"));
+  const sourceDirectory = join(root, "src");
+  const englishDirectory = join(sourceDirectory, "i18n", "locales", "en");
+
+  try {
+    await mkdir(englishDirectory, { recursive: true });
+    await writeFile(join(sourceDirectory, "Example.tsx"), `
+      import { useTranslation } from "react-i18next";
+      export function Example() {
+        const { t } = useTranslation("instances");
+        return <button>{t("actions.cancel")}</button>;
+      }
+      export function CommonExample() {
+        const { t } = useTranslation("common");
+        return <button>{t("actions.cancel")}</button>;
+      }
+    `);
+    await writeFile(join(englishDirectory, "common.json"), JSON.stringify({ actions: { cancel: "Cancel" } }));
+    await writeFile(join(englishDirectory, "instances.json"), JSON.stringify({ detail: { title: "Instance" } }));
+    await writeFile(join(root, "inventory.csv"), "key,english_text,source_file,classification,reason\n");
+
+    const result = spawnSync(process.execPath, [
+      "scripts/audit-i18n-source.mjs",
+      "--root", root,
+      "--inventory", join(root, "inventory.csv"),
+      "--json",
+    ], { cwd: process.cwd(), encoding: "utf8" });
+    assert.notEqual(result.stdout.trim(), "", result.stderr);
+    const report = JSON.parse(result.stdout);
+
+    assert.equal(result.status, 1, result.stderr);
+    assert.deepEqual(report.issues.map(({ code, file, namespace, key }) => ({ code, file, namespace, key })), [
+      {
+        code: "unresolved_translation_reference",
+        file: "src/Example.tsx",
+        namespace: "instances",
+        key: "actions.cancel",
+      },
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("source audit detects hardcoded fallbacks in logical-or and nullish JSX expressions", async () => {
   const root = await mkdtemp(join(tmpdir(), "fable-i18n-logical-fallback-audit-"));
   const sourceDirectory = join(root, "src");

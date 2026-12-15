@@ -1,12 +1,13 @@
 // Copyright 2026 Wisp Studios
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pencil, RotateCw } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getMotionDurationMs } from "../../features/motion/tokens";
 import type { SkinModel } from "../../features/skins/model";
+import { getSkinPreviewZoom, PREVIEW_FIELD_OF_VIEW } from "../../features/skins/preview-layout";
 import type { FunctionAnimation, SkinViewer as SkinViewerType } from "skinview3d";
 import { AnchoredPopover } from "../ui/AnchoredPopover";
 
@@ -14,13 +15,14 @@ interface SkinPreviewProps {
   textureDataUrl: string | null;
   capeTextureDataUrl: string | null;
   model: SkinModel;
-  label: string;
   reducedMotion: boolean;
   modelEditName?: string | null;
   onModelChange?: (model: "classic" | "slim") => Promise<boolean>;
   showCapeControls: boolean;
   browsePreview?: boolean;
   browseDetails?: ReactNode;
+  onPreviewPending?: () => void;
+  onPreviewReady?: () => void;
 }
 
 type CapePreviewState = "normal" | "elytra" | "flying";
@@ -94,15 +96,19 @@ export function SkinPreview({
   textureDataUrl,
   capeTextureDataUrl,
   model,
-  label,
   reducedMotion,
   modelEditName = null,
   onModelChange,
   showCapeControls,
   browsePreview = false,
   browseDetails,
+  onPreviewPending,
+  onPreviewReady,
 }: SkinPreviewProps) {
   const { t } = useTranslation("accounts");
+  const translationRef = useRef(t);
+  translationRef.current = t;
+  const panelRef = useRef<HTMLElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modelEditButtonRef = useRef<HTMLButtonElement>(null);
@@ -112,8 +118,16 @@ export function SkinPreview({
   const previewAnimationRef = useRef<Animation | null>(null);
   const elytraTextureRef = useRef<{ dispose: () => void } | null>(null);
   const capePreviewStateRef = useRef<CapePreviewState>("normal");
+  const previewInput = useMemo(() => ({ textureDataUrl, model }), [model, textureDataUrl]);
+  const previewInputRef = useRef(previewInput);
+  previewInputRef.current = previewInput;
+  const capePreviewInput = useMemo(() => ({ showCapeControls, capeTextureDataUrl }), [capeTextureDataUrl, showCapeControls]);
+  const capePreviewInputRef = useRef(capePreviewInput);
+  capePreviewInputRef.current = capePreviewInput;
   const [viewerReady, setViewerReady] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [readyPreviewInput, setReadyPreviewInput] = useState<typeof previewInput | null>(null);
+  const [readyCapePreviewInput, setReadyCapePreviewInput] = useState<typeof capePreviewInput | null>(null);
   const [defaultElytraTexture, setDefaultElytraTexture] = useState<string | null>(null);
   const [capePreviewState, setCapePreviewState] = useState<CapePreviewState>("normal");
   const [modelEditorOpen, setModelEditorOpen] = useState(false);
@@ -139,9 +153,21 @@ export function SkinPreview({
   };
 
   useEffect(() => {
+    onPreviewPending?.();
+  }, [capePreviewInput, onPreviewPending, previewInput]);
+
+  useEffect(() => {
+    if (readyPreviewInput === previewInput && readyCapePreviewInput === capePreviewInput) onPreviewReady?.();
+  }, [capePreviewInput, onPreviewReady, previewInput, readyCapePreviewInput, readyPreviewInput]);
+
+  useEffect(() => {
+    const panel = panelRef.current;
     const container = containerRef.current;
     const canvas = canvasRef.current;
-    if (!container || !canvas) return;
+    if (!panel || !container || !canvas) return;
+    setViewerReady(false);
+    setReadyPreviewInput(null);
+    setReadyCapePreviewInput(null);
     let cancelled = false;
     let resizeObserver: ResizeObserver | null = null;
     void import("skinview3d")
@@ -149,6 +175,10 @@ export function SkinPreview({
         if (cancelled) return;
         rendererModuleRef.current = rendererModule;
         const { SkinViewer } = rendererModule;
+        const previewZoom = getSkinPreviewZoom(
+          Math.max(1, panel.clientHeight),
+          Math.max(1, container.clientHeight),
+        );
         const viewer = new SkinViewer({
           canvas,
           width: Math.max(1, container.clientWidth),
@@ -156,8 +186,8 @@ export function SkinPreview({
           pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
           background: 0x171717,
           enableControls: true,
-          zoom: browsePreview ? 0.86 : 0.64,
-          fov: 42,
+          zoom: previewZoom,
+          fov: PREVIEW_FIELD_OF_VIEW,
         });
         viewer.playerObject.rotation.y = 0.16;
         viewer.controls.enabled = true;
@@ -174,17 +204,35 @@ export function SkinPreview({
         viewer.controls.maxPolarAngle = Math.PI - 0.01;
         viewer.controls.update();
         viewerRef.current = viewer;
+        let previousCanvasHeight = Math.max(1, container.clientHeight);
+        let defaultCameraDistance = viewer.camera.position.distanceTo(viewer.controls.target);
         resizeObserver = new ResizeObserver(() => {
           if (!viewer.disposed) {
-            viewer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight));
+            const width = Math.max(1, container.clientWidth);
+            const height = Math.max(1, container.clientHeight);
+            if (height !== previousCanvasHeight) {
+              const nextZoom = getSkinPreviewZoom(Math.max(1, panel.clientHeight), height);
+              const currentCameraDistance = viewer.camera.position.distanceTo(viewer.controls.target);
+              if (Math.abs(currentCameraDistance - defaultCameraDistance) < 0.01) {
+                viewer.zoom = nextZoom;
+                viewer.controls.minDistance = Math.max(2, viewer.camera.position.distanceTo(viewer.controls.target) * 0.55);
+                viewer.controls.maxDistance = viewer.camera.position.distanceTo(viewer.controls.target) * 2.2;
+                viewer.controls.update();
+                defaultCameraDistance = viewer.camera.position.distanceTo(viewer.controls.target);
+              }
+              previousCanvasHeight = height;
+            }
+            viewer.setSize(width, height);
           }
         });
         resizeObserver.observe(container);
         setViewerReady(true);
       })
-      .catch((error: unknown) => {
+      .catch(() => {
         if (!cancelled) {
-          setRenderError(error instanceof Error ? t("skins.preview.renderStartError") : t("skins.preview.renderStartError"));
+          setRenderError(translationRef.current("skins.preview.renderStartError"));
+          setReadyPreviewInput(previewInputRef.current);
+          setReadyCapePreviewInput(capePreviewInputRef.current);
         }
       });
     return () => {
@@ -196,12 +244,13 @@ export function SkinPreview({
       previewAnimationRef.current?.cancel();
       previewAnimationRef.current = null;
     };
-  }, [browsePreview]);
+  }, []);
 
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || !viewerReady) return;
     const sequence = ++loadSequenceRef.current;
+    setReadyPreviewInput(null);
     setRenderError(null);
     if (!textureDataUrl) {
       try {
@@ -209,6 +258,8 @@ export function SkinPreview({
         animateSkinTextureChange();
       } catch (error) {
         setRenderError(t("skins.preview.defaultLoadError"));
+      } finally {
+        setReadyPreviewInput(previewInput);
       }
       return;
     }
@@ -219,19 +270,25 @@ export function SkinPreview({
         void Promise.resolve(viewer.loadSkin(image, {
           model: model === "auto-detect" ? "auto-detect" : model === "slim" ? "slim" : "default",
         })).then(() => {
-          if (loadSequenceRef.current === sequence && !viewer.disposed) animateSkinTextureChange();
+          if (loadSequenceRef.current === sequence && !viewer.disposed) {
+            animateSkinTextureChange();
+            setReadyPreviewInput(previewInput);
+          }
         }).catch(() => {
           if (loadSequenceRef.current === sequence) {
             setRenderError(t("skins.preview.skinRenderError"));
+            setReadyPreviewInput(previewInput);
           }
         });
       } catch {
         setRenderError(t("skins.preview.skinRenderError"));
+        setReadyPreviewInput(previewInput);
       }
     };
     image.onerror = () => {
       if (loadSequenceRef.current === sequence) {
         setRenderError(t("skins.preview.skinImageError"));
+        setReadyPreviewInput(previewInput);
       }
     };
     image.src = textureDataUrl;
@@ -240,7 +297,7 @@ export function SkinPreview({
       image.onload = null;
       image.onerror = null;
     };
-  }, [textureDataUrl, model, viewerReady]);
+  }, [previewInput, textureDataUrl, model, viewerReady]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -324,12 +381,17 @@ export function SkinPreview({
       .catch((error: unknown) => {
         if (current) {
           setRenderError(error instanceof Error ? error.message : String(error));
+          setReadyCapePreviewInput(capePreviewInputRef.current);
         }
       });
     return () => {
       current = false;
     };
   }, [showCapeControls, viewerReady]);
+
+  useEffect(() => {
+    if (!showCapeControls || !isTauri()) setReadyCapePreviewInput(capePreviewInput);
+  }, [capePreviewInput, showCapeControls]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -388,7 +450,10 @@ export function SkinPreview({
     elytraTextureRef.current?.dispose();
     elytraTextureRef.current = null;
     viewer.resetCape();
-    if (!showCapeControls || !defaultElytraTexture) return;
+    if (!showCapeControls || !defaultElytraTexture) {
+      if (!showCapeControls) setReadyCapePreviewInput(capePreviewInput);
+      return;
+    }
     const loadTextures = async () => {
       try {
         const defaultImage = await loadImage(defaultElytraTexture);
@@ -423,9 +488,11 @@ export function SkinPreview({
         const state = capePreviewStateRef.current;
         viewer.playerObject.cape.visible = Boolean(capeTextureDataUrl) && state === "normal";
         viewer.playerObject.elytra.visible = state !== "normal";
+        setReadyCapePreviewInput(capePreviewInput);
       } catch (error) {
         if (current) {
           setRenderError(t("skins.preview.capeRenderError"));
+          setReadyCapePreviewInput(capePreviewInput);
         }
       }
     };
@@ -436,7 +503,7 @@ export function SkinPreview({
       elytraTextureRef.current = null;
       if (!viewer.disposed) viewer.resetCape();
     };
-  }, [capeTextureDataUrl, defaultElytraTexture, showCapeControls, viewerReady]);
+  }, [capePreviewInput, capeTextureDataUrl, defaultElytraTexture, showCapeControls, viewerReady]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -486,7 +553,19 @@ export function SkinPreview({
   };
 
   return (
-    <section className={`skin-preview-panel${browsePreview ? " skin-preview-panel-browse" : ""}`} aria-label={t("skins.preview.sectionAria")}>
+    <section ref={panelRef} className={`skin-preview-panel${browsePreview ? " skin-preview-panel-browse" : ""}`} aria-label={t("skins.preview.sectionAria")}>
+      {showCapeControls ? (
+        <button
+          type="button"
+          className="skin-preview-state-toggle"
+          onClick={cycleCapePreviewState}
+          aria-label={t("skins.preview.previewStateAria", { state: t(`skins.preview.states.${CAPE_PREVIEW_LABELS[capePreviewState]}`) })}
+          title={t("skins.preview.previewStateTitle")}
+        >
+          <RotateCw size={14} aria-hidden="true" />
+          <span>{t(`skins.preview.states.${CAPE_PREVIEW_LABELS[capePreviewState]}`)}</span>
+        </button>
+      ) : null}
       {modelEditName && onModelChange ? (
         <button
           ref={modelEditButtonRef}
@@ -499,21 +578,6 @@ export function SkinPreview({
         >
           <Pencil size={14} aria-hidden="true" />
         </button>
-      ) : null}
-      {showCapeControls ? (
-        <div className="skin-preview-controls">
-          <span className="skin-preview-state-caption">{t("skins.preview.previewState")}</span>
-          <button
-            type="button"
-            className="skin-preview-state-toggle"
-            onClick={cycleCapePreviewState}
-            aria-label={t("skins.preview.previewStateAria", { state: t(`skins.preview.states.${CAPE_PREVIEW_LABELS[capePreviewState]}`) })}
-            title={t("skins.preview.previewStateTitle")}
-          >
-            <RotateCw size={14} aria-hidden="true" />
-            <span>{t(`skins.preview.states.${CAPE_PREVIEW_LABELS[capePreviewState]}`)}</span>
-          </button>
-        </div>
       ) : null}
       <div
         ref={containerRef}
@@ -544,11 +608,6 @@ export function SkinPreview({
           </button>
       </AnchoredPopover> : null}
       {browseDetails}
-      <div className="skin-preview-footer">
-        <span className="skin-preview-help-icon" aria-hidden="true">i</span>
-        <span>{t("skins.preview.help")}</span>
-        <span className="skin-preview-label">{label}</span>
-      </div>
     </section>
   );
 }

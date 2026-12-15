@@ -6,5 +6,10 @@
     "LAUNCHER_METADATA_INVALID": "Die Launcher-Profilmetadaten sind ungültig oder konnten nicht gelesen werden.",
     "LAUNCHER_FORMAT_UNSUPPORTED": "Dieses Launcher-Profilformat wird nicht unterstützt.",
     "LAUNCHER_DISCOVERY_FAILED": "Die Profilsuche ist fehlgeschlagen. Aktualisiere die Suche oder wähle den Profilordner des Launchers aus.",
+    "applicationError": {
+        "title": "Ein unbekannter Fehler ist aufgetreten",
+        "description": "Beim Laden dieser Seite ist etwas schiefgelaufen. Du kannst zur Startseite zurückkehren und Fable Launcher weiterverwenden.",
+        "goHome": "Zur Startseite"
+    },
     "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten."
 }

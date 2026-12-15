@@ -22,13 +22,15 @@ import { AnchoredSelect } from "../components/ui/AnchoredSelect";
 import { Modal } from "../components/ui/Modal";
 import { SkinLibraryCard } from "../components/skins/SkinLibraryCard";
 import { SkinPreview } from "../components/skins/SkinPreview";
-import { MosaicaryBrowser, type BrowseSkinSelection } from "../components/skins/MosaicaryBrowser";
+import { MosaicaryBrowser, type BrowsePreviewDescriptor, type BrowsePreviewSelectionState, type BrowseSkinSelection } from "../components/skins/MosaicaryBrowser";
 import { CapeLibrarySection } from "../components/skins/CapeLibrarySection";
 import { filterDefaultSkins, filterSkinEntries, getSkinModelLabel, SKIN_TABS, type CapeEntry, type MinecraftSkinPreview, type SkinAttribution, type SkinEntry, type SkinFilePreview, type SkinLibrary, type SkinModel, type SkinTab, type SkinView } from "../features/skins/model";
 import { getSkinApplicationMode, initialSkinApplicationState, isOfflineSkinConfirmed, reduceSkinApplicationState } from "../features/skins/application-state";
 import { MicrosoftApplicationCooldownManager, parseMinecraftRateLimitError, type ObserveMicrosoftRateLimit, type RunMicrosoftApplication } from "../features/skins/application-cooldown";
 import { DEFAULT_SKINS_EXPANDED_KEY, readExpandedPreference, SAVED_SKINS_EXPANDED_KEY, writeExpandedPreference } from "../features/skins/section-preferences";
 import { DEFAULT_SKINS, getDefaultSkin } from "../features/skins/default-skins";
+import { parseMotionDurationMs, type AnimationIntensity } from "../features/motion/tokens";
+import { getSkinTabTransitionDurationMs, initialSkinTabTransitionState, isSkinTabTransitionComplete, reduceSkinTabTransition } from "../features/skins/tab-transition";
 import type { Account } from "../types/instance";
 
 interface SkinsProps {
@@ -42,6 +44,12 @@ interface SkinsProps {
 type PendingImport = SkinFilePreview;
 
 const EMPTY_LIBRARY: SkinLibrary = { skins: [], selectedSkinId: null };
+const EMPTY_BROWSE_PREVIEW: BrowsePreviewSelectionState = {
+  selectedSkin: null,
+  selectedPreview: null,
+  playerLookup: null,
+  playerPreviewActive: false,
+};
 
 function limitedSkinName(name: string, fallback: string) {
   return Array.from(name.trim()).slice(0, 40).join("") || fallback;
@@ -60,6 +68,11 @@ export function Skins({
   const activeAccountIdRef = useRef(accountId);
   activeAccountIdRef.current = accountId;
   const [tab, setTab] = useState<SkinTab>("my-skins");
+  const [tabTransition, dispatchTabTransition] = useReducer(reduceSkinTabTransition, initialSkinTabTransitionState);
+  const [browsePreviewSelection, setBrowsePreviewSelection] = useState(EMPTY_BROWSE_PREVIEW);
+  const [browsePreviewDescriptor, setBrowsePreviewDescriptor] = useState<BrowsePreviewDescriptor | null>(null);
+  const transitionIdRef = useRef(0);
+  const transitionTimerRef = useRef<number | null>(null);
   const [savedExpanded, setSavedExpanded] = useState(readExpandedPreference(SAVED_SKINS_EXPANDED_KEY));
   const [defaultsExpanded, setDefaultsExpanded] = useState(readExpandedPreference(DEFAULT_SKINS_EXPANDED_KEY));
   const [skinDropActive, setSkinDropActive] = useState(false);
@@ -111,6 +124,77 @@ export function Skins({
     : activeAccount?.accountType === "microsoft"
       ? activeAccount.minecraftProfile?.name ?? activeAccount.displayName
       : t("skins.noActiveProfile");
+
+  const activeTransitionId = tabTransition.targetTab === tab ? tabTransition.transitionId : null;
+  const transitionComplete = activeTransitionId !== null && isSkinTabTransitionComplete(tabTransition);
+  const tabPanelTransitionLoading = activeTransitionId !== null && !transitionComplete;
+  const reportTabDataReady = useCallback(() => {
+    if (activeTransitionId !== null) {
+      dispatchTabTransition({ type: "dataReady", transitionId: activeTransitionId });
+    }
+  }, [activeTransitionId]);
+  const reportTabPreviewReady = useCallback(() => {
+    if (activeTransitionId !== null) {
+      dispatchTabTransition({ type: "previewReady", transitionId: activeTransitionId });
+    }
+  }, [activeTransitionId]);
+  const reportTabPreviewPending = useCallback(() => {
+    if (activeTransitionId !== null) {
+      dispatchTabTransition({ type: "previewPending", transitionId: activeTransitionId });
+    }
+  }, [activeTransitionId]);
+
+  useEffect(() => {
+    if (
+      tab === "my-skins"
+      && activeTransitionId !== null
+      && !libraryLoading
+      && !profileSkinLoading
+    ) {
+      dispatchTabTransition({ type: "dataReady", transitionId: activeTransitionId });
+    }
+  }, [activeTransitionId, libraryLoading, profileSkinLoading, tab]);
+
+  const handleTabChange = useCallback((nextTab: SkinTab) => {
+    if (nextTab === tab) return;
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+    const transitionId = ++transitionIdRef.current;
+    setTab(nextTab);
+    dispatchTabTransition({ type: "begin", tab: nextTab, transitionId });
+
+    const shell = document.querySelector<HTMLElement>(".app-shell");
+    const requestedIntensity = shell?.dataset.animationIntensity;
+    const animationIntensity: AnimationIntensity = requestedIntensity === "reduced" || requestedIntensity === "off"
+      ? requestedIntensity
+      : "full";
+    const spinnerDurationMs = parseMotionDurationMs(
+      window.getComputedStyle(document.documentElement).getPropertyValue("--fable-motion-duration-spinner"),
+      900,
+    );
+    const durationMs = getSkinTabTransitionDurationMs({
+      reducedMotion,
+      systemReducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      animationIntensity,
+      spinnerDurationMs,
+    });
+
+    if (durationMs === 0) {
+      dispatchTabTransition({ type: "durationElapsed", transitionId });
+      return;
+    }
+    transitionTimerRef.current = window.setTimeout(() => {
+      if (transitionIdRef.current !== transitionId) return;
+      transitionTimerRef.current = null;
+      dispatchTabTransition({ type: "durationElapsed", transitionId });
+    }, durationMs);
+  }, [reducedMotion, tab]);
+
+  useEffect(() => () => {
+    if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!applicationCooldown.blocked) return;
@@ -289,12 +373,6 @@ export function Skins({
       ? currentProfileSkin.textureDataUrl
       : null);
   const currentModel = selectedSkin?.model ?? selectedDefaultSkin?.model ?? currentProfileSkin?.model ?? "classic";
-  const previewLabel = selectedDefaultSkin
-    ? t("skins.previewLabels.default")
-    : selectedSkin
-      ? activeAccount?.accountType === "offline" ? t("skins.previewLabels.offline") : t("skins.previewLabels.local")
-    : currentProfileSkin ? t("skins.previewLabels.account") : t("skins.previewLabels.defaultModel");
-
   const stageImportPreview = (selected: SkinFilePreview) => {
     setImportName(selected.suggestedName || "Imported skin");
     setImportModel("auto-detect");
@@ -432,6 +510,12 @@ export function Skins({
       setActionBusy(false);
     }
   };
+  const updateSavedSkinModelRef = useRef(updateSavedSkinModel);
+  updateSavedSkinModelRef.current = updateSavedSkinModel;
+  const stableUpdateSavedSkinModel = useCallback(
+    (skinId: string, model: "classic" | "slim") => updateSavedSkinModelRef.current(skinId, model),
+    [],
+  );
 
   const runMicrosoftApplication: RunMicrosoftApplication = async (targetAccountId, request) => {
     const startedAt = Date.now();
@@ -556,6 +640,12 @@ export function Skins({
     const updated = await applyOfflineSkin(activeAccount.id, skin.id, null);
     return { savedSkinId: skin.id, model: updated.skins.find((entry) => entry.id === skin.id)?.model ?? skin.model };
   };
+  const applyBrowseSkinForAccountRef = useRef(applyBrowseSkinForAccount);
+  applyBrowseSkinForAccountRef.current = applyBrowseSkinForAccount;
+  const stableApplyBrowseSkinForAccount = useCallback(
+    (skin: SkinEntry) => applyBrowseSkinForAccountRef.current(skin),
+    [],
+  );
 
   const applySelectedLibrarySkin = async () => {
     if (!accountId || !currentSkinSelectionKey || (!selectedSkin && !selectedDefaultSkin) || skinApplyInFlightRef.current) return;
@@ -618,6 +708,12 @@ export function Skins({
     onShowToast(`“${entry.name}” was added to Saved Skins.`);
     return entry;
   };
+  const saveBrowseSkinRef = useRef(saveBrowseSkin);
+  saveBrowseSkinRef.current = saveBrowseSkin;
+  const stableSaveBrowseSkin = useCallback(
+    (selection: BrowseSkinSelection, model: SkinModel) => saveBrowseSkinRef.current(selection, model),
+    [],
+  );
 
   const selectDefaultSkin = async (skinId: string) => {
     if (!accountId) {
@@ -705,7 +801,7 @@ export function Skins({
   };
 
   return (
-    <div className={`page-container skins-page${tab === "browse" ? " skins-page-browse" : ""}`}>
+    <div className="page-container skins-page">
       <header className="skins-heading">
         <div className="skins-heading-copy">
           <div className="skins-heading-title-row">
@@ -730,47 +826,61 @@ export function Skins({
             className={`skins-tab${tab === id ? " active" : ""}`}
             aria-current={tab === id ? "page" : undefined}
             aria-selected={tab === id}
-            onClick={() => setTab(id)}
+            onClick={() => handleTabChange(id)}
           >
             {t(`skins.tabs.${id}`)}
           </button>
         ))}
       </nav>
 
-      {tab === "browse" ? (
-        <MosaicaryBrowser
-          activeAccount={activeAccount}
-          activeMinecraftSkin={currentProfileSkin}
-          activeLocalSkinId={accountType === "offline" ? profileLibrary.activeOfflineSkinId ?? null : null}
-          activeSkinLoading={profileSkinLoading || (accountType === "offline" && libraryLoading)}
-          savedSkins={profileLibrary.skins}
-          fallbackTextureDataUrl={currentTexture}
-          fallbackModel={currentModel}
-          fallbackLabel={previewLabel}
-                  applicationCooldown={applicationCooldown}
-                  onMicrosoftRateLimit={handleMicrosoftRateLimit}
-          reducedMotion={reducedMotion}
-          onSavedSkinModelChange={updateSavedSkinModel}
-          onSave={saveBrowseSkin}
-          onApply={applyBrowseSkinForAccount}
-          onSignIn={onSignIn}
-        />
-      ) : (
+      <div className="skins-tab-content">
         <div className="skins-workspace">
           <SkinPreview
-            textureDataUrl={currentTexture}
+            textureDataUrl={tab === "browse" && browsePreviewDescriptor ? browsePreviewDescriptor.textureDataUrl : currentTexture}
             capeTextureDataUrl={tab === "capes" ? selectedCape?.textureDataUrl ?? null : null}
-            model={currentModel}
-            label={previewLabel}
+            model={tab === "browse" && browsePreviewDescriptor ? browsePreviewDescriptor.model : currentModel}
             reducedMotion={reducedMotion}
-            modelEditName={selectedSkin?.name ?? null}
-            onModelChange={selectedSkin ? (model) => updateSavedSkinModel(selectedSkin.id, model) : undefined}
+            modelEditName={tab === "browse" && browsePreviewDescriptor ? browsePreviewDescriptor.modelEditName : selectedSkin?.name ?? null}
+            onModelChange={tab === "browse" && browsePreviewDescriptor
+              ? browsePreviewDescriptor.onModelChange
+              : selectedSkin ? (model) => updateSavedSkinModel(selectedSkin.id, model) : undefined}
             showCapeControls={tab === "capes"}
+            browsePreview={tab === "browse"}
+            browseDetails={tab === "browse" ? browsePreviewDescriptor?.details : undefined}
+            onPreviewPending={reportTabPreviewPending}
+            onPreviewReady={reportTabPreviewReady}
           />
-
-          {tab === "my-skins" ? (
+        {tab === "browse" ? (
+          <MosaicaryBrowser
+            activeAccount={activeAccount}
+            activeMinecraftSkin={currentProfileSkin}
+            activeLocalSkinId={accountType === "offline" ? profileLibrary.activeOfflineSkinId ?? null : null}
+            activeSkinLoading={profileSkinLoading || (accountType === "offline" && libraryLoading)}
+            savedSkins={profileLibrary.skins}
+            fallbackTextureDataUrl={currentTexture}
+            fallbackModel={currentModel}
+            browsePreviewSelection={browsePreviewSelection}
+            onBrowsePreviewSelectionChange={setBrowsePreviewSelection}
+            onPreviewDescriptorChange={setBrowsePreviewDescriptor}
+            applicationCooldown={applicationCooldown}
+            onMicrosoftRateLimit={handleMicrosoftRateLimit}
+            onSavedSkinModelChange={stableUpdateSavedSkinModel}
+            onSave={stableSaveBrowseSkin}
+            onApply={stableApplyBrowseSkinForAccount}
+            onSignIn={onSignIn}
+            onInitialLoadSettled={reportTabDataReady}
+            transitionLoading={tabPanelTransitionLoading}
+          />
+        ) : tab === "my-skins" ? (
           <div className="skins-library-column">
-            <section className="skin-library-panel" aria-label={t("skins.libraryAria")}>
+            <section className={`skin-library-panel${tabPanelTransitionLoading ? "" : " skins-panel-reveal"}`} aria-label={t("skins.libraryAria")}>
+              {tabPanelTransitionLoading ? (
+                <div className="skin-library-loading" role="status" aria-live="polite">
+                  <span className="skin-loading-block" aria-hidden="true" />
+                  <span>{t("skins.loading")}</span>
+                </div>
+              ) : (
+                <>
               <div className="skin-library-tools">
                 <label className="skin-search">
                   <Search size={17} aria-hidden="true" />
@@ -842,6 +952,8 @@ export function Skins({
               )}
 
               <p className="skin-runtime-note"><Info size={14} aria-hidden="true" />{t("skins.runtimeNote")}</p>
+                </>
+              )}
             </section>
           </div>
         ) : (
@@ -852,10 +964,12 @@ export function Skins({
             runMicrosoftApplication={runMicrosoftApplication}
             onCapePreviewChange={handleCapePreviewChange}
             onSignIn={onSignIn}
+            onInitialLoadSettled={reportTabDataReady}
+            transitionLoading={tabPanelTransitionLoading}
           />
         )}
         </div>
-      )}
+      </div>
 
       {activeMenuSkinId ? <AnchoredPopover
         anchorRef={skinMenuAnchorRef}

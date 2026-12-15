@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   buildExportTree,
@@ -60,4 +61,42 @@ test("formats selected export size values", () => {
   assert.equal(formatExportSize(0), "0 B");
   assert.equal(formatExportSize(1024), "1 KB");
   assert.equal(formatExportSize(1.5 * 1024 ** 2), "1.5 MB");
+});
+
+test("instance detail dialogs resolve the shared cancel label in every supported locale", async () => {
+  const source = await readFile(new URL("../src/pages/InstanceDetail.tsx", import.meta.url), "utf8");
+  assert.equal(source.match(/t\("common\.cancel"\)/g)?.length ?? 0, 0);
+  assert.equal(source.match(/t\("common:appMessages\.cancel"\)/g)?.length ?? 0, 5);
+
+  const { changeApplicationLocale, initializeI18n, i18n } = await import("../src/i18n/index.ts");
+  const expectedLabels = {
+    en: "Cancel",
+    es: "Cancelar",
+    de: "Abbrechen",
+    ru: "Отмена",
+    "pt-BR": "Cancelar",
+  };
+
+  await initializeI18n("en");
+  for (const [locale, expectedLabel] of Object.entries(expectedLabels)) {
+    await changeApplicationLocale(locale);
+    assert.equal(i18n.getFixedT(locale, "instances")("common:appMessages.cancel"), expectedLabel, locale);
+  }
+});
+
+test("instance version-load errors resolve to localized text in every supported locale", async () => {
+  const { changeApplicationLocale, initializeI18n, i18n } = await import("../src/i18n/index.ts");
+  const expectedMessages = {
+    en: "Unable to load compatible versions.",
+    es: "No se pudieron cargar las versiones compatibles.",
+    de: "Kompatible Versionen konnten nicht geladen werden.",
+    ru: "Не удалось загрузить совместимые версии.",
+    "pt-BR": "Não foi possível carregar as versões compatíveis.",
+  };
+
+  await initializeI18n("en");
+  for (const [locale, expectedMessage] of Object.entries(expectedMessages)) {
+    await changeApplicationLocale(locale);
+    assert.equal(i18n.getFixedT(locale, "instances")("detail.versions.loadError"), expectedMessage, locale);
+  }
 });

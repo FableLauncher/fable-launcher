@@ -190,6 +190,7 @@
     "ui": {
         "settingsTitle": "Settings",
         "launcherPreferences": "Launcher preferences",
+        "legal": "Legal",
         "accountsProfileMenuNote": "Accounts and profiles are available from the profile menu.",
         "searchPlaceholder": "Search settings",
         "clearSearch": "Clear settings search",
@@ -355,6 +356,8 @@
         "detecting": "Detecting…",
         "fableLauncher": "Fable Launcher",
         "joinDiscordSupport": "Join our Discord server for Support",
+        "termsOfService": "Terms of Service",
+        "privacyPolicy": "Privacy Policy",
         "savingChanges": "Saving changes…",
         "unsavedChanges": "Unsaved changes",
         "allChangesSaved": "All changes saved",

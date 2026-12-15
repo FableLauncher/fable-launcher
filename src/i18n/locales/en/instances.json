@@ -538,7 +538,8 @@
       "current": "Current",
       "installed": "Installed",
       "install": "Install version",
-      "dateUnavailable": "date unavailable"
+      "dateUnavailable": "date unavailable",
+      "loadError": "Unable to load compatible versions."
     }
   },
   "content": {

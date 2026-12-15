@@ -179,6 +179,7 @@
     "ui": {
         "settingsTitle": "Configurações",
         "launcherPreferences": "Preferências do launcher",
+        "legal": "Informações legais",
         "accountsProfileMenuNote": "Contas e perfis estão disponíveis no menu do perfil.",
         "searchPlaceholder": "Pesquisar configurações",
         "clearSearch": "Limpar pesquisa de configurações",
@@ -347,6 +348,8 @@
         "detecting": "Detectando…",
         "fableLauncher": "Logotipo do Fable Launcher",
         "joinDiscordSupport": "Entre no nosso servidor do Discord para receber suporte",
+        "termsOfService": "Termos de Serviço",
+        "privacyPolicy": "Política de Privacidade",
         "savingChanges": "Salvando alterações…",
         "unsavedChanges": "Alterações não salvas",
         "allChangesSaved": "Todas as alterações foram salvas",

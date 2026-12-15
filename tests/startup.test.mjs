@@ -31,6 +31,18 @@ function progress(attemptId, stage, value) {
   return { type: "progress", event: { attemptId, stage, progress: value } };
 }
 
+test("main application window starts maximized without changing its windowed bounds", async () => {
+  const config = JSON.parse(await readFile(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+  assert.equal(config.app.windows.length, 1);
+  const [mainWindow] = config.app.windows;
+  assert.equal(mainWindow.maximized, true);
+  assert.equal(mainWindow.width, 1280);
+  assert.equal(mainWindow.height, 720);
+  assert.equal(mainWindow.minWidth, 1100);
+  assert.equal(mainWindow.minHeight, 650);
+  assert.equal(mainWindow.decorations, false);
+});
+
 class FakeStartupClock {
   current = 0;
   timers = [];

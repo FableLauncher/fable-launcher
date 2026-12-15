@@ -91,8 +91,7 @@ test("skin categories share one scroll region without resizing the preview", () 
   assert.match(pageLayout, /height:\s*100%/);
   assert.match(pageLayout, /grid-template-rows:\s*auto auto minmax\(0,\s*1fr\)/);
   assert.match(pageLayout, /overflow:\s*hidden/);
-  assert.doesNotMatch(theme, /\.main-content > \.skins-page:not\(\.skins-page-browse\)/);
-  assert.match(workspace, /grid-template-columns:\s*minmax\(250px,\s*0\.78fr\)\s*minmax\(0,\s*1\.2fr\)/);
+  assert.match(workspace, /grid-template-columns:\s*minmax\(280px,\s*29%\)\s*minmax\(0,\s*1fr\)/);
   assert.match(previewPanel, /min-height:\s*0/);
   assert.match(previewPanel, /overflow:\s*hidden/);
   assert.match(previewCanvas, /width:\s*100%/);
@@ -165,6 +164,207 @@ test("shared player preview uses bounded orbit controls and renderer-owned auto-
   assert.doesNotMatch(preview, /requestAnimationFrame/);
   assert.match(theme, /\.app-shell \.skin-preview-panel-browse \.skin-preview-canvas\s*\{[^}]*pointer-events:\s*auto/s);
   assert.doesNotMatch(theme, /\.app-shell \.skin-preview-panel-browse \.skin-preview-canvas\s*\{[^}]*pointer-events:\s*none/s);
+});
+
+test("Capes preview controls remain available without a preview footer", () => {
+  const preview = readFileSync(new URL("../src/components/skins/SkinPreview.tsx", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+
+  assert.doesNotMatch(preview, /skin-preview-controls|skin-preview-state-caption/);
+  const stateButtonIndex = preview.indexOf('className="skin-preview-state-toggle"');
+  const editButtonIndex = preview.indexOf('className="skin-preview-model-edit-trigger"');
+  assert.ok(stateButtonIndex >= 0 && stateButtonIndex < editButtonIndex);
+  assert.match(preview, /className="skin-preview-state-toggle"[\s\S]*?cycleCapePreviewState/);
+  assert.match(preview, /aria-label=\{t\("skins\.preview\.previewStateAria"/);
+  assert.doesNotMatch(preview, /skin-preview-footer|skin-preview-help-icon|skins\.preview\.help/);
+  assert.doesNotMatch(theme, /\.skin-preview-footer|\.skin-preview-help-icon|\.skin-preview-label/);
+
+  assert.match(preview, /const previewZoom = getSkinPreviewZoom\(/);
+  assert.match(preview, /zoom:\s*previewZoom/);
+  assert.match(preview, /fov:\s*PREVIEW_FIELD_OF_VIEW/);
+  assert.match(preview, /Math\.max\(1,\s*panel\.clientHeight\)/);
+  assert.match(preview, /Math\.max\(1,\s*container\.clientHeight\)/);
+
+  assert.match(theme, /\.app-shell \.skin-preview-state-toggle\s*\{[^}]*position:\s*absolute/s);
+  assert.match(theme, /\.app-shell \.skin-preview-state-toggle\s*\{[^}]*top:\s*10px/s);
+  assert.match(theme, /\.app-shell \.skin-preview-state-toggle\s*\{[^}]*right:\s*48px/s);
+  assert.match(theme, /\.app-shell \.skin-preview-state-toggle\s*\{[^}]*z-index:\s*4/s);
+  assert.doesNotMatch(theme, /\.skin-preview-controls|\.skin-preview-state-caption/);
+});
+
+test("Skins keeps one shared preview mounted outside the Browse tab branch", () => {
+  const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
+  const browser = readFileSync(new URL("../src/components/skins/MosaicaryBrowser.tsx", import.meta.url), "utf8");
+  const contentStart = skinsPage.indexOf('<div className="skins-tab-content">');
+  const browseBranchIndex = skinsPage.indexOf('{tab === "browse" ? (', contentStart);
+  const sharedPreviewIndex = skinsPage.indexOf("<SkinPreview", contentStart);
+
+  assert.ok(sharedPreviewIndex >= 0 && sharedPreviewIndex < browseBranchIndex);
+  assert.doesNotMatch(browser, /<SkinPreview\b/);
+});
+
+test("Browse selection is page-scoped and persisted render data excludes import tokens", () => {
+  const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
+  const browser = readFileSync(new URL("../src/components/skins/MosaicaryBrowser.tsx", import.meta.url), "utf8");
+
+  assert.match(browser, /export interface BrowsePreviewSelectionState/);
+  assert.match(browser, /selectedPreview:\s*Omit<SkinFilePreview,\s*"importToken">/);
+  assert.match(browser, /playerLookup:\s*Omit<MinecraftSkinLookup,\s*"importToken">/);
+  assert.match(browser, /browsePreviewSelection:\s*BrowsePreviewSelectionState/);
+  assert.match(skinsPage, /useState\(EMPTY_BROWSE_PREVIEW\)/);
+  assert.match(skinsPage, /onBrowsePreviewSelectionChange=/);
+});
+
+test("shared preview uses Browse inputs only while Browse is active", () => {
+  const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
+
+  assert.match(skinsPage, /tab === "browse"[\s\S]{0,180}browsePreviewDescriptor/);
+});
+
+test("Browse preview callbacks stay stable across Skins parent renders", () => {
+  const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
+  const browserProps = skinsPage.slice(skinsPage.indexOf("<MosaicaryBrowser"));
+
+  assert.match(skinsPage, /const stableUpdateSavedSkinModel = useCallback\(/);
+  assert.match(skinsPage, /const stableSaveBrowseSkin = useCallback\(/);
+  assert.match(skinsPage, /const stableApplyBrowseSkinForAccount = useCallback\(/);
+  assert.match(browserProps, /onSavedSkinModelChange=\{stableUpdateSavedSkinModel\}/);
+  assert.match(browserProps, /onSave=\{stableSaveBrowseSkin\}/);
+  assert.match(browserProps, /onApply=\{stableApplyBrowseSkinForAccount\}/);
+});
+
+test("Browse presentation changes do not recreate the shared renderer", () => {
+  const preview = readFileSync(new URL("../src/components/skins/SkinPreview.tsx", import.meta.url), "utf8");
+
+  assert.doesNotMatch(preview, /},\s*\[browsePreview\]\);/);
+});
+
+test("preview height changes recalibrate only the untouched default camera zoom", () => {
+  const preview = readFileSync(new URL("../src/components/skins/SkinPreview.tsx", import.meta.url), "utf8");
+
+  assert.match(preview, /let previousCanvasHeight = Math\.max\(1,\s*container\.clientHeight\)/);
+  assert.match(preview, /let defaultCameraDistance = viewer\.camera\.position\.distanceTo\(viewer\.controls\.target\)/);
+  assert.match(preview, /const nextZoom = getSkinPreviewZoom\(/);
+  assert.match(preview, /const currentCameraDistance = viewer\.camera\.position\.distanceTo\(viewer\.controls\.target\)/);
+  assert.match(preview, /Math\.abs\(currentCameraDistance - defaultCameraDistance\) < 0\.01/);
+  assert.match(preview, /viewer\.zoom = nextZoom/);
+  assert.doesNotMatch(preview, /if \(!browsePreview && height !== previousCanvasHeight\)/);
+});
+
+test("Browse camera zoom preserves the approved apparent model size as its canvas expands", async () => {
+  const layout = await import("../src/features/skins/preview-layout.ts").catch(() => null);
+  assert.ok(layout, "preview layout helper is available");
+  assert.ok(Math.abs(layout.getSkinPreviewZoom(823, 706) - 0.86) < 1e-12);
+  assert.ok(Math.abs(layout.getSkinPreviewZoom(823, 823) - 0.7284166610283909) < 1e-12);
+});
+
+test("Skins header is shared and Browse selection details overlay the preview", () => {
+  const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  const browser = readFileSync(new URL("../src/components/skins/MosaicaryBrowser.tsx", import.meta.url), "utf8");
+  const detailsStyle = theme.match(/\.app-shell \.skin-preview-panel-browse \.mosaicary-selected-details\s*\{([^}]+)\}/s)?.[1] ?? "";
+
+  assert.doesNotMatch(skinsPage, /skins-page-browse/);
+  assert.doesNotMatch(theme, /\.main-content > \.skins-page-browse|\.skins-page-browse \.skins-heading/);
+  assert.doesNotMatch(theme, /\.main-content > \.skins-page:not\(\.skins-page-browse\) \.skins-(?:heading p|tabs)/);
+  assert.match(skinsPage, /className="skins-heading-brand"[\s\S]*t\("skins\.poweredBy"\)/);
+  assert.match(theme, /\.app-shell \.skin-preview-panel\s*\{[^}]*position:\s*relative/s);
+  assert.match(detailsStyle, /position:\s*absolute/);
+  assert.match(detailsStyle, /bottom:\s*10px/);
+  assert.doesNotMatch(detailsStyle, /border-top:\s*1px solid var\(--border\)|background:\s*#0b0b0b/);
+  assert.match(browser, /className=\{`mosaicary-apply-button/);
+  assert.match(browser, /className="mosaicary-original-link"/);
+});
+
+test("skin tab transition waits for data, preview, and minimum duration readiness", async () => {
+  const transitions = await import("../src/features/skins/tab-transition.ts").catch(() => null);
+  assert.ok(transitions, "skin tab transition state is available");
+  let state = transitions.initialSkinTabTransitionState;
+  state = transitions.reduceSkinTabTransition(state, { type: "begin", tab: "browse", transitionId: 1 });
+  state = transitions.reduceSkinTabTransition(state, { type: "dataReady", transitionId: 1 });
+  assert.equal(transitions.isSkinTabTransitionComplete(state), false);
+  state = transitions.reduceSkinTabTransition(state, { type: "previewReady", transitionId: 1 });
+  assert.equal(transitions.isSkinTabTransitionComplete(state), false);
+  state = transitions.reduceSkinTabTransition(state, { type: "durationElapsed", transitionId: 1 });
+  assert.equal(transitions.isSkinTabTransitionComplete(state), true);
+});
+
+test("stale skin tab readiness and duration events cannot complete a newer transition", async () => {
+  const transitions = await import("../src/features/skins/tab-transition.ts").catch(() => null);
+  assert.ok(transitions, "skin tab transition state is available");
+  let state = transitions.reduceSkinTabTransition(
+    transitions.initialSkinTabTransitionState,
+    { type: "begin", tab: "my-skins", transitionId: 1 },
+  );
+  state = transitions.reduceSkinTabTransition(state, { type: "begin", tab: "capes", transitionId: 2 });
+  const currentState = state;
+  for (const type of ["dataReady", "previewReady", "durationElapsed"]) {
+    state = transitions.reduceSkinTabTransition(state, { type, transitionId: 1 });
+  }
+  assert.deepEqual(state, currentState);
+  assert.equal(transitions.isSkinTabTransitionComplete(state), false);
+});
+
+test("skin tab transition duration follows reduced motion and animation intensity", async () => {
+  const transitions = await import("../src/features/skins/tab-transition.ts").catch(() => null);
+  assert.ok(transitions, "skin tab transition duration is available");
+  const duration = transitions.getSkinTabTransitionDurationMs;
+  assert.equal(duration({ reducedMotion: false, systemReducedMotion: false, animationIntensity: "full", spinnerDurationMs: 900 }), 900);
+  assert.equal(duration({ reducedMotion: true, systemReducedMotion: false, animationIntensity: "full", spinnerDurationMs: 900 }), 0);
+  assert.equal(duration({ reducedMotion: false, systemReducedMotion: true, animationIntensity: "full", spinnerDurationMs: 900 }), 0);
+  assert.equal(duration({ reducedMotion: false, systemReducedMotion: false, animationIntensity: "reduced", spinnerDurationMs: 900 }), 0);
+  assert.equal(duration({ reducedMotion: false, systemReducedMotion: false, animationIntensity: "off", spinnerDurationMs: 900 }), 0);
+});
+
+test("Capes preview readiness waits for its active cape rendering resources", () => {
+  const preview = readFileSync(new URL("../src/components/skins/SkinPreview.tsx", import.meta.url), "utf8");
+  assert.match(preview, /readyPreviewInput === previewInput && readyCapePreviewInput === capePreviewInput/);
+  assert.match(preview, /setReadyCapePreviewInput\(capePreviewInput\)/);
+});
+
+test("pending preview resources invalidate readiness from an earlier Cape selection", async () => {
+  const transitions = await import("../src/features/skins/tab-transition.ts").catch(() => null);
+  assert.ok(transitions, "skin tab transition state is available");
+  let state = transitions.reduceSkinTabTransition(
+    transitions.initialSkinTabTransitionState,
+    { type: "begin", tab: "capes", transitionId: 1 },
+  );
+  state = transitions.reduceSkinTabTransition(state, { type: "previewReady", transitionId: 1 });
+  assert.equal(state.previewReady, true);
+
+  state = transitions.reduceSkinTabTransition(state, { type: "previewPending", transitionId: 1 });
+
+  assert.equal(state.previewReady, false);
+  assert.equal(transitions.isSkinTabTransitionComplete(state), false);
+});
+
+test("Browse player mode settles initial readiness after its active lookup or empty state", () => {
+  const browser = readFileSync(new URL("../src/components/skins/MosaicaryBrowser.tsx", import.meta.url), "utf8");
+  assert.match(browser, /if \(searchMode !== "player"\) return;[\s\S]*?if \(!debouncedQuery\) \{[\s\S]*?settleInitialLoad\(\)/);
+  assert.match(browser, /if \(active && playerSequenceRef\.current === sequence\) \{[\s\S]*?setPlayerLoading\(false\);[\s\S]*?settleInitialLoad\(\)/);
+});
+
+test("active skin tab clicks do not transition and the in-content status is non-modal", () => {
+  const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
+  const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+  const preview = readFileSync(new URL("../src/components/skins/SkinPreview.tsx", import.meta.url), "utf8");
+  const browser = readFileSync(new URL("../src/components/skins/MosaicaryBrowser.tsx", import.meta.url), "utf8");
+  const capes = readFileSync(new URL("../src/components/skins/CapeLibrarySection.tsx", import.meta.url), "utf8");
+  assert.match(skinsPage, /if \(nextTab === tab\) return/);
+  assert.match(skinsPage, /onClick=\{\(\) => handleTabChange\(id\)\}/);
+  assert.match(skinsPage, /onPreviewPending={reportTabPreviewPending}/);
+  assert.match(preview, /onPreviewPending\?\.\(\)/);
+  assert.match(skinsPage, /role="status"[\s\S]*className="skin-loading-block"/);
+  assert.doesNotMatch(skinsPage, /aria-modal="true"/);
+  assert.doesNotMatch(skinsPage, /skins-tab-transition/);
+  assert.match(skinsPage, /transitionLoading=\{tabPanelTransitionLoading\}/);
+  assert.match(skinsPage, /tabPanelTransitionLoading \? \([\s\S]*?t\("skins\.loading"\)/);
+  assert.match(browser, /transitionLoading \? \([\s\S]*?t\("skins\.browse\.loadingSkins"\)/);
+  assert.match(capes, /transitionLoading \? \([\s\S]*?t\("capes\.loading"\)/);
+  assert.doesNotMatch(theme, /\.skins-tab-transition/);
+  assert.match(theme, /\.skins-panel-reveal\s*\{[^}]*animation:/s);
+  assert.match(theme, /\.app-shell\[data-animation-intensity="reduced"\][\s\S]*?\.skin-loading-block/);
+  assert.match(theme, /\.app-shell\[data-animation-intensity="off"\][\s\S]*?\.skin-loading-block/);
 });
 
 test("skin texture changes fade the existing canvas after real texture application", () => {
@@ -342,10 +542,10 @@ test("Saved Skin model editing updates persisted metadata without replacing the 
   assert.match(preview, /t\("skins\.preview\.editModelAria"/);
   assert.match(preview, /t\("skins\.preview\.wideClassic"\)/);
   assert.match(preview, /t\("skins\.preview\.slimAlex"\)/);
-  assert.match(skinsPage, /modelEditName=\{selectedSkin\?\.name \?\? null\}/);
-  assert.match(skinsPage, /onModelChange=\{selectedSkin \? \(model\) => updateSavedSkinModel\(selectedSkin\.id, model\) : undefined\}/);
+  assert.match(skinsPage, /browsePreviewDescriptor\.modelEditName : selectedSkin\?\.name \?\? null/);
+  assert.match(skinsPage, /updateSavedSkinModel\(selectedSkin\.id, model\) : undefined/);
   const browser = readFileSync(new URL("../src/components/skins/MosaicaryBrowser.tsx", import.meta.url), "utf8");
-  assert.match(browser, /modelEditName=\{activeSavedEntry\?\.name \?\? null\}/);
+  assert.match(browser, /modelEditName:\s*activeSavedEntry\?\.name \?\? null/);
   assert.match(service, /pub fn set_skin_model\(/);
   assert.match(service, /metadata\.skins\[index\]\.model = model/);
   const modelUpdate = service.slice(service.indexOf("pub fn set_skin_model"), service.indexOf("pub fn apply_offline_skin"));

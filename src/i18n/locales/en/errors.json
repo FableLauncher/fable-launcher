@@ -6,5 +6,10 @@
     "LAUNCHER_METADATA_INVALID": "The launcher profile metadata is invalid or could not be read.",
     "LAUNCHER_FORMAT_UNSUPPORTED": "This launcher profile format is not supported.",
     "LAUNCHER_DISCOVERY_FAILED": "Profile discovery failed. Refresh or choose the launcher's profile folder and try again.",
+    "applicationError": {
+        "title": "An unknown error occurred",
+        "description": "Something went wrong while loading this page. You can return to Home and continue using Fable Launcher.",
+        "goHome": "Go to Home"
+    },
     "unexpectedError": "An unexpected error occurred."
 }

@@ -1029,7 +1029,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
           <label className="snapshot-option"><input type="checkbox" checked={copyWorlds} onChange={(event) => setCopyWorlds(event.target.checked)} /><span>{t("detail.duplicate.copyWorlds")}</span></label>
           <p className="instance-form-note">{t("detail.duplicate.note")}</p>
           {archiveError ? <p className="instance-form-error" role="alert">{archiveError}</p> : null}
-          <div className="modal-actions"><Button type="button" variant="ghost" onClick={() => setDuplicateOpen(false)} disabled={archiveBusy}>{t("common.cancel")}</Button><Button type="submit" disabled={archiveBusy || !duplicateName.trim()}>{archiveBusy ? t("detail.duplicate.duplicating") : t("detail.duplicate.action")}</Button></div>
+          <div className="modal-actions"><Button type="button" variant="ghost" onClick={() => setDuplicateOpen(false)} disabled={archiveBusy}>{t("common:appMessages.cancel")}</Button><Button type="submit" disabled={archiveBusy || !duplicateName.trim()}>{archiveBusy ? t("detail.duplicate.duplicating") : t("detail.duplicate.action")}</Button></div>
         </form>
       </Modal>
       <Modal
@@ -1087,7 +1087,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
           </div>
           {exportDialogError ? <p className="instance-form-error" role="alert">{exportDialogError}</p> : null}
           <div className="modal-actions">
-            <Button type="button" variant="ghost" onClick={() => setExportDialogOpen(false)} disabled={archiveBusy}>{t("common.cancel")}</Button>
+            <Button type="button" variant="ghost" onClick={() => setExportDialogOpen(false)} disabled={archiveBusy}>{t("common:appMessages.cancel")}</Button>
             <Button type="submit" icon={<Upload size={15} />} disabled={archiveBusy || exportTreeLoading || exportSelectedPaths.size === 0}>
               {archiveBusy ? t("detail.export.exporting") : t("detail.export.action")}
             </Button>
@@ -1105,7 +1105,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       <Modal isOpen={contentRemovalTarget !== null} title={t("detail.remove.title", { name: removalTitle || t("detail.remove.content") })} onClose={() => { if (!modRemovalBusy) setContentRemovalTarget(null); }}>
         <p>{removalMessage}</p>
         <div className="modal-actions">
-          <Button type="button" variant="ghost" onClick={() => setContentRemovalTarget(null)} disabled={modRemovalBusy}>{t("common.cancel")}</Button>
+          <Button type="button" variant="ghost" onClick={() => setContentRemovalTarget(null)} disabled={modRemovalBusy}>{t("common:appMessages.cancel")}</Button>
           <Button type="button" variant="danger" onClick={() => void removeSelectedContent()} disabled={modRemovalBusy}>{modRemovalBusy ? t("detail.remove.removing") : t("detail.remove.action")}</Button>
         </div>
       </Modal>
@@ -1114,13 +1114,13 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
         <div className="modal-actions">
           <Button type="button" variant="secondary" onClick={() => void importWorld(false)} disabled={worldActionBusy}>{worldActionBusy ? t("detail.worlds.importing") : t("detail.worlds.chooseFolder")}</Button>
           <Button type="button" variant="secondary" onClick={() => void importWorld(true)} disabled={worldActionBusy}>{worldActionBusy ? t("detail.worlds.importing") : t("detail.worlds.chooseZip")}</Button>
-          <Button type="button" variant="ghost" onClick={() => setWorldImportOpen(false)} disabled={worldActionBusy}>{t("common.cancel")}</Button>
+          <Button type="button" variant="ghost" onClick={() => setWorldImportOpen(false)} disabled={worldActionBusy}>{t("common:appMessages.cancel")}</Button>
         </div>
       </Modal>
       <Modal isOpen={worldRemovalTarget !== null} title={t("detail.worlds.deleteWorld")} onClose={() => { if (!worldActionBusy) setWorldRemovalTarget(null); }}>
         <p>{t("detail.worlds.deleteConfirm", { name: worldRemovalTarget?.name ?? "" })}</p>
         <div className="modal-actions">
-          <Button type="button" variant="ghost" onClick={() => setWorldRemovalTarget(null)} disabled={worldActionBusy}>{t("common.cancel")}</Button>
+          <Button type="button" variant="ghost" onClick={() => setWorldRemovalTarget(null)} disabled={worldActionBusy}>{t("common:appMessages.cancel")}</Button>
           <Button type="button" variant="danger" icon={<Trash2 size={15} />} onClick={() => void deleteWorld()} disabled={worldActionBusy}>{worldActionBusy ? t("detail.worlds.deleting") : t("detail.worlds.deleteWorld")}</Button>
         </div>
       </Modal>

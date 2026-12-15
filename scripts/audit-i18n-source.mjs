@@ -16,11 +16,20 @@ try {
   const root = resolve(args.root ?? projectRoot);
   const inventoryPath = resolve(args.inventory ?? join(projectRoot, "scripts", "data", "phase-1-string-inventory.csv"));
   const inventory = await readCsv(inventoryPath);
-  const candidates = await scanSourceTree(join(root, "src"), root);
+  const englishCatalogues = await loadEnglishCatalogues(root);
+  const { candidates, translationIssues, translationReferenceCount } = await scanSourceTree(
+    join(root, "src"),
+    root,
+    englishCatalogues,
+  );
   const htmlPath = join(root, "index.html");
   const html = await readOptionalFile(htmlPath);
   if (html !== undefined) candidates.push(...scanHtmlSource(html, relative(root, htmlPath).split(sep).join("/")));
   const report = classifyCandidates(candidates, inventory, args.batch);
+  report.translationReferenceCount = translationReferenceCount;
+  report.translationReferenceIssueCount = translationIssues.length;
+  report.issues.push(...translationIssues);
+  report.issueCount = report.issues.length;
 
   if (args.json) {
     console.log(JSON.stringify(report, null, 2));
@@ -51,8 +60,29 @@ function parseArguments(argumentsList) {
   return options;
 }
 
-async function scanSourceTree(sourceRoot, root) {
+async function loadEnglishCatalogues(root) {
+  const localeDirectory = join(root, "src", "i18n", "locales", "en");
+  let entries;
+  try {
+    entries = await readdir(localeDirectory, { withFileTypes: true });
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === "ENOENT") return undefined;
+    throw error;
+  }
+
+  const catalogues = new Map();
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    const namespace = entry.name.slice(0, -".json".length);
+    catalogues.set(namespace, JSON.parse(await readFile(join(localeDirectory, entry.name), "utf8")));
+  }
+  return catalogues;
+}
+
+async function scanSourceTree(sourceRoot, root, englishCatalogues) {
   const candidates = [];
+  const translationIssues = [];
+  let translationReferenceCount = 0;
   for (const file of await sourceFiles(sourceRoot)) {
     const source = await readFile(file, "utf8");
     const relativeFile = relative(root, file).split(sep).join("/");
@@ -62,9 +92,171 @@ async function scanSourceTree(sourceRoot, root) {
       const scriptKind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
       const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, scriptKind);
       candidates.push(...scanSourceFile(sourceFile, relativeFile));
+      if (englishCatalogues) {
+        const references = scanTranslationReferences(sourceFile, relativeFile, englishCatalogues);
+        translationReferenceCount += references.referenceCount;
+        translationIssues.push(...references.issues);
+      }
     }
   }
-  return candidates;
+  return { candidates, translationIssues, translationReferenceCount };
+}
+
+function scanTranslationReferences(sourceFile, file, catalogues) {
+  const calls = [];
+  const collectCalls = (node) => {
+    if (ts.isCallExpression(node) && isTranslationCall(node)) calls.push(node);
+    ts.forEachChild(node, collectCalls);
+  };
+  collectCalls(sourceFile);
+
+  const issues = [];
+  let referenceCount = 0;
+  for (const call of calls) {
+    const keyArgument = call.arguments[0];
+    if (!keyArgument || (!ts.isStringLiteral(keyArgument) && !ts.isNoSubstitutionTemplateLiteral(keyArgument))) {
+      continue;
+    }
+
+    const rawKey = keyArgument.text;
+    const namespaceSeparator = rawKey.indexOf(":");
+    const explicitNamespace = namespaceSeparator < 0 ? undefined : rawKey.slice(0, namespaceSeparator);
+    const key = namespaceSeparator < 0 ? rawKey : rawKey.slice(namespaceSeparator + 1);
+    const options = call.arguments[1];
+    const optionsNamespace = readObjectStringProperty(options, "ns");
+    const binding = translationBindingForCall(call);
+    if (!binding) continue;
+    referenceCount += 1;
+    const keyPrefix = readObjectStringProperty(options, "keyPrefix") ?? binding.keyPrefix;
+    const namesToCheck = explicitNamespace
+      ? [explicitNamespace]
+      : optionsNamespace
+        ? [optionsNamespace]
+        : binding.namespaces;
+    const prefixedKey = keyPrefix ? `${keyPrefix}.${key}` : key;
+    const hasCount = hasObjectProperty(options, "count");
+    const resolved = namesToCheck.some((namespace) => {
+      const catalogue = catalogues.get(namespace);
+      if (!catalogue) return false;
+      if (getNestedTranslation(catalogue, prefixedKey) !== undefined) return true;
+      return hasCount && hasPluralTranslation(catalogue, prefixedKey);
+    });
+
+    if (!resolved) {
+      const location = sourceFile.getLineAndCharacterOfPosition(keyArgument.getStart(sourceFile));
+      const actualNamespace = explicitNamespace ?? optionsNamespace ?? binding.namespaces.join(",");
+      issues.push({
+        file,
+        line: location.line + 1,
+        code: "unresolved_translation_reference",
+        namespace: actualNamespace,
+        key: prefixedKey,
+        text: rawKey,
+        message: `Translation key "${rawKey}" does not exist in the referenced English namespace.`,
+      });
+    }
+  }
+
+  return { referenceCount, issues };
+}
+
+function translationBindingForCall(call) {
+  const localName = ts.isIdentifier(call.expression) ? call.expression.text : undefined;
+  if (!localName) return { namespaces: ["common"], keyPrefix: undefined };
+
+  for (let scope = call.parent; scope; scope = scope.parent) {
+    if (!ts.isFunctionLike(scope) && !ts.isSourceFile(scope)) continue;
+    if (
+      ts.isFunctionLike(scope)
+      && scope.parameters.some((parameter) =>
+        ts.isIdentifier(parameter.name) && parameter.name.text === localName,
+      )
+    ) {
+      return undefined;
+    }
+
+    const bindings = [];
+    const visitScope = (node) => {
+      if (node !== scope && ts.isFunctionLike(node)) return;
+      if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer) {
+        const initializer = node.initializer;
+        if (
+          ts.isCallExpression(initializer)
+          && ts.isIdentifier(initializer.expression)
+          && initializer.expression.text === "useTranslation"
+        ) {
+          const element = node.name.elements.find((candidate) => {
+            const sourceName = candidate.propertyName ?? candidate.name;
+            const bindingName = candidate.name;
+            return (ts.isIdentifier(sourceName) || ts.isStringLiteral(sourceName))
+              && sourceName.text === "t"
+              && ts.isIdentifier(bindingName)
+              && bindingName.text === localName;
+          });
+          if (element) {
+            bindings.push({
+              namespaces: namespacesFromHook(initializer),
+              keyPrefix: readObjectStringProperty(initializer.arguments[1], "keyPrefix"),
+            });
+          }
+        }
+      }
+      ts.forEachChild(node, visitScope);
+    };
+    visitScope(scope);
+    if (bindings.length > 0) return bindings[0];
+  }
+
+  return { namespaces: ["common"], keyPrefix: undefined };
+}
+
+function namespacesFromHook(hookCall) {
+  const namespaceArgument = hookCall.arguments[0];
+  if (namespaceArgument && ts.isStringLiteral(namespaceArgument)) return [namespaceArgument.text];
+  if (namespaceArgument && ts.isArrayLiteralExpression(namespaceArgument)) {
+    const namespaces = namespaceArgument.elements
+      .filter(ts.isStringLiteral)
+      .map((item) => item.text);
+    if (namespaces.length > 0) return namespaces;
+  }
+  return ["common"];
+}
+
+function isTranslationCall(node) {
+  return (ts.isIdentifier(node.expression) && node.expression.text === "t")
+    || (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "t");
+}
+
+function readObjectStringProperty(node, property) {
+  if (!node || !ts.isObjectLiteralExpression(node)) return undefined;
+  const entry = node.properties.find((item) =>
+    ts.isPropertyAssignment(item)
+    && (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name))
+    && item.name.text === property,
+  );
+  return entry && ts.isPropertyAssignment(entry) && ts.isStringLiteral(entry.initializer)
+    ? entry.initializer.text
+    : undefined;
+}
+
+function hasObjectProperty(node, property) {
+  return Boolean(node && ts.isObjectLiteralExpression(node) && node.properties.some((item) =>
+    (ts.isPropertyAssignment(item) || ts.isShorthandPropertyAssignment(item))
+    && (ts.isIdentifier(item.name) || ts.isStringLiteral(item.name))
+    && item.name.text === property,
+  ));
+}
+
+function getNestedTranslation(catalogue, key) {
+  return key.split(".").reduce((value, part) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+    return value[part];
+  }, catalogue);
+}
+
+function hasPluralTranslation(catalogue, key) {
+  return ["zero", "one", "two", "few", "many", "other"]
+    .some((category) => getNestedTranslation(catalogue, `${key}_${category}`) !== undefined);
 }
 
 async function sourceFiles(directory) {
@@ -403,7 +595,10 @@ function printSummary(report) {
   const summary = issueCounts.size
     ? [...issueCounts].map(([code, count]) => `${code}: ${count}`).join(", ")
     : "no source coverage issues";
-  console.log(`Localization source audit: ${report.candidateCount} candidate(s); ${summary}.`);
+  console.log(
+    `Localization source audit: ${report.candidateCount} visible-text candidate(s), ` +
+    `${report.translationReferenceCount} static translation reference(s); ${summary}.`,
+  );
 }
 
 function isExcludedClassification(classification) {
