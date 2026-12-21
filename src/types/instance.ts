@@ -20,6 +20,17 @@ export interface LoaderVersion {
 export type InstanceStatus = "not_installed" | "ready" | "installing" | "failed";
 export type MinecraftVersionPolicy = "latest_release" | "latest_snapshot" | "pinned";
 export type ManagedInstanceKind = "latest_release" | "latest_snapshot";
+export type ManagedVersionWarning =
+  | "check_failed"
+  | "latest_release_unavailable"
+  | "latest_snapshot_unavailable"
+  | "candidate_unverified"
+  | "update_waiting"
+  | "target_older"
+  | "comparison_unavailable"
+  | "installation_unverified"
+  | "automatic_update_failed"
+  | "cached_metadata_stale";
 
 export interface WindowSettings {
   fullscreen: boolean;
@@ -119,6 +130,11 @@ export interface Instance {
   versionPolicy: MinecraftVersionPolicy;
   managedInstance?: ManagedInstanceKind | null;
   versionResolved: boolean;
+  versionUpdateErrorCode?: ManagedVersionWarning | null;
+  managedTargetVersion?: string | null;
+  managedTargetUsedSnapshotFallback?: boolean;
+  verifiedMinecraftVersion?: string | null;
+  snapshotWorldsBackedUpFor?: string | null;
   versionUpdateError: string | null;
   loader: Loader;
   loaderVersion: string | null;

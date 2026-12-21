@@ -1173,6 +1173,7 @@ pub fn launch_instance(
     instance_id: String,
     profile: MinecraftLaunchProfile,
 ) -> Result<(), String> {
+    let _operation_guard = crate::downloads::claim_instance_operation(&instance_id)?;
     if crate::downloads::is_install_active(&instance_id) {
         return Err(
             "Wait for content downloads or installation to finish before launching this instance."
@@ -1203,6 +1204,11 @@ pub fn launch_instance(
         if instance.status != crate::instances::InstanceStatus::Ready {
             return Err("Minecraft is not installed for this instance.".to_string());
         }
+        crate::instances::worlds::backup_snapshot_worlds_before_launch(
+            &app,
+            &instance.id,
+            &instance.minecraft_version,
+        )?;
         let session_id = process::create_console_session(
             &instance.id,
             &instance.name,

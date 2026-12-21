@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Download, ExternalLink, Grid3X3, List, Search, UserRound } from "lucide-react";
+import { ArrowLeft, Check, Download, ExternalLink, Grid3X3, List, Search, UserRound } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
@@ -524,6 +524,7 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
     <PageContainer className="browse-page">
       <div className="page-header browse-header">
         <div className="browse-heading">
+          {instanceContext ? <Button type="button" className="browse-back-button" variant="secondary" icon={<ArrowLeft size={15} />} onClick={onExitInstanceContext}>{t("browse.page.backToInstance")}</Button> : null}
           <p className="page-kicker">{t("browse.page.kicker")}</p>
           <h2>{t("browse.page.title")}</h2>
           <p className="browse-description">{t("browse.page.description", { provider: provider.name })}</p>
@@ -531,7 +532,6 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
         </div>
         <div className="browse-header-actions">
           <ContentProviderSelect value={providerId} onValueChange={setProviderId} />
-          {instanceContext ? <button type="button" className="text-button" onClick={onExitInstanceContext}>{t("browse.page.backToInstance")}</button> : null}
         </div>
       </div>
 

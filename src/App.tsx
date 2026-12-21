@@ -671,6 +671,10 @@ function LauncherApp({
     let unlisteners: Array<() => void> = [];
     let current = true;
     void Promise.all([
+      listen<Instance[]>("managed-minecraft-versions-updated", (event) => {
+        instancesRef.current = event.payload;
+        setInstances(event.payload);
+      }),
       listen<MinecraftInstallProgress>("minecraft-install-progress", (event) => {
         setInstallationProgress((progress) => ({ ...progress, [event.payload.instanceId]: event.payload }));
         const phase = event.payload.phase.toLowerCase();

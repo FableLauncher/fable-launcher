@@ -3,7 +3,7 @@
 
 use super::model::{
     InstalledContent, Instance, InstanceSettings, InstanceStatus, ManagedInstanceKind,
-    MinecraftLoader, MinecraftVersionPolicy, ModpackInstallInfo,
+    ManagedVersionWarning, MinecraftLoader, MinecraftVersionPolicy, ModpackInstallInfo,
 };
 use serde::Serialize;
 use std::fs;
@@ -21,6 +21,11 @@ struct InstanceMetadata<'a> {
     version_policy: &'a MinecraftVersionPolicy,
     managed_instance: Option<ManagedInstanceKind>,
     version_resolved: bool,
+    version_update_error_code: &'a Option<ManagedVersionWarning>,
+    managed_target_version: &'a Option<String>,
+    managed_target_used_snapshot_fallback: bool,
+    verified_minecraft_version: &'a Option<String>,
+    snapshot_worlds_backed_up_for: &'a Option<String>,
     version_update_error: &'a Option<String>,
     loader: &'a MinecraftLoader,
     loader_version: &'a Option<String>,
@@ -45,6 +50,12 @@ pub fn ensure_default_instances(app: &AppHandle) -> Result<Vec<Instance>, String
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;
     let mut instances = load_instances(app)?;
     migrate_legacy_managed_instances(&root, &mut instances)?;
+    for instance in &mut instances {
+        if recover_interrupted_managed_update(instance) {
+            let directory = instance_directory(&root, &instance.id)?;
+            save_instance(&directory, instance)?;
+        }
+    }
 
     let mut config = crate::settings::read_launcher_config(app)?;
     let system_memory = crate::system::get_system_memory();
@@ -73,8 +84,8 @@ pub fn ensure_default_instances(app: &AppHandle) -> Result<Vec<Instance>, String
             if changed {
                 instance.status = InstanceStatus::NotInstalled;
                 instance.version_resolved = false;
-                instance.version_update_error =
-                    Some("Waiting for official Minecraft version verification.".to_string());
+                instance.version_update_error = None;
+                instance.version_update_error_code = None;
                 let directory = instance_directory(&root, &instance.id)?;
                 save_instance(&directory, instance)?;
             }
@@ -104,7 +115,7 @@ pub fn ensure_default_instances(app: &AppHandle) -> Result<Vec<Instance>, String
             Some(kind),
             kind.version_policy(),
             false,
-            Some("Waiting for the first official Minecraft version check.".to_string()),
+            None,
         )?;
         instances.push(instance);
     }
@@ -176,10 +187,11 @@ fn migrate_legacy_managed_instances(root: &Path, instances: &mut [Instance]) -> 
         };
         instance.managed_instance = Some(kind);
         if !instance.version_resolved {
-            instance.minecraft_version.clear();
-            instance.status = InstanceStatus::NotInstalled;
-            instance.version_update_error =
-                Some("Waiting for official Minecraft version verification.".to_string());
+            if instance.minecraft_version.is_empty() {
+                instance.status = InstanceStatus::NotInstalled;
+            }
+            instance.version_update_error = None;
+            instance.version_update_error_code = None;
         }
         let directory = instance_directory(root, &instance.id)?;
         save_instance(&directory, instance)?;
@@ -208,23 +220,161 @@ pub fn update_managed_version_state(
     minecraft_version: Option<&str>,
     version_resolved: Option<bool>,
     update_error: Option<String>,
+    update_error_code: Option<ManagedVersionWarning>,
+    snapshot_used_fallback: Option<bool>,
 ) -> Result<Option<Instance>, String> {
     let root = instances_directory(app)?;
     let directory = instance_directory(&root, id)?;
     let mut instance = read_instance(&directory)?;
-    if instance.version_policy != expected_policy || !instance.loader.is_vanilla() {
+    if instance.managed_instance.map(|kind| kind.version_policy()) != Some(expected_policy)
+        || instance.version_policy != expected_policy
+        || !instance.loader.is_vanilla()
+    {
         return Ok(None);
     }
-    if apply_managed_version_state(
+    let mut changed = apply_managed_version_state(
         &mut instance,
         expected_policy,
         minecraft_version,
         version_resolved,
         update_error,
-    ) {
+        update_error_code,
+    );
+    if expected_policy == MinecraftVersionPolicy::LatestSnapshot {
+        if let Some(snapshot_used_fallback) = snapshot_used_fallback {
+            if instance.managed_target_used_snapshot_fallback != snapshot_used_fallback {
+                instance.managed_target_used_snapshot_fallback = snapshot_used_fallback;
+                changed = true;
+            }
+        }
+    }
+    if changed {
         save_instance(&directory, &instance)?;
     }
     Ok(Some(instance))
+}
+
+pub(super) fn finish_managed_update(
+    app: &AppHandle,
+    id: &str,
+    expected_policy: MinecraftVersionPolicy,
+    target_version: &str,
+    result: Result<(), &str>,
+) -> Result<Instance, String> {
+    let root = instances_directory(app)?;
+    let directory = instance_directory(&root, id)?;
+    let mut instance = read_instance(&directory)?;
+    if !apply_managed_update_completion(&mut instance, expected_policy, target_version, result) {
+        return Err(
+            "Managed Minecraft update state changed before it could be finalized.".to_string(),
+        );
+    }
+    save_instance(&directory, &instance)?;
+    Ok(instance)
+}
+
+fn apply_managed_update_completion(
+    instance: &mut Instance,
+    expected_policy: MinecraftVersionPolicy,
+    target_version: &str,
+    result: Result<(), &str>,
+) -> bool {
+    if instance.managed_instance.map(|kind| kind.version_policy()) != Some(expected_policy)
+        || instance.version_policy != expected_policy
+        || !instance.loader.is_vanilla()
+        || instance.status != InstanceStatus::Installing
+        || instance.managed_target_version.as_deref() != Some(target_version)
+    {
+        return false;
+    }
+    match result {
+        Ok(()) => {
+            instance.minecraft_version = target_version.to_string();
+            instance.verified_minecraft_version = Some(target_version.to_string());
+            instance.managed_target_version = None;
+            instance.status = InstanceStatus::Ready;
+            instance.version_resolved = true;
+            instance.version_update_error = None;
+            instance.version_update_error_code = None;
+        }
+        Err(error) => {
+            instance.status = InstanceStatus::Ready;
+            instance.version_update_error = Some(error.to_string());
+            instance.version_update_error_code = Some(ManagedVersionWarning::AutomaticUpdateFailed);
+        }
+    }
+    true
+}
+
+fn recover_interrupted_managed_update(instance: &mut Instance) -> bool {
+    if instance.managed_instance.is_none()
+        || instance
+            .managed_instance
+            .is_some_and(|kind| kind.version_policy() != instance.version_policy)
+        || !instance.loader.is_vanilla()
+        || instance.version_policy == MinecraftVersionPolicy::Pinned
+        || instance.status != InstanceStatus::Installing
+        || instance.managed_target_version.is_none()
+    {
+        return false;
+    }
+    if instance.verified_minecraft_version.as_deref() == Some(instance.minecraft_version.as_str())
+        && !instance.minecraft_version.is_empty()
+    {
+        instance.status = InstanceStatus::Ready;
+        instance.version_update_error =
+            Some("The previous automatic Minecraft update was interrupted. The installed version was preserved.".to_string());
+        instance.version_update_error_code = Some(ManagedVersionWarning::AutomaticUpdateFailed);
+    } else {
+        instance.status = InstanceStatus::Failed;
+        instance.version_update_error = Some(
+            "The interrupted Minecraft update has no verified previous installation.".to_string(),
+        );
+        instance.version_update_error_code = Some(ManagedVersionWarning::InstallationUnverified);
+    }
+    true
+}
+
+pub(super) fn mark_instance_install_verified(
+    app: &AppHandle,
+    id: &str,
+) -> Result<Instance, String> {
+    let root = instances_directory(app)?;
+    let directory = instance_directory(&root, id)?;
+    let mut instance = read_instance(&directory)?;
+    if instance.managed_instance.map(|kind| kind.version_policy()) == Some(instance.version_policy)
+        && instance.version_policy != MinecraftVersionPolicy::Pinned
+        && instance.loader.is_vanilla()
+    {
+        instance.verified_minecraft_version = Some(instance.minecraft_version.clone());
+        instance.version_resolved = true;
+        instance.version_update_error = None;
+        instance.version_update_error_code = None;
+        if instance.managed_target_version.as_deref() == Some(instance.minecraft_version.as_str()) {
+            instance.managed_target_version = None;
+        }
+    }
+    instance.status = InstanceStatus::Ready;
+    save_instance(&directory, &instance)?;
+    Ok(instance)
+}
+
+pub(super) fn mark_snapshot_worlds_backed_up(
+    app: &AppHandle,
+    id: &str,
+    version: &str,
+) -> Result<(), String> {
+    let root = instances_directory(app)?;
+    let directory = instance_directory(&root, id)?;
+    let mut instance = read_instance(&directory)?;
+    if instance.managed_instance != Some(ManagedInstanceKind::LatestSnapshot)
+        || instance.minecraft_version != version
+        || instance.status != InstanceStatus::Ready
+    {
+        return Err("Snapshot instance changed while its worlds were being backed up.".to_string());
+    }
+    instance.snapshot_worlds_backed_up_for = Some(version.to_string());
+    save_instance(&directory, &instance)
 }
 
 fn apply_managed_version_state(
@@ -233,18 +383,36 @@ fn apply_managed_version_state(
     minecraft_version: Option<&str>,
     version_resolved: Option<bool>,
     update_error: Option<String>,
+    update_error_code: Option<ManagedVersionWarning>,
 ) -> bool {
-    if instance.version_policy != expected_policy || !instance.loader.is_vanilla() {
+    if instance.managed_instance.map(|kind| kind.version_policy()) != Some(expected_policy)
+        || instance.version_policy != expected_policy
+        || !instance.loader.is_vanilla()
+    {
         return false;
     }
     let mut changed = false;
     if let Some(version) = minecraft_version {
-        if instance.minecraft_version != version {
-            if instance.status == InstanceStatus::Installing {
-                return false;
+        if instance.status == InstanceStatus::Installing {
+            return false;
+        }
+        let target = Some(version.to_string());
+        if instance.managed_target_version != target {
+            instance.managed_target_version = target;
+            changed = true;
+        }
+        if instance.minecraft_version.is_empty() || instance.status == InstanceStatus::NotInstalled
+        {
+            if instance.minecraft_version != version {
+                instance.minecraft_version = version.to_string();
+                if instance.status == InstanceStatus::Ready {
+                    instance.status = InstanceStatus::NotInstalled;
+                }
+                changed = true;
             }
-            instance.minecraft_version = version.to_string();
-            instance.status = InstanceStatus::NotInstalled;
+        }
+        if instance.minecraft_version == version && instance.managed_target_version.is_some() {
+            instance.managed_target_version = None;
             changed = true;
         }
     }
@@ -256,6 +424,10 @@ fn apply_managed_version_state(
     }
     if instance.version_update_error != update_error {
         instance.version_update_error = update_error;
+        changed = true;
+    }
+    if instance.version_update_error_code != update_error_code {
+        instance.version_update_error_code = update_error_code;
         changed = true;
     }
     changed
@@ -299,6 +471,11 @@ pub(super) fn save_instance(directory: &Path, instance: &Instance) -> Result<(),
         version_policy: &instance.version_policy,
         managed_instance: instance.managed_instance,
         version_resolved: instance.version_resolved,
+        version_update_error_code: &instance.version_update_error_code,
+        managed_target_version: &instance.managed_target_version,
+        managed_target_used_snapshot_fallback: instance.managed_target_used_snapshot_fallback,
+        verified_minecraft_version: &instance.verified_minecraft_version,
+        snapshot_worlds_backed_up_for: &instance.snapshot_worlds_backed_up_for,
         version_update_error: &instance.version_update_error,
         loader: &instance.loader,
         loader_version: &instance.loader_version,
@@ -468,6 +645,11 @@ fn create_instance_with_id(
         version_policy,
         managed_instance,
         version_resolved,
+        version_update_error_code: None,
+        managed_target_version: None,
+        managed_target_used_snapshot_fallback: false,
+        verified_minecraft_version: None,
+        snapshot_worlds_backed_up_for: None,
         version_update_error,
         loader,
         loader_version,
@@ -900,11 +1082,14 @@ mod tests {
         EnvironmentVariable, ManagedInstanceKind, MinecraftLoader, MinecraftVersionPolicy,
     };
     use super::{
-        apply_managed_version_state, default_game_directory, is_instance_metadata_directory,
-        migrate_legacy_managed_instances, missing_managed_default_kinds, read_instance,
+        apply_managed_update_completion, apply_managed_version_state, default_game_directory,
+        is_instance_metadata_directory, migrate_legacy_managed_instances,
+        missing_managed_default_kinds, read_instance, recover_interrupted_managed_update,
         save_instance,
     };
-    use crate::instances::{Instance, InstanceSettings, InstanceStatus, ModpackInstallInfo};
+    use crate::instances::{
+        Instance, InstanceSettings, InstanceStatus, ManagedVersionWarning, ModpackInstallInfo,
+    };
     use std::fs;
     use std::path::Path;
 
@@ -930,6 +1115,11 @@ mod tests {
             version_policy: MinecraftVersionPolicy::Pinned,
             managed_instance: None,
             version_resolved: true,
+            version_update_error_code: None,
+            managed_target_version: None,
+            managed_target_used_snapshot_fallback: false,
+            verified_minecraft_version: None,
+            snapshot_worlds_backed_up_for: None,
             version_update_error: None,
             loader: MinecraftLoader::Vanilla,
             loader_version: None,
@@ -955,6 +1145,9 @@ mod tests {
         assert_eq!(loaded.minecraft_version, "1.21.8");
         assert_eq!(loaded.version_policy, MinecraftVersionPolicy::Pinned);
         assert_eq!(loaded.version_update_error, None);
+        assert_eq!(loaded.version_update_error_code, None);
+        assert_eq!(loaded.managed_target_version, None);
+        assert_eq!(loaded.verified_minecraft_version, None);
         assert_eq!(loaded.fabric_api_checked_at, Some(100));
         assert_eq!(loaded.loader_version, None);
         assert_eq!(loaded.icon.as_deref(), Some(PROFILE_ICON));
@@ -1075,7 +1268,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_default_migration_uses_policy_loader_name_and_icon_and_preserves_pinned_users() {
+    fn legacy_default_migration_preserves_existing_version_and_pinned_users() {
         let root = std::env::temp_dir().join(format!("fable-legacy-{}", uuid::Uuid::new_v4()));
         let mut legacy = managed_instance(MinecraftVersionPolicy::LatestRelease);
         legacy.managed_instance = None;
@@ -1104,7 +1297,8 @@ mod tests {
             instances[0].version_policy,
             MinecraftVersionPolicy::LatestRelease
         );
-        assert_eq!(instances[0].minecraft_version, "");
+        assert_eq!(instances[0].minecraft_version, "1.21.4");
+        assert_eq!(instances[0].status, InstanceStatus::Ready);
         assert_eq!(instances[1].managed_instance, None);
         assert_eq!(instances[1].minecraft_version, "1.21.4");
 
@@ -1128,6 +1322,12 @@ mod tests {
                 MinecraftVersionPolicy::Pinned => None,
             },
             version_resolved: true,
+            version_update_error_code: None,
+            managed_target_version: None,
+            managed_target_used_snapshot_fallback: false,
+            verified_minecraft_version: (policy != MinecraftVersionPolicy::Pinned)
+                .then(|| "1.21.4".to_string()),
+            snapshot_worlds_backed_up_for: None,
             version_update_error: None,
             loader: MinecraftLoader::Vanilla,
             loader_version: None,
@@ -1158,6 +1358,7 @@ mod tests {
             None,
             None,
             Some("Unable to check for updates.".to_string()),
+            Some(ManagedVersionWarning::CheckFailed),
         ));
         assert_eq!(instance.minecraft_version, "1.21.4");
         assert_eq!(
@@ -1169,7 +1370,7 @@ mod tests {
     }
 
     #[test]
-    fn validated_managed_version_update_changes_configuration_without_installing_files() {
+    fn validated_managed_version_update_records_target_without_replacing_installation() {
         let mut instance = managed_instance(MinecraftVersionPolicy::LatestSnapshot);
         instance.version_resolved = false;
         instance.version_update_error = Some("Waiting for check.".to_string());
@@ -1179,10 +1380,128 @@ mod tests {
             Some("26w01a"),
             Some(true),
             None,
+            None,
         ));
-        assert_eq!(instance.minecraft_version, "26w01a");
-        assert_eq!(instance.status, InstanceStatus::NotInstalled);
+        assert_eq!(instance.minecraft_version, "1.21.4");
+        assert_eq!(instance.managed_target_version.as_deref(), Some("26w01a"));
+        assert_eq!(instance.status, InstanceStatus::Ready);
         assert_eq!(instance.version_update_error, None);
+    }
+
+    #[test]
+    fn new_managed_target_does_not_replace_a_ready_instance_version() {
+        let mut instance = managed_instance(MinecraftVersionPolicy::LatestRelease);
+        assert!(apply_managed_version_state(
+            &mut instance,
+            MinecraftVersionPolicy::LatestRelease,
+            Some("1.22"),
+            Some(true),
+            None,
+            None,
+        ));
+
+        assert_eq!(instance.minecraft_version, "1.21.4");
+        assert_eq!(instance.status, InstanceStatus::Ready);
+        assert_eq!(instance.managed_target_version.as_deref(), Some("1.22"));
+    }
+
+    #[test]
+    fn failed_managed_update_keeps_the_verified_version_and_pending_target() {
+        let mut instance = managed_instance(MinecraftVersionPolicy::LatestSnapshot);
+        instance.managed_target_version = Some("26w02a".to_string());
+        instance.status = InstanceStatus::Installing;
+
+        assert!(apply_managed_update_completion(
+            &mut instance,
+            MinecraftVersionPolicy::LatestSnapshot,
+            "26w02a",
+            Err("The snapshot installation failed."),
+        ));
+
+        assert_eq!(instance.minecraft_version, "1.21.4");
+        assert_eq!(instance.status, InstanceStatus::Ready);
+        assert_eq!(instance.managed_target_version.as_deref(), Some("26w02a"));
+        assert_eq!(
+            instance.version_update_error.as_deref(),
+            Some("The snapshot installation failed.")
+        );
+        assert_eq!(
+            instance.version_update_error_code,
+            Some(ManagedVersionWarning::AutomaticUpdateFailed)
+        );
+    }
+
+    #[test]
+    fn successful_managed_update_commits_only_the_installed_target() {
+        let mut instance = managed_instance(MinecraftVersionPolicy::LatestRelease);
+        instance.managed_target_version = Some("1.22".to_string());
+        instance.status = InstanceStatus::Installing;
+
+        assert!(apply_managed_update_completion(
+            &mut instance,
+            MinecraftVersionPolicy::LatestRelease,
+            "1.22",
+            Ok(()),
+        ));
+
+        assert_eq!(instance.minecraft_version, "1.22");
+        assert_eq!(instance.verified_minecraft_version.as_deref(), Some("1.22"));
+        assert_eq!(instance.managed_target_version, None);
+        assert_eq!(instance.status, InstanceStatus::Ready);
+        assert_eq!(instance.version_update_error_code, None);
+    }
+
+    #[test]
+    fn interrupted_managed_update_restores_the_verified_active_installation() {
+        let mut instance = managed_instance(MinecraftVersionPolicy::LatestRelease);
+        instance.managed_target_version = Some("1.22".to_string());
+        instance.status = InstanceStatus::Installing;
+
+        assert!(recover_interrupted_managed_update(&mut instance));
+
+        assert_eq!(instance.minecraft_version, "1.21.4");
+        assert_eq!(instance.status, InstanceStatus::Ready);
+        assert_eq!(instance.managed_target_version.as_deref(), Some("1.22"));
+        assert_eq!(
+            instance.version_update_error_code,
+            Some(ManagedVersionWarning::AutomaticUpdateFailed)
+        );
+    }
+
+    #[test]
+    fn interrupted_update_without_a_verified_previous_installation_fails_closed() {
+        let mut instance = managed_instance(MinecraftVersionPolicy::LatestSnapshot);
+        instance.verified_minecraft_version = None;
+        instance.managed_target_version = Some("26w02a".to_string());
+        instance.status = InstanceStatus::Installing;
+
+        assert!(recover_interrupted_managed_update(&mut instance));
+
+        assert_eq!(instance.minecraft_version, "1.21.4");
+        assert_eq!(instance.status, InstanceStatus::Failed);
+        assert_eq!(
+            instance.version_update_error_code,
+            Some(ManagedVersionWarning::InstallationUnverified)
+        );
+    }
+
+    #[test]
+    fn added_managed_metadata_fields_default_when_loading_legacy_instance() {
+        let mut value =
+            serde_json::to_value(managed_instance(MinecraftVersionPolicy::LatestRelease)).unwrap();
+        let metadata = value.as_object_mut().unwrap();
+        metadata.remove("managedTargetVersion");
+        metadata.remove("versionUpdateErrorCode");
+        metadata.remove("managedTargetUsedSnapshotFallback");
+        metadata.remove("verifiedMinecraftVersion");
+        metadata.remove("snapshotWorldsBackedUpFor");
+
+        let loaded: Instance = serde_json::from_value(value).unwrap();
+        assert_eq!(loaded.managed_target_version, None);
+        assert_eq!(loaded.version_update_error_code, None);
+        assert!(!loaded.managed_target_used_snapshot_fallback);
+        assert_eq!(loaded.verified_minecraft_version, None);
+        assert_eq!(loaded.snapshot_worlds_backed_up_for, None);
     }
 
     #[test]
@@ -1194,6 +1513,50 @@ mod tests {
             Some("1.22"),
             Some(true),
             None,
+            None,
+        ));
+        assert_eq!(instance.minecraft_version, "1.21.4");
+    }
+
+    #[test]
+    fn custom_instances_ignore_managed_version_resolution() {
+        let mut instance = managed_instance(MinecraftVersionPolicy::LatestRelease);
+        instance.managed_instance = None;
+
+        assert!(!apply_managed_version_state(
+            &mut instance,
+            MinecraftVersionPolicy::LatestRelease,
+            Some("1.22"),
+            Some(true),
+            None,
+            None,
+        ));
+
+        assert_eq!(instance.minecraft_version, "1.21.4");
+        assert_eq!(instance.managed_target_version, None);
+    }
+
+    #[test]
+    fn managed_identity_must_match_policy_for_resolution_and_update_commit() {
+        let mut instance = managed_instance(MinecraftVersionPolicy::LatestRelease);
+        instance.managed_instance = Some(ManagedInstanceKind::LatestSnapshot);
+
+        assert!(!apply_managed_version_state(
+            &mut instance,
+            MinecraftVersionPolicy::LatestRelease,
+            Some("1.22"),
+            Some(true),
+            None,
+            None,
+        ));
+
+        instance.managed_target_version = Some("1.22".to_string());
+        instance.status = InstanceStatus::Installing;
+        assert!(!apply_managed_update_completion(
+            &mut instance,
+            MinecraftVersionPolicy::LatestRelease,
+            "1.22",
+            Ok(()),
         ));
         assert_eq!(instance.minecraft_version, "1.21.4");
     }

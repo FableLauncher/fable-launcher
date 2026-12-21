@@ -4,7 +4,7 @@
 use super::progress::ProgressReporter;
 use futures_util::{stream, StreamExt, TryStreamExt};
 use sha1::{Digest, Sha1};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use tauri::AppHandle;
@@ -17,7 +17,27 @@ const MAX_ATTEMPTS: usize = 3;
 const MAX_DOWNLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 const MAX_JAVA_DOWNLOAD_BYTES: u64 = 1024 * 1024 * 1024;
 
-static ACTIVE_INSTALLS: OnceLock<Mutex<HashMap<String, CancellationToken>>> = OnceLock::new();
+static ACTIVE_INSTALLS: OnceLock<Mutex<HashMap<String, ActiveInstall>>> = OnceLock::new();
+static ACTIVE_INSTANCE_OPERATIONS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+struct ActiveInstall {
+    cancellation: CancellationToken,
+    _operation_guard: InstanceOperationGuard,
+}
+
+pub struct InstanceOperationGuard {
+    instance_id: String,
+}
+
+impl Drop for InstanceOperationGuard {
+    fn drop(&mut self) {
+        if let Some(operations) = ACTIVE_INSTANCE_OPERATIONS.get() {
+            if let Ok(mut operations) = operations.lock() {
+                operations.remove(&self.instance_id);
+            }
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct DownloadSpec {
@@ -58,6 +78,7 @@ fn max_download_bytes(policy: DownloadUrlPolicy) -> u64 {
 }
 
 pub fn register_install(instance_id: &str) -> Result<CancellationToken, String> {
+    let operation_guard = claim_instance_operation(instance_id)?;
     let installs = ACTIVE_INSTALLS.get_or_init(|| Mutex::new(HashMap::new()));
     let mut installs = installs
         .lock()
@@ -66,16 +87,35 @@ pub fn register_install(instance_id: &str) -> Result<CancellationToken, String> 
         return Err("This instance is already installing.".to_string());
     }
     let token = CancellationToken::new();
-    installs.insert(instance_id.to_string(), token.clone());
+    installs.insert(
+        instance_id.to_string(),
+        ActiveInstall {
+            cancellation: token.clone(),
+            _operation_guard: operation_guard,
+        },
+    );
     Ok(token)
 }
 
-pub fn unregister_install(instance_id: &str) {
-    if let Some(installs) = ACTIVE_INSTALLS.get() {
-        if let Ok(mut installs) = installs.lock() {
-            installs.remove(instance_id);
-        }
+pub fn claim_instance_operation(instance_id: &str) -> Result<InstanceOperationGuard, String> {
+    let operations = ACTIVE_INSTANCE_OPERATIONS.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut operations = operations
+        .lock()
+        .map_err(|_| "Unable to claim this Minecraft instance.".to_string())?;
+    if !operations.insert(instance_id.to_string()) {
+        return Err("This instance is already installing or launching.".to_string());
     }
+    Ok(InstanceOperationGuard {
+        instance_id: instance_id.to_string(),
+    })
+}
+
+pub fn unregister_install(instance_id: &str) {
+    let removed = ACTIVE_INSTALLS
+        .get()
+        .and_then(|installs| installs.lock().ok())
+        .and_then(|mut installs| installs.remove(instance_id));
+    drop(removed);
 }
 
 pub fn is_install_active(instance_id: &str) -> bool {
@@ -92,8 +132,8 @@ pub fn cancel_install(instance_id: &str) -> bool {
     let Ok(installs) = installs.lock() else {
         return false;
     };
-    if let Some(token) = installs.get(instance_id) {
-        token.cancel();
+    if let Some(install) = installs.get(instance_id) {
+        install.cancellation.cancel();
         true
     } else {
         false
@@ -322,8 +362,9 @@ pub async fn missing_download_bytes(specs: &[DownloadSpec]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        is_valid_cached_file, max_download_bytes, DownloadSpec, DownloadUrlPolicy,
-        TempDownloadFile, MAX_DOWNLOAD_BYTES, MAX_JAVA_DOWNLOAD_BYTES,
+        claim_instance_operation, is_valid_cached_file, max_download_bytes, register_install,
+        unregister_install, DownloadSpec, DownloadUrlPolicy, TempDownloadFile, MAX_DOWNLOAD_BYTES,
+        MAX_JAVA_DOWNLOAD_BYTES,
     };
     use sha1::{Digest, Sha1};
     use uuid::Uuid;
@@ -389,5 +430,18 @@ mod tests {
         }
         assert!(!path.exists());
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn launch_and_install_claims_are_mutually_exclusive_per_instance() {
+        let instance_id = Uuid::new_v4().to_string();
+
+        let launch_guard = claim_instance_operation(&instance_id).unwrap();
+        assert!(register_install(&instance_id).is_err());
+        drop(launch_guard);
+
+        register_install(&instance_id).unwrap();
+        assert!(claim_instance_operation(&instance_id).is_err());
+        unregister_install(&instance_id);
     }
 }

@@ -169,6 +169,9 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
   const [worldsLoading, setWorldsLoading] = useState(false);
   const [worldsError, setWorldsError] = useState<string | null>(null);
   const [worldsRefreshKey, setWorldsRefreshKey] = useState(0);
+  const [snapshotBackupDirectory, setSnapshotBackupDirectory] = useState<string | null>(null);
+  const [snapshotBackupDirectoryLoading, setSnapshotBackupDirectoryLoading] = useState(false);
+  const [snapshotBackupDirectoryError, setSnapshotBackupDirectoryError] = useState(false);
   const [worldImportOpen, setWorldImportOpen] = useState(false);
   const [worldActionBusy, setWorldActionBusy] = useState(false);
   const [worldRemovalTarget, setWorldRemovalTarget] = useState<InstanceFileEntry | null>(null);
@@ -214,7 +217,29 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
   const running = launchState === "running";
   const busy = launchState === "launching" || launchState === "stopping";
   const managedVersionUnresolved = instance.versionPolicy !== "pinned" && !instance.versionResolved;
-  const displayedVersion = instance.minecraftVersion || t("detail.checkingVersion");
+  const managedVersionWarning = instance.versionUpdateErrorCode
+    ? (() => {
+        switch (instance.versionUpdateErrorCode) {
+          case "check_failed": return t("card.versionWarnings.check_failed");
+          case "latest_release_unavailable": return t("card.versionWarnings.latest_release_unavailable");
+          case "latest_snapshot_unavailable": return t("card.versionWarnings.latest_snapshot_unavailable");
+          case "candidate_unverified": return t("card.versionWarnings.candidate_unverified");
+          case "update_waiting": return t("card.versionWarnings.update_waiting");
+          case "target_older": return t("card.versionWarnings.target_older");
+          case "comparison_unavailable": return t("card.versionWarnings.comparison_unavailable");
+          case "installation_unverified": return t("card.versionWarnings.installation_unverified");
+          case "automatic_update_failed": return t("card.versionWarnings.automatic_update_failed");
+          case "cached_metadata_stale": return t("card.versionWarnings.cached_metadata_stale");
+        }
+      })()
+    : instance.versionResolved && instance.versionUpdateError
+      ? t("card.versionWarnings.check_failed")
+      : null;
+  const displayedVersion = instance.minecraftVersion || t(
+    instance.versionUpdateError || instance.versionResolved
+      ? "card.versionUnavailable"
+      : "detail.checkingVersion",
+  );
   const formatLastPlayedLabel = (timestamp: number | null) => {
     if (!timestamp) return t("detail.neverPlayed");
     const elapsed = Math.max(0, Date.now() - timestamp * 1000);
@@ -350,6 +375,31 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
       .finally(() => { if (active) setWorldsLoading(false); });
     return () => { active = false; };
   }, [instance.id, section, worldsRefreshKey]);
+
+  useEffect(() => {
+    if (section !== "Worlds" || instance.managedInstance !== "latest_snapshot" || !isTauri()) {
+      setSnapshotBackupDirectory(null);
+      setSnapshotBackupDirectoryLoading(false);
+      setSnapshotBackupDirectoryError(false);
+      return;
+    }
+    let active = true;
+    setSnapshotBackupDirectoryLoading(true);
+    setSnapshotBackupDirectoryError(false);
+    void invoke<string>("get_snapshot_world_backup_directory", { instanceId: instance.id })
+      .then((directory) => {
+        if (active) setSnapshotBackupDirectory(directory);
+      })
+      .catch((reason: unknown) => {
+        if (!active) return;
+        console.error("Unable to retrieve the snapshot world backup location.", reason);
+        setSnapshotBackupDirectoryError(true);
+      })
+      .finally(() => {
+        if (active) setSnapshotBackupDirectoryLoading(false);
+      });
+    return () => { active = false; };
+  }, [instance.id, instance.managedInstance, section]);
 
   const openFolder = async () => {
     if (!isTauri()) {
@@ -869,9 +919,10 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
             <Button type="button" className="instance-detail-settings" variant="secondary" icon={<Settings size={15} />} onClick={onOpenSettings} aria-label={t("detail.overview.settings")} title={t("detail.overview.settings")} />
           </div>
         </header>
-        {instance.versionPolicy !== "pinned" ? <div className="managed-version-banner" role={instance.versionUpdateError || !instance.versionResolved ? "status" : undefined}>
+        {instance.versionPolicy !== "pinned" ? <div className="managed-version-banner" role={managedVersionWarning || !instance.versionResolved ? "status" : undefined}>
           <span>{instance.versionPolicy === "latest_release" ? t("detail.versionPolicy.stable") : t("detail.versionPolicy.snapshot")}</span>
-          {instance.versionUpdateError || !instance.versionResolved ? <span>{instance.versionUpdateError ?? t("detail.versionPolicy.waiting")}</span> : null}
+          {managedVersionWarning ? <span>{managedVersionWarning}</span> : !instance.versionResolved ? <span>{t("detail.versionPolicy.waiting")}</span> : null}
+          {instance.managedTargetVersion ? <span>{t(instance.status === "installing" ? "card.updatingTo" : "card.updateAvailableTo", { version: instance.managedTargetVersion })}</span> : null}
         </div> : null}
         <nav className="instance-detail-tabs" aria-label={t("detail.sectionsAria")}>
           {([
@@ -964,6 +1015,16 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
               <Button type="button" variant="secondary" onClick={() => onBrowseContent("Worlds")}>{t("detail.worlds.browse")}</Button>
             </div>
           </div>
+          {instance.managedInstance === "latest_snapshot" ? <div className="instance-detail-state instance-worlds-state snapshot-world-backup-note" role="note">
+            <Folder size={18} />
+            <strong>{t("detail.worlds.snapshotBackupTitle")}</strong>
+            <span>{t("detail.worlds.snapshotBackupNotice")}</span>
+            <span>{t("detail.worlds.snapshotBackupLocation")}</span>
+            {snapshotBackupDirectoryLoading ? <span>{t("detail.worlds.snapshotBackupLocationLoading")}</span> : null}
+            {!snapshotBackupDirectoryLoading && snapshotBackupDirectoryError ? <span className="is-error">{t("detail.worlds.snapshotBackupLocationError")}</span> : null}
+            {!snapshotBackupDirectoryLoading && !snapshotBackupDirectoryError && snapshotBackupDirectory ? <code className="snapshot-world-backup-path">{snapshotBackupDirectory}</code> : null}
+            <span>{t("detail.worlds.snapshotBackupRestore")}</span>
+          </div> : null}
           {worldsLoading ? <div className="instance-detail-state instance-worlds-state">{t("detail.worlds.loading")}</div> : null}
           {!worldsLoading && worldsError ? <div className="instance-detail-state instance-worlds-state is-error"><strong>{t("detail.worlds.errorTitle")}</strong><span>{worldsError}</span></div> : null}
           {!worldsLoading && !worldsError && worlds.length === 0 ? <div className="instance-detail-state instance-worlds-state"><Folder size={18} /><strong>{t("detail.worlds.emptyTitle")}</strong><span>{t("detail.worlds.emptyMessage")}</span></div> : null}

@@ -79,6 +79,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   const [version, setVersion] = useState("");
   const [requiredJavaMajor, setRequiredJavaMajor] = useState<number | null>(null);
   const [javaSource, setJavaSource] = useState<JavaSource>("mojang");
+  const [javaRequirementStatus, setJavaRequirementStatus] = useState<"idle" | "checking" | "resolved" | "failed">("idle");
   const [javaResolutionStatus, setJavaResolutionStatus] = useState<"idle" | "checking" | "installing" | "ready" | "failed">("idle");
   const [javaResolutionError, setJavaResolutionError] = useState<LocalizedDialogMessage | null>(null);
   const [javaRequirementVersion, setJavaRequirementVersion] = useState("");
@@ -95,6 +96,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<LocalizedDialogMessage | null>(null);
   const [metadataRefresh, setMetadataRefresh] = useState(0);
+  const [isRetryingMetadata, setIsRetryingMetadata] = useState(false);
   const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   const [gameVersionOpen, setGameVersionOpen] = useState(false);
   const [gameVersionSearch, setGameVersionSearch] = useState("");
@@ -110,6 +112,8 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   const iconInputRef = useRef<HTMLInputElement>(null);
   const iconPreviewButtonRef = useRef<HTMLButtonElement>(null);
   const nameEditedRef = useRef(false);
+  const forceRefreshNextRef = useRef(false);
+  const metadataRetryInFlightRef = useRef(false);
   const versionQuery = gameVersionSearch.trim().toLowerCase();
   const selectableVersions = versions;
   const filteredVersions = selectableVersions.filter((item) => !versionQuery || item.id.toLowerCase().includes(versionQuery));
@@ -138,6 +142,10 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   useEffect(() => {
     if (!isOpen) {
       nameEditedRef.current = false;
+      forceRefreshNextRef.current = false;
+      metadataRetryInFlightRef.current = false;
+      setIsRetryingMetadata(false);
+      setMetadataRefresh(0);
       setNameTouched(false);
       setMoreOptionsOpen(false);
       setGameVersionOpen(false);
@@ -170,23 +178,30 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
 
   useEffect(() => {
     if (!isOpen) return;
+    const forceRefresh = forceRefreshNextRef.current;
+    forceRefreshNextRef.current = false;
     if (!isTauri()) {
       setLoadingVersions(false);
       setError({ key: "createDialog.errors.desktopOnly" });
+      if (forceRefresh) {
+        metadataRetryInFlightRef.current = false;
+        setIsRetryingMetadata(false);
+      }
       return;
     }
     let current = true;
     setLoadingVersions(true);
     setVersions([]);
     setVersion("");
-    setError(null);
+    if (!forceRefresh) setError(null);
     Promise.all([
-      invoke<MinecraftVersion[]>("get_loader_minecraft_versions", { loader, includeSnapshots, refresh: metadataRefresh > 0 }),
+      invoke<MinecraftVersion[]>("get_loader_minecraft_versions", { loader, includeSnapshots, refresh: forceRefresh }),
       invoke<SystemMemory>("get_system_memory"),
       invoke<LauncherConfig>("get_launcher_config"),
     ])
       .then(([availableVersions, memory, config]) => {
         if (!current) return;
+        if (forceRefresh) setError(null);
         setVersions(availableVersions);
         setVersion((selected) => availableVersions.some((item) => item.id === selected) ? selected : availableVersions.find((item) => item.id === config.preferredMinecraftVersion)?.id ?? availableVersions[0]?.id ?? "");
         setJavaSource(config.preferredJavaSource ?? "mojang");
@@ -206,6 +221,10 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
       })
       .finally(() => {
         if (current) setLoadingVersions(false);
+        if (forceRefresh) {
+          metadataRetryInFlightRef.current = false;
+          setIsRetryingMetadata(false);
+        }
       });
     return () => { current = false; };
   }, [includeSnapshots, isOpen, loader, metadataRefresh]);
@@ -226,7 +245,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
     let active = true;
     setLoaderVersionsLoading(true);
     setError(null);
-    invoke<LoaderVersion[]>("get_loader_versions", { minecraftVersion: version, loader, refresh: metadataRefresh > 0 })
+    invoke<LoaderVersion[]>("get_loader_versions", { minecraftVersion: version, loader, refresh: false })
       .then((available) => {
         if (!active) return;
         setLoaderVersions(available);
@@ -253,10 +272,16 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   }, [isOpen, version, loader, metadataRefresh]);
 
   useEffect(() => {
-    if (!isOpen || !version || !isTauri()) return;
+    if (!isOpen || !version || !isTauri()) {
+      setJavaRequirementStatus("idle");
+      setRequiredJavaMajor(null);
+      setJavaRequirementVersion("");
+      return;
+    }
     let current = true;
     setRequiredJavaMajor(null);
     setJavaRequirementVersion("");
+    setJavaRequirementStatus("checking");
     setJavaResolutionStatus("idle");
     setJavaResolutionError(null);
     invoke<MinecraftVersionDetails>("get_minecraft_version", { versionId: version })
@@ -264,15 +289,17 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
         if (!current) return;
         setRequiredJavaMajor(details.requiredJavaMajor);
         setJavaRequirementVersion(version);
-        setJavaResolutionStatus("idle");
         if (details.requiredJavaMajor === null) {
-          setJavaResolutionError({ key: "createDialog.errors.javaRequirementMissing", values: { version } });
-          setJavaResolutionStatus("failed");
+          setJavaRequirementStatus("failed");
+          setError({ key: "createDialog.errors.javaRequirementMissing", values: { version } });
+        } else {
+          setJavaRequirementStatus("resolved");
         }
       })
       .catch((reason: unknown) => {
         if (current) {
           console.error("Unable to verify Java compatibility.", reason);
+          setJavaRequirementStatus("failed");
           setError({ key: "createDialog.errors.verifyJava" });
         }
       });
@@ -353,6 +380,14 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
     setGameVersionSearch("");
     setActiveGameVersionIndex(-1);
     gameVersionButtonRef.current?.focus();
+  };
+
+  const retryMinecraftMetadata = () => {
+    if (metadataRetryInFlightRef.current) return;
+    metadataRetryInFlightRef.current = true;
+    forceRefreshNextRef.current = true;
+    setIsRetryingMetadata(true);
+    setMetadataRefresh((current) => current + 1);
   };
 
   const focusGameVersionOption = (index: number) => {
@@ -491,7 +526,8 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
   const visibleNameError = nameValidationError
     ?? (duplicateName ? { key: "createDialog.errors.duplicateName" } : null);
   const canCreate = !saving && !loadingVersions && !loaderVersionsLoading && Boolean(version)
-    && !visibleNameError && memoryIsValid && requiredJavaMajor !== null && javaRequirementVersion === version
+    && !visibleNameError && memoryIsValid && javaRequirementStatus === "resolved"
+    && requiredJavaMajor !== null && javaRequirementVersion === version
     && (loader === "vanilla" || Boolean(loaderVersion && loaderVersions.length > 0));
 
   return (
@@ -617,9 +653,12 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
             </button>
         </AnchoredPopover>
 
-        {requiredJavaMajor !== null ? <p className={`create-java-status ${javaResolutionStatus}`} role="status">
+        {javaRequirementStatus === "checking" ? <p className="create-java-status checking" role="status">
+          {t("createDialog.javaStatus.checkingRequirement")}
+        </p> : null}
+        {requiredJavaMajor !== null && javaRequirementStatus === "resolved" ? <p className={`create-java-status ${javaResolutionStatus}`} role="status">
           {t(`createDialog.javaStatus.${javaResolutionStatus === "idle" ? "idle" : javaResolutionStatus}`, { major: requiredJavaMajor })}
-        </p> : <p className="create-java-status checking" role="status">{t("createDialog.javaStatus.checkingRequirement")}</p>}
+        </p> : null}
         {javaResolutionError ? <p className="instance-form-error" role="alert">{renderMessage(javaResolutionError)}</p> : null}
 
         <button type="button" className="create-instance-more-options" aria-expanded={moreOptionsOpen} onClick={() => setMoreOptionsOpen((open) => !open)}>
@@ -663,7 +702,12 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
           <label className="snapshot-option"><input type="checkbox" checked={includeSnapshots} onChange={() => setIncludeSnapshots((current) => !current)} /><span>{t("createDialog.actions.includeSnapshots")}</span></label>
         </div> : null}
 
-        {error ? <p className="instance-form-error" role="alert">{renderMessage(error)} <button type="button" onClick={() => { setError(null); setMetadataRefresh((value) => value + 1); }}>{t("createDialog.actions.retry")}</button></p> : null}
+        {error ? <div className="instance-form-error create-instance-retry-row" role="alert">
+          <span>{renderMessage(error)}</span>
+          {error.key === "createDialog.errors.retrieveVersions" ? <Button type="button" className="create-instance-retry" variant="secondary" icon={<RefreshCw size={14} />} onClick={retryMinecraftMetadata} disabled={isRetryingMetadata}>
+            {t("createDialog.actions.retry")}
+          </Button> : null}
+        </div> : null}
         <div className="modal-actions create-instance-footer">
           <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>{t("createDialog.actions.cancel")}</Button>
           <Button type="submit" icon={<Plus size={17} />} disabled={!canCreate}>{saving ? t("createDialog.actions.creating") : t("createDialog.actions.createInstance")}</Button>

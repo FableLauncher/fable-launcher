@@ -10,10 +10,10 @@ use serde::Deserialize;
 use sha1::Digest;
 use std::collections::HashMap;
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tokio_util::sync::CancellationToken;
 
 const ASSET_INDEX_URL: &str = "https://piston-meta.mojang.com/";
@@ -752,14 +752,44 @@ pub async fn install_minecraft(
     {
         None
     } else {
-        Some(crate::minecraft::get_version_details(&app, &instance.minecraft_version).await?)
+        match crate::minecraft::get_version_details(&app, &instance.minecraft_version).await {
+            Ok(details) => Some(details),
+            Err(error) => {
+                crate::downloads::report_install_stage(
+                    &app,
+                    &instance.id,
+                    "Version metadata preflight",
+                    "failed",
+                    &format!("version={} reason={error}", instance.minecraft_version),
+                );
+                return Err(error);
+            }
+        }
     };
     validate_managed_version_for_install(&instance, version_details)?;
     instances::set_instance_status(&app, &instance_id, instances::InstanceStatus::Installing)?;
+    match instances::get_instances(app.clone()) {
+        Ok(updated_instances) => {
+            if let Err(error) = app.emit("managed-minecraft-versions-updated", updated_instances) {
+                eprintln!("Unable to publish Minecraft installation state: {error}");
+            }
+        }
+        Err(error) => {
+            let _ = instances::set_instance_status(&app, &instance_id, instance.status.clone());
+            return Err(error);
+        }
+    }
     let result = install_inner(&app, &instance, cancellation.clone(), true).await;
     match &result {
         Ok(()) => {
-            instances::set_instance_status(&app, &instance_id, instances::InstanceStatus::Ready)?;
+            if let Err(error) = instances::mark_instance_install_verified(&app, &instance_id) {
+                let _ = instances::set_instance_status(
+                    &app,
+                    &instance_id,
+                    instances::InstanceStatus::Failed,
+                );
+                return Err(error);
+            }
         }
         Err(error) => {
             let status = if cancellation.is_cancelled() {
@@ -774,6 +804,258 @@ pub async fn install_minecraft(
         }
     }
     result
+}
+
+pub(crate) async fn verify_managed_installation(
+    app: &tauri::AppHandle,
+    instance: &Instance,
+) -> Result<(), String> {
+    let expected_type = managed_version_type(instance)?;
+    let metadata = load_metadata(app, &instance.minecraft_version).await?;
+    if metadata.id != instance.minecraft_version || metadata.version_type != expected_type {
+        return Err(
+            "Official Minecraft metadata does not match the installed managed version.".to_string(),
+        );
+    }
+    let expected_hash =
+        metadata.downloads.client.sha1.ok_or_else(|| {
+            "Official Minecraft metadata has no client integrity hash.".to_string()
+        })?;
+    validate_sha1(&expected_hash)?;
+    let expected_size = metadata.downloads.client.size;
+    let game_directory = PathBuf::from(&instance.game_directory);
+    let version = instance.minecraft_version.clone();
+    let expected_type = expected_type.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        verify_installed_managed_version(
+            &game_directory,
+            &version,
+            &expected_type,
+            Some((&expected_hash, expected_size)),
+        )
+    })
+    .await
+    .map_err(|error| format!("Managed installation verification task failed: {error}"))?
+}
+
+pub(crate) fn verify_managed_installation_sync(instance: &Instance) -> Result<(), String> {
+    let expected_type = managed_version_type(instance)?;
+    verify_installed_managed_version(
+        Path::new(&instance.game_directory),
+        &instance.minecraft_version,
+        expected_type,
+        None,
+    )
+}
+
+fn managed_version_type(instance: &Instance) -> Result<&'static str, String> {
+    let expected_type = match instance.version_policy {
+        instances::MinecraftVersionPolicy::LatestRelease => "release",
+        instances::MinecraftVersionPolicy::LatestSnapshot => "snapshot",
+        instances::MinecraftVersionPolicy::Pinned => {
+            return Err("Pinned instances are not eligible for automatic updates.".to_string())
+        }
+    };
+    if instance.managed_instance.map(|kind| kind.version_policy()) != Some(instance.version_policy)
+        || !instance.loader.is_vanilla()
+    {
+        return Err("Only managed Vanilla instances can be automatically updated.".to_string());
+    }
+    Ok(expected_type)
+}
+
+fn verify_installed_managed_version(
+    game_directory: &Path,
+    version: &str,
+    expected_type: &str,
+    official_client: Option<(&str, u64)>,
+) -> Result<(), String> {
+    safe_version_identifier(version)?;
+    let game_directory = game_directory
+        .canonicalize()
+        .map_err(|error| format!("Managed game directory is unavailable: {error}"))?;
+    let version_directory = game_directory.join("versions").join(version);
+    let directory_metadata = fs::symlink_metadata(&version_directory).map_err(|error| {
+        format!("Installed Minecraft version directory is unavailable: {error}")
+    })?;
+    if directory_metadata.file_type().is_symlink() || !directory_metadata.is_dir() {
+        return Err("Installed Minecraft version directory is not a safe directory.".to_string());
+    }
+
+    let metadata_path = version_directory.join(format!("{version}.json"));
+    let metadata_file = fs::symlink_metadata(&metadata_path)
+        .map_err(|error| format!("Installed Minecraft metadata is unavailable: {error}"))?;
+    if metadata_file.file_type().is_symlink() || !metadata_file.is_file() {
+        return Err("Installed Minecraft metadata is not a safe file.".to_string());
+    }
+    let metadata: VersionMetadata =
+        serde_json::from_slice(&fs::read(metadata_path).map_err(|error| error.to_string())?)
+            .map_err(|error| format!("Installed Minecraft metadata is invalid: {error}"))?;
+    if metadata.id != version || metadata.version_type != expected_type {
+        return Err("Installed Minecraft metadata does not match the managed version.".to_string());
+    }
+
+    let client_path = version_directory.join(format!("{version}.jar"));
+    let client_file = fs::symlink_metadata(&client_path)
+        .map_err(|error| format!("Installed Minecraft client is unavailable: {error}"))?;
+    if client_file.file_type().is_symlink() || !client_file.is_file() {
+        return Err("Installed Minecraft client is not a safe file.".to_string());
+    }
+    let local_hash =
+        metadata.downloads.client.sha1.as_deref().ok_or_else(|| {
+            "Installed Minecraft metadata has no client integrity hash.".to_string()
+        })?;
+    validate_sha1(local_hash)?;
+    let (expected_hash, expected_size) =
+        official_client.unwrap_or((local_hash, metadata.downloads.client.size));
+    if let Some((official_hash, official_size)) = official_client {
+        if !local_hash.eq_ignore_ascii_case(official_hash)
+            || metadata.downloads.client.size != official_size
+        {
+            return Err(
+                "Installed metadata does not match official Minecraft integrity data.".to_string(),
+            );
+        }
+    }
+    if client_file.len() != expected_size {
+        return Err("Installed Minecraft client failed integrity verification.".to_string());
+    }
+    let mut client = fs::File::open(client_path).map_err(|error| error.to_string())?;
+    let mut hasher = sha1::Sha1::new();
+    let mut buffer = [0; 64 * 1024];
+    loop {
+        let bytes_read = client
+            .read(&mut buffer)
+            .map_err(|error| error.to_string())?;
+        if bytes_read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..bytes_read]);
+    }
+    if !format!("{:x}", hasher.finalize()).eq_ignore_ascii_case(expected_hash) {
+        return Err("Installed Minecraft client failed integrity verification.".to_string());
+    }
+    Ok(())
+}
+
+pub(crate) async fn install_managed_version_update(
+    app: tauri::AppHandle,
+    instance_id: String,
+    target_version: String,
+) -> Result<(), String> {
+    let cancellation = crate::downloads::register_install(&instance_id)?;
+    let result = install_managed_version_update_inner(
+        app,
+        instance_id.clone(),
+        target_version,
+        cancellation,
+    )
+    .await;
+    crate::downloads::unregister_install(&instance_id);
+    result
+}
+
+async fn install_managed_version_update_inner(
+    app: tauri::AppHandle,
+    instance_id: String,
+    target_version: String,
+    cancellation: CancellationToken,
+) -> Result<(), String> {
+    let instance = instances::get_instances(app.clone())?
+        .into_iter()
+        .find(|instance| instance.id == instance_id)
+        .ok_or_else(|| "Minecraft instance was not found.".to_string())?;
+    if instance.managed_instance.map(|kind| kind.version_policy()) != Some(instance.version_policy)
+        || !instance.loader.is_vanilla()
+        || instance.version_policy == instances::MinecraftVersionPolicy::Pinned
+        || instance.status != instances::InstanceStatus::Ready
+        || instance.managed_target_version.as_deref() != Some(target_version.as_str())
+        || instance.minecraft_version == target_version
+    {
+        return Err("Managed Minecraft update is no longer eligible.".to_string());
+    }
+    if super::process::get_running_instances()
+        .iter()
+        .any(|running| running.instance_id == instance_id)
+    {
+        return Err("Minecraft is running for this instance.".to_string());
+    }
+    verify_managed_installation(&app, &instance).await?;
+
+    let mut staged_instance = instance.clone();
+    staged_instance.minecraft_version = target_version.clone();
+    staged_instance.version_resolved = true;
+    let details = match crate::minecraft::get_version_details(&app, &target_version).await {
+        Ok(details) => details,
+        Err(error) => {
+            crate::downloads::report_install_stage(
+                &app,
+                &instance.id,
+                "Managed update metadata preflight",
+                "failed",
+                &format!("version={target_version} reason={error}"),
+            );
+            return Err(error);
+        }
+    };
+    validate_managed_version_for_install(&staged_instance, Some(details))?;
+
+    instances::set_instance_status(&app, &instance_id, instances::InstanceStatus::Installing)?;
+    match instances::get_instances(app.clone()) {
+        Ok(updated_instances) => {
+            if let Err(error) = app.emit("managed-minecraft-versions-updated", updated_instances) {
+                eprintln!("Unable to publish managed Minecraft update state: {error}");
+            }
+        }
+        Err(error) => {
+            let _ = instances::set_instance_status(
+                &app,
+                &instance_id,
+                instances::InstanceStatus::Ready,
+            );
+            return Err(error);
+        }
+    }
+    let result = install_inner(&app, &staged_instance, cancellation, false).await;
+    match result {
+        Ok(()) => {
+            if let Err(error) = instances::finish_managed_update(
+                &app,
+                &instance_id,
+                instance.version_policy,
+                &target_version,
+                Ok(()),
+            ) {
+                let _ = instances::set_instance_status(
+                    &app,
+                    &instance_id,
+                    instances::InstanceStatus::Ready,
+                );
+                return Err(error);
+            }
+            Ok(())
+        }
+        Err(error) => {
+            if let Err(finalize_error) = instances::finish_managed_update(
+                &app,
+                &instance_id,
+                instance.version_policy,
+                &target_version,
+                Err("Automatic Minecraft update failed. The previous installation remains available."),
+            ) {
+                let _ = instances::set_instance_status(
+                    &app,
+                    &instance_id,
+                    instances::InstanceStatus::Ready,
+                );
+                return Err(format!(
+                    "Minecraft update failed ({error}) and its recovery state could not be saved ({finalize_error})."
+                ));
+            }
+            eprintln!("Managed Minecraft update failed for {instance_id}: {error}");
+            Err(error)
+        }
+    }
 }
 
 fn validate_managed_version_for_install(
@@ -808,12 +1090,14 @@ fn validate_managed_version_for_install(
 #[cfg(test)]
 mod tests {
     use super::{
-        extract_native_archives, library_is_allowed, merge_loader_profile, safe_relative_path,
-        validate_managed_version_for_install, validate_sha1,
+        extract_native_archives, library_is_allowed, managed_version_type, merge_loader_profile,
+        safe_relative_path, validate_managed_version_for_install, validate_sha1,
+        verify_installed_managed_version,
     };
     use crate::instances::{Instance, MinecraftVersionPolicy};
     use crate::minecraft::MinecraftVersionDetails;
     use serde_json::json;
+    use sha1::Digest;
     use std::io::Write;
 
     fn managed_test_instance(policy: MinecraftVersionPolicy, resolved: bool) -> Instance {
@@ -874,6 +1158,21 @@ mod tests {
     }
 
     #[test]
+    fn managed_version_type_rejects_identity_policy_mismatch() {
+        let mut instance = serde_json::to_value(managed_test_instance(
+            MinecraftVersionPolicy::LatestSnapshot,
+            true,
+        ))
+        .unwrap();
+        instance["managedInstance"] = json!("latest_release");
+        let instance: Instance = serde_json::from_value(instance).unwrap();
+
+        assert!(managed_version_type(&instance)
+            .unwrap_err()
+            .contains("Only managed Vanilla instances"));
+    }
+
+    #[test]
     fn rejects_library_paths_that_escape_the_cache() {
         for path in [
             "../outside.jar",
@@ -888,6 +1187,48 @@ mod tests {
     fn accepts_only_well_formed_sha1_hashes() {
         assert!(validate_sha1(&"a".repeat(40)).is_ok());
         assert!(validate_sha1("bad-hash").is_err());
+    }
+
+    #[test]
+    fn managed_install_verification_checks_client_hash_and_version_type() {
+        let root = std::env::temp_dir().join(format!("fable-managed-{}", uuid::Uuid::new_v4()));
+        let version = "1.21.4";
+        let version_directory = root.join("versions").join(version);
+        std::fs::create_dir_all(&version_directory).unwrap();
+        let client = b"verified Minecraft client";
+        let hash = format!("{:x}", sha1::Sha1::digest(client));
+        std::fs::write(version_directory.join(format!("{version}.jar")), client).unwrap();
+        std::fs::write(
+            version_directory.join(format!("{version}.json")),
+            serde_json::to_vec(&json!({
+                "id":version,
+                "type":"release",
+                "assetIndex":{
+                    "id":"test-assets",
+                    "sha1":hash,
+                    "size":1,
+                    "url":"https://piston-meta.mojang.com/assets.json"
+                },
+                "downloads":{"client":{
+                    "sha1":hash,
+                    "size":client.len(),
+                    "url":"https://launcher.mojang.com/client.jar"
+                }},
+                "libraries":[]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        assert!(verify_installed_managed_version(&root, version, "release", None).is_ok());
+        assert!(verify_installed_managed_version(&root, version, "snapshot", None).is_err());
+        std::fs::write(
+            version_directory.join(format!("{version}.jar")),
+            b"modified client",
+        )
+        .unwrap();
+        assert!(verify_installed_managed_version(&root, version, "release", None).is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

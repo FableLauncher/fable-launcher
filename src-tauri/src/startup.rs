@@ -221,10 +221,25 @@ pub async fn validate_startup(
         eprintln!("Startup validation task failed: {error}");
         StartupFailure::instance_metadata()
     })??;
-    match instances::refresh_managed_minecraft_versions(updater_app.clone()).await {
-        Ok(instances) => report.instances = instances,
-        Err(error) => eprintln!("Managed Minecraft version refresh failed during startup: {error}"),
-    }
+    let minecraft_refresh_app = updater_app.clone();
+    tauri::async_runtime::spawn(async move {
+        match instances::refresh_managed_minecraft_versions_at_startup(
+            minecraft_refresh_app.clone(),
+        )
+        .await
+        {
+            Ok(instances) => {
+                if let Err(error) =
+                    minecraft_refresh_app.emit("managed-minecraft-versions-updated", instances)
+                {
+                    eprintln!("Unable to publish refreshed managed Minecraft versions: {error}");
+                }
+            }
+            Err(error) => {
+                eprintln!("Background Minecraft version refresh failed: {error}");
+            }
+        }
+    });
     if report.account_state_error.is_none() {
         emit_progress(&updater_app, &attempt_id, "checkingAccounts", 94)?;
         match tokio::time::timeout(

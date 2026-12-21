@@ -1,6 +1,6 @@
 {
   "productName": "Fable Launcher",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "identifier": "com.fablelauncher.app",
   "build": {
     "beforeDevCommand": "npm run dev",

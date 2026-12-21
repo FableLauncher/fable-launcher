@@ -87,11 +87,13 @@ async fn get_loader_minecraft_versions(
     include_snapshots: bool,
     refresh: Option<bool>,
 ) -> Result<Vec<minecraft::MinecraftVersion>, String> {
-    let minecraft_versions = minecraft::get_versions(&app, include_snapshots).await?;
+    let force_refresh = refresh.unwrap_or(false);
+    let minecraft_versions =
+        minecraft::get_versions_with_refresh(&app, include_snapshots, force_refresh).await?;
     loaders::LoaderService::compatible_minecraft_versions(
         &minecraft_versions,
         loader,
-        refresh.unwrap_or(false),
+        force_refresh,
     )
     .await
 }
@@ -205,6 +207,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             app.manage(install_mutex::InstallMutex::acquire()?);
+            app.manage(minecraft::ManifestRequestCoordinator::default());
             app.manage(discord_presence::PresenceManager::new(app.handle().clone()));
             app.manage(tray::TrayManager::initialize(app.handle()));
             let analytics_enabled = match settings::read_launcher_config(app.handle()) {
@@ -272,6 +275,7 @@ pub fn run() {
             instances::list_instance_files,
             instances::worlds::delete_instance_world,
             instances::worlds::export_instance_world,
+            instances::worlds::get_snapshot_world_backup_directory,
             instances::worlds::import_instance_world,
             instances::remove_instance_mod,
             instances::install_local_mods,

@@ -566,6 +566,17 @@ fn write_archive(
         .start_file(format!("{ARCHIVE_PREFIX}metadata.json"), options)
         .map_err(|error| error.to_string())?;
     let mut metadata = serde_json::to_value(instance).map_err(|error| error.to_string())?;
+    if let Some(object) = metadata.as_object_mut() {
+        for field in [
+            "versionUpdateErrorCode",
+            "managedTargetVersion",
+            "managedTargetUsedSnapshotFallback",
+            "verifiedMinecraftVersion",
+            "snapshotWorldsBackedUpFor",
+        ] {
+            object.remove(field);
+        }
+    }
     if let (Some(version), Some(object)) = (pack_version, metadata.as_object_mut()) {
         object.insert(
             "packVersion".to_string(),
@@ -1045,7 +1056,7 @@ mod tests {
     };
     use crate::instances::{Instance, InstanceSettings, InstanceStatus};
     use std::fs::{self, File};
-    use std::io::Write;
+    use std::io::{Read, Write};
     use std::path::{Path, PathBuf};
     use zip::write::SimpleFileOptions;
     use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -1058,6 +1069,11 @@ mod tests {
             version_policy: crate::instances::MinecraftVersionPolicy::Pinned,
             managed_instance: None,
             version_resolved: true,
+            version_update_error_code: None,
+            managed_target_version: None,
+            managed_target_used_snapshot_fallback: false,
+            verified_minecraft_version: None,
+            snapshot_worlds_backed_up_for: None,
             version_update_error: None,
             loader: super::super::model::MinecraftLoader::Fabric,
             loader_version: Some("0.16.14".to_string()),
@@ -1155,7 +1171,13 @@ mod tests {
         fs::write(game_root.join("not-selected.txt"), b"excluded").unwrap();
         fs::create_dir(game_root.join("empty-export")).unwrap();
         let canonical_game_root = fs::canonicalize(&game_root).unwrap();
-        let instance = sample_instance();
+        let mut instance = sample_instance();
+        instance.managed_target_version = Some("1.22".to_string());
+        instance.managed_target_used_snapshot_fallback = true;
+        instance.verified_minecraft_version = Some("1.21.8".to_string());
+        instance.snapshot_worlds_backed_up_for = Some("1.21.8".to_string());
+        instance.version_update_error_code =
+            Some(crate::instances::ManagedVersionWarning::AutomaticUpdateFailed);
         let selection = selected_export_files(
             &canonical_game_root,
             &["options.txt".to_string(), "empty-export".to_string()],
@@ -1181,6 +1203,21 @@ mod tests {
         assert_eq!(preview.files, 1);
         assert_eq!(preview.total_bytes, 9);
         let mut exported = ZipArchive::new(File::open(&archive_path).unwrap()).unwrap();
+        {
+            let mut metadata_entry = exported.by_name("fable-instance/metadata.json").unwrap();
+            let mut metadata_bytes = Vec::new();
+            metadata_entry.read_to_end(&mut metadata_bytes).unwrap();
+            let metadata: serde_json::Value = serde_json::from_slice(&metadata_bytes).unwrap();
+            for field in [
+                "versionUpdateErrorCode",
+                "managedTargetVersion",
+                "managedTargetUsedSnapshotFallback",
+                "verifiedMinecraftVersion",
+                "snapshotWorldsBackedUpFor",
+            ] {
+                assert!(metadata.get(field).is_none(), "unexpected exported {field}");
+            }
+        }
         assert!(exported.by_name("fable-instance/game/options.txt").is_ok());
         assert!(exported
             .by_name("fable-instance/game/not-selected.txt")

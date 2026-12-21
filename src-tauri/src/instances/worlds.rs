@@ -1,11 +1,12 @@
 // Copyright 2026 Wisp Studios
 // SPDX-License-Identifier: Apache-2.0
 
+use super::model::ManagedInstanceKind;
 use super::{storage, InstanceStatus};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use uuid::Uuid;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -139,6 +140,188 @@ fn copy_directory(source: &Path, destination: &Path) -> Result<(usize, u64), Str
         }
     }
     Ok((files, total))
+}
+
+pub(crate) fn backup_snapshot_worlds_before_launch(
+    app: &AppHandle,
+    instance_id: &str,
+    version: &str,
+) -> Result<(), String> {
+    let instance = storage::get_instance(app, instance_id)?;
+    if instance.managed_instance != Some(ManagedInstanceKind::LatestSnapshot)
+        || instance.minecraft_version != version
+    {
+        return Ok(());
+    }
+    if instance.status != InstanceStatus::Ready {
+        return Err(
+            "The snapshot installation is not verified, so its worlds cannot be opened safely."
+                .to_string(),
+        );
+    }
+    if instance.verified_minecraft_version.as_deref() != Some(version) {
+        crate::minecraft::verify_managed_installation_sync(&instance)?;
+        super::mark_instance_install_verified(app, instance_id)?;
+    }
+    if instance.snapshot_worlds_backed_up_for.as_deref() == Some(version) {
+        return Ok(());
+    }
+    if crate::minecraft::get_running_instances()
+        .iter()
+        .any(|running| running.instance_id == instance_id)
+    {
+        return Err("Stop Minecraft before backing up snapshot worlds.".to_string());
+    }
+
+    crate::minecraft::safe_version_identifier(version)?;
+    let game_root = PathBuf::from(&instance.game_directory)
+        .canonicalize()
+        .map_err(|_| "The snapshot game directory is unavailable.".to_string())?;
+    let saves = game_root.join("saves");
+    match fs::symlink_metadata(&saves) {
+        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+            return Err("The snapshot saves directory is not a safe directory.".to_string());
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return super::mark_snapshot_worlds_backed_up(app, instance_id, version);
+        }
+        Err(_) => return Err("Unable to access the snapshot saves directory.".to_string()),
+    }
+    let saves = saves
+        .canonicalize()
+        .map_err(|_| "Unable to verify the snapshot saves directory.".to_string())?;
+    if !saves.starts_with(&game_root) {
+        return Err("The snapshot saves directory is outside this instance.".to_string());
+    }
+
+    let data_directory = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?;
+    let backup_root = snapshot_world_backup_directory(&data_directory, instance_id);
+    fs::create_dir_all(&backup_root)
+        .map_err(|_| "Unable to create a safe snapshot world backup location.".to_string())?;
+    let backup_name = format!("{version}-{}", Uuid::new_v4());
+    let temporary = backup_root.join(format!(".{backup_name}.tmp"));
+    let destination = backup_root.join(&backup_name);
+    fs::create_dir(&temporary)
+        .map_err(|_| "Unable to prepare a snapshot world backup.".to_string())?;
+    let result = copy_snapshot_worlds(&saves, &temporary);
+    let has_worlds = match result {
+        Ok(has_worlds) => has_worlds,
+        Err(error) => {
+            let _ = fs::remove_dir_all(&temporary);
+            return Err(error);
+        }
+    };
+    if !has_worlds {
+        fs::remove_dir(&temporary)
+            .map_err(|_| "Unable to clean up an empty snapshot world backup.".to_string())?;
+        return super::mark_snapshot_worlds_backed_up(app, instance_id, version);
+    }
+    let result = if destination.exists() {
+        Err("A snapshot world backup already exists at its destination.".to_string())
+    } else {
+        fs::rename(&temporary, &destination)
+            .map_err(|_| "Unable to safely finalize the snapshot world backup.".to_string())
+    };
+    if let Err(error) = result {
+        let _ = fs::remove_dir_all(&temporary);
+        return Err(error);
+    }
+    super::mark_snapshot_worlds_backed_up(app, instance_id, version)
+}
+
+fn snapshot_world_backup_directory(data_directory: &Path, instance_id: &str) -> PathBuf {
+    data_directory.join("world-backups").join(instance_id)
+}
+
+#[tauri::command]
+pub fn get_snapshot_world_backup_directory(
+    app: AppHandle,
+    instance_id: String,
+) -> Result<String, String> {
+    let instance = storage::get_instance(&app, &instance_id)?;
+    if instance.managed_instance != Some(ManagedInstanceKind::LatestSnapshot) {
+        return Err(
+            "World backup locations are only available for the managed snapshot instance."
+                .to_string(),
+        );
+    }
+    let directory = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?;
+    Ok(snapshot_world_backup_directory(&directory, &instance_id)
+        .to_string_lossy()
+        .into_owned())
+}
+
+fn copy_snapshot_worlds(saves: &Path, destination: &Path) -> Result<bool, String> {
+    let saves = saves
+        .canonicalize()
+        .map_err(|_| "Unable to verify the snapshot saves directory.".to_string())?;
+    let mut worlds = Vec::new();
+    let mut total_files = 0usize;
+    let mut total_bytes = 0u64;
+    for entry in fs::read_dir(&saves)
+        .map_err(|_| "Unable to read snapshot worlds before backing them up.".to_string())?
+    {
+        let entry = entry
+            .map_err(|_| "Unable to inspect a snapshot world before backing it up.".to_string())?;
+        let source = entry.path();
+        let metadata = fs::symlink_metadata(&source)
+            .map_err(|_| "Unable to inspect a snapshot world before backing it up.".to_string())?;
+        if metadata.file_type().is_symlink() {
+            return Err(
+                "Snapshot worlds containing symbolic links cannot be backed up safely.".to_string(),
+            );
+        }
+        if !metadata.is_dir() {
+            continue;
+        }
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| "A snapshot world has an unsupported folder name.".to_string())?;
+        validate_world_name(&name)?;
+        let source = source
+            .canonicalize()
+            .map_err(|_| "Unable to access a snapshot world before backing it up.".to_string())?;
+        if !source.starts_with(&saves) {
+            return Err("A snapshot world is outside this instance.".to_string());
+        }
+        let files = world_files(&source)?;
+        let world_bytes = files.iter().map(|(_, size)| *size).sum::<u64>();
+        total_files = total_files.saturating_add(files.len());
+        total_bytes = total_bytes.saturating_add(world_bytes);
+        if total_files > MAX_WORLD_FILES || total_bytes > MAX_WORLD_BYTES {
+            return Err("Snapshot worlds exceed the safe backup size limits.".to_string());
+        }
+        worlds.push((name, source, files.len(), world_bytes));
+    }
+    if worlds.is_empty() {
+        return Ok(false);
+    }
+
+    let backup_saves = destination.join("saves");
+    fs::create_dir(&backup_saves)
+        .map_err(|_| "Unable to prepare a snapshot world backup.".to_string())?;
+    for (name, source, expected_files, expected_bytes) in worlds {
+        let world_destination = backup_saves.join(name);
+        let (copied_files, copied_bytes) = copy_directory(&source, &world_destination)?;
+        let verified_files = world_files(&world_destination)?;
+        let verified_bytes = verified_files.iter().map(|(_, size)| *size).sum::<u64>();
+        if copied_files != expected_files
+            || copied_bytes != expected_bytes
+            || verified_files.len() != expected_files
+            || verified_bytes != expected_bytes
+        {
+            return Err("A snapshot world backup could not be verified.".to_string());
+        }
+    }
+    Ok(true)
 }
 
 fn world_files(root: &Path) -> Result<Vec<(PathBuf, u64)>, String> {
@@ -395,4 +578,52 @@ pub fn import_instance_world(
         "Unable to place the imported world in this instance.".to_string()
     })?;
     Ok(world_name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::copy_snapshot_worlds;
+    use std::fs;
+    use uuid::Uuid;
+
+    #[test]
+    fn snapshot_world_backup_copies_world_data_without_overwriting_existing_backup() {
+        let root = std::env::temp_dir().join(format!("fable-world-backup-{}", Uuid::new_v4()));
+        let saves = root.join("source");
+        let backup = root.join("backup");
+        let world = saves.join("World");
+        fs::create_dir_all(world.join("region")).unwrap();
+        fs::write(world.join("level.dat"), b"level data").unwrap();
+        fs::write(world.join("region/r.0.0.mca"), b"region data").unwrap();
+        fs::create_dir(&backup).unwrap();
+
+        assert!(copy_snapshot_worlds(&saves, &backup).unwrap());
+        assert_eq!(
+            fs::read(backup.join("saves/World/level.dat")).unwrap(),
+            b"level data"
+        );
+        assert_eq!(
+            fs::read(backup.join("saves/World/region/r.0.0.mca")).unwrap(),
+            b"region data"
+        );
+        assert!(copy_snapshot_worlds(&saves, &backup).is_err());
+        assert_eq!(
+            fs::read(backup.join("saves/World/level.dat")).unwrap(),
+            b"level data"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn snapshot_world_backup_accepts_empty_saves_without_creating_data() {
+        let root = std::env::temp_dir().join(format!("fable-world-backup-{}", Uuid::new_v4()));
+        let saves = root.join("source");
+        let backup = root.join("backup");
+        fs::create_dir_all(&saves).unwrap();
+        fs::create_dir(&backup).unwrap();
+
+        assert!(!copy_snapshot_worlds(&saves, &backup).unwrap());
+        assert!(!backup.join("saves").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
 }

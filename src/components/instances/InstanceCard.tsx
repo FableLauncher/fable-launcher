@@ -41,8 +41,24 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
   const versionPolicyLabel = instance.versionPolicy === "latest_release"
     ? t("card.followingLatestRelease")
     : instance.versionPolicy === "latest_snapshot" ? t("card.followingLatestSnapshot") : null;
-  const versionWarning = instance.versionUpdateError
-    ?? (versionPolicyLabel && !instance.versionResolved ? t("card.waitingForOfficialVersion") : null);
+  const versionWarning = instance.versionUpdateErrorCode
+    ? (() => {
+        switch (instance.versionUpdateErrorCode) {
+          case "check_failed": return t("card.versionWarnings.check_failed");
+          case "latest_release_unavailable": return t("card.versionWarnings.latest_release_unavailable");
+          case "latest_snapshot_unavailable": return t("card.versionWarnings.latest_snapshot_unavailable");
+          case "candidate_unverified": return t("card.versionWarnings.candidate_unverified");
+          case "update_waiting": return t("card.versionWarnings.update_waiting");
+          case "target_older": return t("card.versionWarnings.target_older");
+          case "comparison_unavailable": return t("card.versionWarnings.comparison_unavailable");
+          case "installation_unverified": return t("card.versionWarnings.installation_unverified");
+          case "automatic_update_failed": return t("card.versionWarnings.automatic_update_failed");
+          case "cached_metadata_stale": return t("card.versionWarnings.cached_metadata_stale");
+        }
+      })()
+    : instance.versionUpdateError
+        ? t("card.versionWarnings.check_failed")
+        : null;
   const statusClass = running ? "running" : launching || stopping || installing ? "busy" : launchFailed || instance.status === "failed" ? "failed" : "ready";
   const action = running ? onStop : installed ? onPlay : onInstall;
   const managedVersionUnresolved = instance.versionPolicy !== "pinned" && !instance.versionResolved;
@@ -52,7 +68,11 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
   const openDetails = () => onOpenDetails?.(instance.id);
   const stopCardClick = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => event.stopPropagation();
   const lastPlayed = instance.lastPlayed ? new Date(instance.lastPlayed * 1000).toLocaleDateString() : t("card.neverPlayed");
-  const displayedVersion = instance.minecraftVersion || t("card.checkingVersion");
+  const isCheckingVersion = !instance.minecraftVersion && !instance.versionResolved && !instance.versionUpdateError;
+  const displayedVersion = instance.minecraftVersion || t(isCheckingVersion ? "card.checkingVersion" : "card.versionUnavailable");
+  const managedTargetLabel = instance.managedTargetVersion
+    ? t(installing ? "card.updatingTo" : "card.updateAvailableTo", { version: instance.managedTargetVersion })
+    : null;
 
   if (libraryTile) {
     return (
@@ -97,6 +117,7 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
           <strong title={instance.name}>{instance.name}</strong>
           <span className="library-instance-meta">{loaderLabels[instance.loader]} {displayedVersion}</span>
           {versionPolicyLabel ? <small className="library-instance-version-policy">{versionPolicyLabel}</small> : null}
+          {managedTargetLabel ? <small className="instance-card-update-target">{managedTargetLabel}</small> : null}
           {versionWarning ? <small className="library-instance-version-warning" role="status" title={versionWarning}>{versionWarning}</small> : null}
           <div className="library-instance-status-row">
             <span className={`library-instance-state ${statusClass}`}><i aria-hidden="true" />{visibleStatus}</span>
@@ -131,6 +152,8 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
           <div>
             <strong>{instance.name}</strong>
             <span>{t("card.minecraft")} {displayedVersion} · {loaderLabels[instance.loader]}</span>
+            {managedTargetLabel ? <small className="instance-card-update-target">{managedTargetLabel}</small> : null}
+            {versionWarning ? <small className="instance-card-version-warning" role="status">{versionWarning}</small> : null}
           </div>
           <span className={`instance-state ${statusClass}`}>{visibleStatus}</span>
           <small>{lastPlayed}</small>
@@ -184,6 +207,8 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
               <h4>{instance.name}</h4>
               {instance.modpackInstall?.projectTitle ? <small className="instance-card-original-title" title={instance.modpackInstall.projectTitle}>{instance.modpackInstall.projectTitle}</small> : null}
               <span>{t("card.minecraft")} {displayedVersion}</span>
+              {managedTargetLabel ? <small className="instance-card-update-target">{managedTargetLabel}</small> : null}
+              {versionWarning ? <small className="instance-card-version-warning" role="status">{versionWarning}</small> : null}
             </div>
           </div>
         </div>

@@ -9,8 +9,8 @@ mod storage;
 pub mod worlds;
 
 pub use model::{
-    validate_settings, Instance, InstanceSettings, InstanceStatus, LoaderVersion, MinecraftLoader,
-    MinecraftVersionPolicy, ModpackInstallInfo,
+    validate_settings, Instance, InstanceSettings, InstanceStatus, LoaderVersion,
+    ManagedVersionWarning, MinecraftLoader, MinecraftVersionPolicy, ModpackInstallInfo,
 };
 use serde::Serialize;
 use std::fs;
@@ -61,15 +61,60 @@ pub(crate) fn validate_instance_exists(app: &AppHandle, id: &str) -> Result<(), 
     storage::get_instance(app, id).map(|_| ())
 }
 
+pub(crate) fn mark_instance_install_verified(
+    app: &AppHandle,
+    id: &str,
+) -> Result<Instance, String> {
+    storage::mark_instance_install_verified(app, id)
+}
+
+pub(crate) fn finish_managed_update(
+    app: &AppHandle,
+    id: &str,
+    policy: MinecraftVersionPolicy,
+    target_version: &str,
+    result: Result<(), &str>,
+) -> Result<Instance, String> {
+    storage::finish_managed_update(app, id, policy, target_version, result)
+}
+
+pub(crate) fn mark_snapshot_worlds_backed_up(
+    app: &AppHandle,
+    id: &str,
+    version: &str,
+) -> Result<(), String> {
+    storage::mark_snapshot_worlds_backed_up(app, id, version)
+}
+
 #[tauri::command]
 pub async fn refresh_managed_minecraft_versions(app: AppHandle) -> Result<Vec<Instance>, String> {
-    let latest = match crate::minecraft::get_latest_managed_versions(&app).await {
+    refresh_managed_versions_with_policy(app, false).await
+}
+
+pub(crate) async fn refresh_managed_minecraft_versions_at_startup(
+    app: AppHandle,
+) -> Result<Vec<Instance>, String> {
+    refresh_managed_versions_with_policy(app, true).await
+}
+
+async fn refresh_managed_versions_with_policy(
+    app: AppHandle,
+    startup_refresh: bool,
+) -> Result<Vec<Instance>, String> {
+    let latest_result = if startup_refresh {
+        crate::minecraft::get_latest_managed_versions_at_startup(&app).await
+    } else {
+        crate::minecraft::get_latest_managed_versions(&app).await
+    };
+    let latest = match latest_result {
         Ok(latest) => latest,
         Err(error) => {
             eprintln!("Unable to resolve managed Minecraft versions: {error}");
             let instances = storage::load_instances(&app)?;
             for instance in instances.iter().filter(|instance| {
-                instance.version_policy != MinecraftVersionPolicy::Pinned
+                instance.managed_instance.map(|kind| kind.version_policy())
+                    == Some(instance.version_policy)
+                    && instance.version_policy != MinecraftVersionPolicy::Pinned
                     && instance.loader.is_vanilla()
             }) {
                 storage::update_managed_version_state(
@@ -79,24 +124,82 @@ pub async fn refresh_managed_minecraft_versions(app: AppHandle) -> Result<Vec<In
                     None,
                     None,
                     Some("Unable to check for Minecraft version updates. Keeping the current version.".to_string()),
+                    Some(ManagedVersionWarning::CheckFailed),
+                    None,
                 )?;
             }
             return storage::load_instances(&app);
         }
     };
-
+    let instances = storage::load_instances(&app)?;
+    if latest.snapshot_used_fallback {
+        let fallback_already_reported = latest.snapshot.as_ref().ok().is_some_and(|target| {
+            instances.iter().any(|instance| {
+                instance.managed_instance == Some(model::ManagedInstanceKind::LatestSnapshot)
+                    && instance.version_policy == MinecraftVersionPolicy::LatestSnapshot
+                    && instance.managed_target_version.as_deref() == Some(target.id.as_str())
+                    && instance.managed_target_used_snapshot_fallback
+            })
+        });
+        if !fallback_already_reported {
+            if let Ok(target) = &latest.snapshot {
+                eprintln!(
+                    "Resolved managed snapshot target {} using the timestamp-ordered fallback.",
+                    target.id
+                );
+            }
+        }
+    }
     let running: std::collections::HashSet<String> = crate::minecraft::get_running_instances()
         .into_iter()
         .map(|instance| instance.instance_id)
         .collect();
-    let instances = storage::load_instances(&app)?;
     for instance in instances.iter().filter(|instance| {
-        instance.version_policy != MinecraftVersionPolicy::Pinned && instance.loader.is_vanilla()
+        instance.version_policy != MinecraftVersionPolicy::Pinned
+            && instance.loader.is_vanilla()
+            && instance.managed_instance.map(|kind| kind.version_policy())
+                == Some(instance.version_policy)
     }) {
-        let candidate = match instance.version_policy {
-            MinecraftVersionPolicy::LatestRelease => &latest.release,
-            MinecraftVersionPolicy::LatestSnapshot => &latest.snapshot,
-            MinecraftVersionPolicy::Pinned => continue,
+        let candidate = match crate::minecraft::managed_version_for_policy(
+            &latest,
+            instance.version_policy,
+        ) {
+            Ok(candidate) => candidate,
+            Err(error) => {
+                eprintln!(
+                    "Unable to resolve {:?} Minecraft version for managed instance {}: {error}",
+                    instance.version_policy, instance.id
+                );
+                let warning = match instance.version_policy {
+                    MinecraftVersionPolicy::LatestRelease => {
+                        "The latest stable Minecraft version is unavailable. Keeping the current version."
+                    }
+                    MinecraftVersionPolicy::LatestSnapshot => {
+                        "The latest Minecraft snapshot is unavailable. Keeping the current version."
+                    }
+                    MinecraftVersionPolicy::Pinned => continue,
+                };
+                let warning_code = match instance.version_policy {
+                    MinecraftVersionPolicy::LatestRelease => {
+                        ManagedVersionWarning::LatestReleaseUnavailable
+                    }
+                    MinecraftVersionPolicy::LatestSnapshot => {
+                        ManagedVersionWarning::LatestSnapshotUnavailable
+                    }
+                    MinecraftVersionPolicy::Pinned => continue,
+                };
+                storage::update_managed_version_state(
+                    &app,
+                    &instance.id,
+                    instance.version_policy,
+                    None,
+                    None,
+                    Some(warning.to_string()),
+                    Some(warning_code),
+                    None,
+                )?;
+                continue;
+            }
         };
         let busy = running.contains(&instance.id)
             || instance.status == InstanceStatus::Installing
@@ -122,36 +225,155 @@ pub async fn refresh_managed_minecraft_versions(app: AppHandle) -> Result<Vec<In
                     }
                 }
             };
-        let selected_version =
-            if candidate_is_valid && !busy && candidate.id != instance.minecraft_version {
-                Some(candidate.id.as_str())
-            } else {
-                None
-            };
-        let resolved_state = if candidate_is_valid && !busy {
-            Some(true)
-        } else {
-            None
-        };
-        let warning =
-            if busy && (candidate.id != instance.minecraft_version || !instance.version_resolved) {
-                Some("A Minecraft update is waiting until this instance is idle.".to_string())
-            } else if !candidate_is_valid {
-                Some(
+        let mut selected_version = None;
+        let mut resolved_state = None;
+        let mut warning;
+        let mut warning_code;
+        let mut should_auto_install = false;
+        if !candidate_is_valid {
+            warning = Some(
                 "The latest Minecraft version could not be verified. Keeping the current version."
                     .to_string(),
-            )
+            );
+            warning_code = Some(ManagedVersionWarning::CandidateUnverified);
+        } else {
+            resolved_state = Some(true);
+            if busy {
+                if !instance.minecraft_version.is_empty()
+                    && candidate.id != instance.minecraft_version
+                    && latest.is_version_newer_than(candidate, &instance.minecraft_version)
+                        == Some(false)
+                {
+                    selected_version = Some(instance.minecraft_version.as_str());
+                    warning = Some(
+                        "The verified managed target is older than this installation. Keeping the current version."
+                            .to_string(),
+                    );
+                    warning_code = Some(ManagedVersionWarning::TargetOlder);
+                } else {
+                    selected_version = Some(candidate.id.as_str());
+                    warning = Some(
+                        "A Minecraft update is waiting until this instance is idle.".to_string(),
+                    );
+                    warning_code = Some(ManagedVersionWarning::UpdateWaiting);
+                }
+            } else if instance.minecraft_version.is_empty()
+                || instance.status == InstanceStatus::NotInstalled
+                || candidate.id == instance.minecraft_version
+            {
+                selected_version = Some(candidate.id.as_str());
+                warning = latest.warning.clone();
+                warning_code = latest
+                    .warning
+                    .as_ref()
+                    .map(|_| ManagedVersionWarning::CachedMetadataStale);
             } else {
-                latest.warning.clone()
-            };
-        storage::update_managed_version_state(
+                match latest.is_version_newer_than(candidate, &instance.minecraft_version) {
+                    Some(false) => {
+                        selected_version = Some(instance.minecraft_version.as_str());
+                        warning = Some(match instance.version_policy {
+                            MinecraftVersionPolicy::LatestSnapshot => {
+                                "The verified snapshot target is older than this installation. Keeping the current version.".to_string()
+                            }
+                            _ => {
+                                "The verified release target is older than this installation. Keeping the current version.".to_string()
+                            }
+                        });
+                        warning_code = Some(ManagedVersionWarning::TargetOlder);
+                    }
+                    None => {
+                        selected_version = Some(candidate.id.as_str());
+                        warning = Some(
+                            "Unable to compare Minecraft version timestamps safely. Keeping the current version."
+                                .to_string(),
+                        );
+                        warning_code = Some(ManagedVersionWarning::ComparisonUnavailable);
+                    }
+                    Some(true) => {
+                        selected_version = Some(candidate.id.as_str());
+                        warning = latest.warning.clone();
+                        warning_code = latest
+                            .warning
+                            .as_ref()
+                            .map(|_| ManagedVersionWarning::CachedMetadataStale);
+                        if instance.status == InstanceStatus::Ready {
+                            match crate::minecraft::verify_managed_installation(&app, &instance)
+                                .await
+                            {
+                                Ok(()) => {
+                                    if instance.verified_minecraft_version.as_deref()
+                                        != Some(instance.minecraft_version.as_str())
+                                    {
+                                        storage::mark_instance_install_verified(
+                                            &app,
+                                            &instance.id,
+                                        )?;
+                                    }
+                                    should_auto_install = true;
+                                }
+                                Err(error) => {
+                                    eprintln!(
+                                        "Existing managed Minecraft installation {} could not be verified: {error}",
+                                        instance.id
+                                    );
+                                    warning = Some(
+                                        "The current Minecraft installation could not be verified. It was preserved without automatic updating."
+                                            .to_string(),
+                                    );
+                                    warning_code =
+                                        Some(ManagedVersionWarning::InstallationUnverified);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let resolved_instance = storage::update_managed_version_state(
             &app,
             &instance.id,
             instance.version_policy,
             selected_version,
             resolved_state,
             warning,
+            warning_code,
+            (instance.version_policy == MinecraftVersionPolicy::LatestSnapshot)
+                .then_some(latest.snapshot_used_fallback),
         )?;
+        if should_auto_install {
+            if let Some(target_instance) = resolved_instance {
+                match crate::minecraft::install_managed_version_update(
+                    app.clone(),
+                    target_instance.id.clone(),
+                    candidate.id.clone(),
+                )
+                .await
+                {
+                    Ok(()) => {}
+                    Err(error) => {
+                        eprintln!(
+                            "Automatic managed Minecraft update failed for {}: {error}",
+                            target_instance.id
+                        );
+                        storage::update_managed_version_state(
+                            &app,
+                            &target_instance.id,
+                            instance.version_policy,
+                            None,
+                            None,
+                            Some(
+                                "Automatic Minecraft update failed. The installed version was preserved."
+                                    .to_string(),
+                            ),
+                            Some(ManagedVersionWarning::AutomaticUpdateFailed),
+                            (instance.version_policy
+                                == MinecraftVersionPolicy::LatestSnapshot)
+                                .then_some(latest.snapshot_used_fallback),
+                        )?;
+                    }
+                }
+            }
+        }
     }
     storage::load_instances(&app)
 }

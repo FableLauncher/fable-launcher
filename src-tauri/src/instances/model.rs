@@ -17,6 +17,16 @@ pub struct Instance {
     #[serde(default)]
     pub version_resolved: bool,
     #[serde(default)]
+    pub version_update_error_code: Option<ManagedVersionWarning>,
+    #[serde(default)]
+    pub managed_target_version: Option<String>,
+    #[serde(default)]
+    pub managed_target_used_snapshot_fallback: bool,
+    #[serde(default)]
+    pub verified_minecraft_version: Option<String>,
+    #[serde(default)]
+    pub snapshot_worlds_backed_up_for: Option<String>,
+    #[serde(default)]
     pub version_update_error: Option<String>,
     #[serde(default)]
     pub loader: MinecraftLoader,
@@ -49,6 +59,21 @@ pub enum MinecraftVersionPolicy {
     LatestSnapshot,
     #[default]
     Pinned,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ManagedVersionWarning {
+    CheckFailed,
+    LatestReleaseUnavailable,
+    LatestSnapshotUnavailable,
+    CandidateUnverified,
+    UpdateWaiting,
+    TargetOlder,
+    ComparisonUnavailable,
+    InstallationUnverified,
+    AutomaticUpdateFailed,
+    CachedMetadataStale,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

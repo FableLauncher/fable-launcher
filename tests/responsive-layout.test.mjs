@@ -26,3 +26,11 @@ test("all skin workspaces use the Browse preview grid at desktop and responsive 
   assert.ok(mobileRule, "the shared mobile workspace rule exists");
   assert.match(mobileRule, /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 });
+
+test("instance Browse back navigation uses a secondary button above the heading", async () => {
+  const browse = await readFile(new URL("../src/pages/Browse.tsx", import.meta.url), "utf8");
+
+  assert.match(browse, /ArrowLeft/);
+  assert.match(browse, /<div className="browse-heading">[\s\S]*instanceContext \?[\s\S]*<Button[\s\S]*variant="secondary"[\s\S]*icon=\{<ArrowLeft size=\{15\} \/\>\}[\s\S]*onClick=\{onExitInstanceContext\}/);
+  assert.doesNotMatch(browse, /className="text-button"/);
+});

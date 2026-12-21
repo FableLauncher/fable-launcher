@@ -3821,6 +3821,10 @@
   min-width: 0;
 }
 
+.app-shell[data-page="browse"] .browse-back-button {
+  margin-bottom: 8px;
+}
+
 .app-shell[data-page="browse"] .browse-header .page-kicker {
   margin: 0 0 3px;
   color: var(--accent);
