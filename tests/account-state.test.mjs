@@ -5,6 +5,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { isUsableAccount } from "../src/features/accounts/validation.ts";
+import {
+  MAX_SAVED_PROFILES,
+  canAddProfile,
+  hasReachedProfileLimit,
+} from "../src/features/accounts/profileLimit.ts";
 
 const offlineSource = readFileSync(new URL("../src-tauri/src/offline.rs", import.meta.url), "utf8");
 const authSource = readFileSync(new URL("../src-tauri/src/auth.rs", import.meta.url), "utf8");
@@ -67,6 +72,42 @@ test("offline account creation and updates initialize skins only after account p
   assert.ok(create.indexOf("write_account_state(&app, &state)?") < create.indexOf(initializeCall));
   assert.ok(update.indexOf("write_account_state(&app, &state)?") < update.indexOf("ensure_offline_skin_assignment(&app, &selected.id)"));
   assert.ok(update.indexOf("write_account_state(&app, &state)?") < update.indexOf("ensure_offline_skin_assignment(&app, &profile.id)"));
+});
+
+test("saved profile limit allows removal but blocks new profiles at and above five", () => {
+  assert.equal(MAX_SAVED_PROFILES, 5);
+  assert.equal(canAddProfile(0), true);
+  assert.equal(canAddProfile(4), true);
+  assert.equal(canAddProfile(5), false);
+  assert.equal(canAddProfile(13), false);
+  assert.equal(hasReachedProfileLimit(5), true);
+  assert.equal(hasReachedProfileLimit(13), true);
+});
+
+test("profile limit notification copy is present in every supported account locale", () => {
+  for (const locale of ["en", "es", "de", "ru", "pt-BR"]) {
+    const accountLocale = JSON.parse(readFileSync(new URL(`../src/i18n/locales/${locale}/accounts.json`, import.meta.url), "utf8"));
+    assert.ok(accountLocale.accountLimit.notification);
+  }
+});
+
+test("account add controls enforce the saved profile limit and retain excess-profile access", () => {
+  const popover = readFileSync(new URL("../src/components/layout/AccountPopover.tsx", import.meta.url), "utf8");
+  const addView = readFileSync(new URL("../src/components/layout/AddAccountView.tsx", import.meta.url), "utf8");
+  const offlineDialog = readFileSync(new URL("../src/components/layout/OfflineProfileDialog.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+
+  assert.doesNotMatch(`${popover}\n${addView}\n${offlineDialog}`, /profileCount|[0-9]\/5 profiles/);
+  assert.match(popover, /is-profile-limit/);
+  assert.match(popover, /onProfileLimitReached/);
+  assert.doesNotMatch(popover, / disabled=\{profileLimitReached/);
+  assert.match(addView, /is-profile-limit/);
+  assert.match(addView, /onProfileLimitReached/);
+  assert.doesNotMatch(addView, / disabled=\{profileLimitReached/);
+  assert.match(offlineDialog, /onProfileLimitReached/);
+  assert.doesNotMatch(offlineDialog, /disabled=\{saving \|\| profileLimitReached\}/);
+  assert.match(app, /profileLimitToastShownRef/);
+  assert.match(app, /accountLimit\.notification/);
 });
 
 test("startup and account activation restore offline skin assignments without changing Microsoft handling", () => {

@@ -1,0 +1,775 @@
+{
+  "language": "bn",
+  "entries": [
+    {
+      "term": "banchod",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "banchoo",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "behaya",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "betachele",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "birjo",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bokachoda",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bosdike",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bounsi",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chipa",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chiruni",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "choda",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodachudi",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodai",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodamu",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodapona",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodas",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "choddar",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodon",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodonkhor",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chud",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chuda",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudchis",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chude",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudi",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudon",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chut",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutcho",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutia",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutiaa",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutiyapa",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutmara",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutmarani",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutyapa",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "condom",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dhon",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dudh",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dudhmarani",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "durr",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fuckboy",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fuckgirl",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fuckni",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gaandu",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gadachoda",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gali",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gandmara",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gorbopat",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gud",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "halarput",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "harami",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haramjada",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "khanki",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "khankirchele",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kuttarbaccha",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "laoda",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "laowda",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "laura",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lavda",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lavra",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lawaura",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lawda",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lawdaaaaa",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lawra",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "maal",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "madarchod",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "magi",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "magipana",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "magirbaccha",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "nosta",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pacha",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "paknami",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "podmara",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "poj",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "randibaji",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "randikhana",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "randimarani",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "randiwala",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "rendi",
+      "language": "bn",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    }
+  ]
+}

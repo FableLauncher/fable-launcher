@@ -10,6 +10,8 @@ import type { Account } from "../../types/instance";
 import { isUsableAccount } from "../../features/accounts/validation";
 import { useMotionPresence } from "../../features/motion/useMotionPresence";
 import { ProfileAvatar } from "./ProfileAvatar";
+import { claimEscapeKeydown } from "../ui/escape";
+import { hasReachedProfileLimit } from "../../features/accounts/profileLimit";
 
 interface AccountPopoverProps {
   open: boolean;
@@ -21,6 +23,7 @@ interface AccountPopoverProps {
   onSelectAccount: (action: string) => void;
   onRemoveAccount: (accountId: string) => void;
   onAddAccount: () => void;
+  onProfileLimitReached?: () => void;
 }
 
 function accountName(account: Account) {
@@ -39,8 +42,9 @@ function AccountAvatar({ account, refreshKey }: { account: Account; refreshKey: 
   return <ProfileAvatar account={account} refreshKey={refreshKey} />;
 }
 
-export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshKey, triggerRef, onClose, onSelectAccount, onRemoveAccount, onAddAccount }: AccountPopoverProps) {
+export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshKey, triggerRef, onClose, onSelectAccount, onRemoveAccount, onAddAccount, onProfileLimitReached = () => undefined }: AccountPopoverProps) {
   const { t } = useTranslation("accounts");
+  const profileLimitReached = hasReachedProfileLimit(accounts.length);
   const [position, setPosition] = useState({ left: 8, top: 8, width: 0, maxHeight: 0 });
   const panelRef = useRef<HTMLDivElement>(null);
   const presence = useMotionPresence(open, "fast");
@@ -93,6 +97,7 @@ export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshK
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (!claimEscapeKeydown(event)) return;
         onClose();
         triggerRef.current?.focus();
         return;
@@ -175,7 +180,19 @@ export function AccountPopover({ open, accounts, activeAccountId, avatarRefreshK
       </div>
 
       <div className="account-popover-footer">
-        <button type="button" className="account-popover-add" onClick={() => { onClose(); onAddAccount(); }}>
+        <button
+          type="button"
+          className={`account-popover-add${profileLimitReached ? " is-profile-limit" : ""}`}
+          aria-disabled={profileLimitReached || undefined}
+          onClick={() => {
+            if (profileLimitReached) {
+              onProfileLimitReached();
+              return;
+            }
+            onClose();
+            onAddAccount();
+          }}
+        >
           <Plus size={19} aria-hidden="true" />
           <span>{t("popover.addAccount")}</span>
         </button>

@@ -21,8 +21,9 @@ pub(crate) use manifest::{
 };
 pub use manifest::{get_versions, get_versions_with_refresh, MinecraftVersion};
 pub use process::{
-    get_console_session_for_window, get_instance_logs, get_running_instances, open_console_window,
-    stop_console_session, stop_process, ConsoleSession, RunningInstance,
+    get_console_session_for_window, get_game_state_snapshot, get_instance_logs,
+    get_running_instances, open_console_window, stop_console_session, stop_process, ConsoleSession,
+    GameStateSnapshot, RunningInstance,
 };
 pub(crate) use version::safe_version_identifier;
 pub use version::{get_version_details, MinecraftVersionDetails};

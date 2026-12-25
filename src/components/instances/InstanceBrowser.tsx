@@ -13,6 +13,7 @@ interface InstanceBrowserProps {
   instances: Instance[];
   selectedInstanceId: string | null;
   launchStates: Record<string, MinecraftLaunchState>;
+  gameStateReady?: boolean;
   installationProgress?: Record<string, MinecraftInstallProgress>;
   onSelectInstance: (instanceId: string) => void;
   title?: string;
@@ -42,6 +43,7 @@ export function InstanceBrowser({
   instances,
   selectedInstanceId,
   launchStates,
+  gameStateReady = true,
   installationProgress = {},
   onSelectInstance,
   title,
@@ -123,14 +125,14 @@ export function InstanceBrowser({
       ) : view === "grid" ? (
         <div className={libraryLayout ? "library-instance-grid" : "instance-grid"}>
           {instances.map((instance) => (
-            <InstanceCard key={instance.id} instance={instance} isSelected={instance.id === selectedInstanceId} launchState={launchStates[instance.id]} installationProgress={installationProgress[instance.id]} onSelect={onSelectInstance} onPlay={onPlay} onStop={onStop} onInstall={onInstall} onMore={onMore} onInstanceAction={onInstanceAction} onOpenDetails={onOpenDetails} libraryTile={libraryLayout} organization={organization[instance.id]} groups={groups} onGroupMembershipChange={onGroupMembershipChange} />
+            <InstanceCard key={instance.id} instance={instance} isSelected={instance.id === selectedInstanceId} launchState={launchStates[instance.id]} gameStateReady={gameStateReady} installationProgress={installationProgress[instance.id]} onSelect={onSelectInstance} onPlay={onPlay} onStop={onStop} onInstall={onInstall} onMore={onMore} onInstanceAction={onInstanceAction} onOpenDetails={onOpenDetails} libraryTile={libraryLayout} organization={organization[instance.id]} groups={groups} onGroupMembershipChange={onGroupMembershipChange} />
           ))}
           {showCreateCard ? <CreateInstanceCard onCreate={onCreate} /> : null}
         </div>
       ) : (
         <div className="instance-list">
           {instances.map((instance) => (
-            <InstanceCard key={instance.id} instance={instance} isSelected={instance.id === selectedInstanceId} launchState={launchStates[instance.id]} installationProgress={installationProgress[instance.id]} onSelect={onSelectInstance} onPlay={onPlay} onStop={onStop} onInstall={onInstall} onMore={onMore} onInstanceAction={onInstanceAction} onOpenDetails={onOpenDetails} compact />
+            <InstanceCard key={instance.id} instance={instance} isSelected={instance.id === selectedInstanceId} launchState={launchStates[instance.id]} gameStateReady={gameStateReady} installationProgress={installationProgress[instance.id]} onSelect={onSelectInstance} onPlay={onPlay} onStop={onStop} onInstall={onInstall} onMore={onMore} onInstanceAction={onInstanceAction} onOpenDetails={onOpenDetails} compact />
           ))}
           {showCreateCard ? <CreateInstanceCard onCreate={onCreate} /> : null}
         </div>

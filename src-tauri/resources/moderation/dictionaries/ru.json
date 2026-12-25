@@ -1,0 +1,375 @@
+{
+  "language": "ru",
+  "entries": [
+    {
+      "term": "bychara",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "byk",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chernozhopyi",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "ebalnik",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "ebalo",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gol",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "mudack",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "opizdenet",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "otmudohat",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "otpizdit",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "otsosi",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "padlo",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pedik",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "perdet",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "petuh",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pizda",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pizdato",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pizdatyi",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pizdetc",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "poeben",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "prissat",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "proebat",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "propezdoloch",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "prosrat",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "raspeezdeyi",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "raspizdatyi",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "shalava",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "styervo",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "svoloch",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "uboy",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "vyperdysh",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "vzdrochennyi",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zaebis",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zalupa",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zalupat",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zasranetc",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zassat",
+      "language": "ru",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    }
+  ]
+}

@@ -87,6 +87,7 @@ impl StartupFailure {
 #[serde(rename_all = "camelCase")]
 pub struct StartupReport {
     preferences: LauncherPreferences,
+    beta_warning_should_show: bool,
     library_groups: Vec<LibraryGroup>,
     instance_organization: std::collections::HashMap<String, InstanceOrganization>,
     instances: Vec<Instance>,
@@ -173,6 +174,7 @@ fn prepare_startup_directories(data_directory: &Path) -> Result<PathBuf, Startup
 pub async fn validate_startup(
     app: tauri::AppHandle,
     attempt_id: String,
+    legacy_beta_warning_dismissal: bool,
 ) -> Result<StartupReport, StartupFailure> {
     let updater_app = app.clone();
     let progress_attempt_id = attempt_id.clone();
@@ -187,14 +189,21 @@ pub async fn validate_startup(
         prepare_startup_directories(&data_directory)?;
 
         emit_progress(&app, &progress_attempt_id, "loadingConfiguration", 30)?;
-        let (config, account_data_invalid) =
+        let (mut config, account_data_invalid) =
             settings::read_launcher_config_at_for_startup(&data_directory.join("launcher.json"))?;
         validate_config_preferences(&config)?;
+        let beta_warning_should_show = settings::resolve_beta_warning_visibility(
+            &app,
+            &mut config,
+            legacy_beta_warning_dismissal,
+        );
         crate::discord_presence::configure_from_app(
             &app,
             config.preferences.discord_rich_presence_enabled,
         );
-        crate::tray::configure_from_app(&app, &config.preferences);
+        if let Err(error) = crate::tray::configure_from_app(&app, &config.preferences) {
+            eprintln!("Unable to initialize Tray Hibernation preference: {error}");
+        }
 
         emit_progress(&app, &progress_attempt_id, "loadingInstances", 55)?;
         instances::ensure_default_instances(&app).map_err(|error| {
@@ -205,13 +214,22 @@ pub async fn validate_startup(
             eprintln!("Unable to load instance metadata during startup: {error}");
             StartupFailure::instance_metadata()
         })?;
+        let account_state = if crate::isolated_test_mode() {
+            crate::auth::read_account_state(&app).map_err(|error| {
+                eprintln!("[v5-test] Unable to read persisted isolated account state: {error}");
+                StartupFailure::configuration_unreadable()
+            })?
+        } else {
+            crate::auth::AccountState::default()
+        };
 
         let report = StartupReport {
             preferences: config.preferences,
+            beta_warning_should_show,
             library_groups: config.library_groups,
             instance_organization: config.instance_organization,
             instances,
-            account_state: crate::auth::AccountState::default(),
+            account_state,
             account_state_error: account_data_invalid.then(|| ACCOUNT_CHECK_WARNING.to_string()),
         };
         Ok(report)
@@ -221,26 +239,30 @@ pub async fn validate_startup(
         eprintln!("Startup validation task failed: {error}");
         StartupFailure::instance_metadata()
     })??;
-    let minecraft_refresh_app = updater_app.clone();
-    tauri::async_runtime::spawn(async move {
-        match instances::refresh_managed_minecraft_versions_at_startup(
-            minecraft_refresh_app.clone(),
-        )
-        .await
-        {
-            Ok(instances) => {
-                if let Err(error) =
-                    minecraft_refresh_app.emit("managed-minecraft-versions-updated", instances)
-                {
-                    eprintln!("Unable to publish refreshed managed Minecraft versions: {error}");
+    if !crate::isolated_test_mode() {
+        let minecraft_refresh_app = updater_app.clone();
+        tauri::async_runtime::spawn(async move {
+            match instances::refresh_managed_minecraft_versions_at_startup(
+                minecraft_refresh_app.clone(),
+            )
+            .await
+            {
+                Ok(instances) => {
+                    if let Err(error) =
+                        minecraft_refresh_app.emit("managed-minecraft-versions-updated", instances)
+                    {
+                        eprintln!(
+                            "Unable to publish refreshed managed Minecraft versions: {error}"
+                        );
+                    }
+                }
+                Err(error) => {
+                    eprintln!("Background Minecraft version refresh failed: {error}");
                 }
             }
-            Err(error) => {
-                eprintln!("Background Minecraft version refresh failed: {error}");
-            }
-        }
-    });
-    if report.account_state_error.is_none() {
+        });
+    }
+    if report.account_state_error.is_none() && !crate::isolated_test_mode() {
         emit_progress(&updater_app, &attempt_id, "checkingAccounts", 94)?;
         match tokio::time::timeout(
             Duration::from_secs(30),
@@ -264,6 +286,43 @@ pub async fn validate_startup(
         emit_progress(&updater_app, &attempt_id, "accountCheckFailed", 94)?;
     }
     Ok(report)
+}
+
+pub async fn restore_startup(
+    app: tauri::AppHandle,
+    legacy_beta_warning_dismissal: bool,
+) -> Result<StartupReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut config = settings::read_launcher_config(&app)?;
+        let beta_warning_should_show = settings::resolve_beta_warning_visibility(
+            &app,
+            &mut config,
+            legacy_beta_warning_dismissal,
+        );
+        let instances = instances::get_instances(app.clone())?;
+        crate::discord_presence::configure_from_app(
+            &app,
+            config.preferences.discord_rich_presence_enabled,
+        );
+        if let Err(error) = crate::tray::configure_from_app(&app, &config.preferences) {
+            eprintln!("Unable to initialize Tray Hibernation preference: {error}");
+        }
+        let account_state = crate::auth::read_account_state(&app)?;
+        Ok(StartupReport {
+            preferences: config.preferences,
+            beta_warning_should_show,
+            library_groups: config.library_groups,
+            instance_organization: config.instance_organization,
+            instances,
+            account_state,
+            account_state_error: None,
+        })
+    })
+    .await
+    .map_err(|error| {
+        eprintln!("Restoration startup task failed: {error}");
+        "Unable to reload launcher state for restoration.".to_string()
+    })?
 }
 
 pub(crate) fn classify_configuration_io_error(error: &io::Error) -> StartupFailure {

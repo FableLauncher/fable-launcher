@@ -1,0 +1,768 @@
+{
+  "language": "fr",
+  "entries": [
+    {
+      "term": "baiser",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bander",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bigornette",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bite",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "bitte",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bloblos",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bordel",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "brackmard",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "branlage",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "branler",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "branlette",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "branleur",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "branleuse",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "caca",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chatte",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chiasse",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chier",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chiottes",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "clito",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "clitoris",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "con",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "connard",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "connasse",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "conne",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "couilles",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "couillon",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "cramouille",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "cul",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "emmerdant",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "emmerder",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "emmerdeur",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "emmerdeuse",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "enculer",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "enculeur",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "enculeurs",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "fiotte",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "folle",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "foutre",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "foutu",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "foutue",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "gerbe",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gerber",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gouine",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "grogniasse",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gueule",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "jouir",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "malpt",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "merde",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "merdeuse",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "merdeux",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "meuf",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "negro",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "nique",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "palucher",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pipi",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pisser",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pouffiasse",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "putain",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pute",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "ramoner",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "salaud",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "salopard",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "salope",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "saloperie",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "suce",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "sucer",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "tanche",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "tapette",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "teuch",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "tringler",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "trique",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "troncher",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "turlute",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zigounette",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zizi",
+      "language": "fr",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { ArrowLeftRight, Check, CircleCheck, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { JavaRuntime, JavaRuntimeInstallResult, JavaSource, MinecraftInstallProgress } from "../../types/instance";
+import { confirmAction } from "../ui/confirm";
 
 const supportedJavaMajors = [25, 21, 17, 16, 8];
 const javaSources: { id: JavaSource; label: string }[] = [
@@ -117,7 +118,7 @@ export function JavaManager({ runtimes, loading, preferredJavaPath, source, onRe
   };
 
   const remove = async (runtime: JavaRuntime) => {
-    if (!window.confirm(t("javaManager.confirmRemove", { major: runtime.majorVersion }))) return;
+    if (!await confirmAction(t("javaManager.confirmRemove", { major: runtime.majorVersion }))) return;
     setError("");
     setNotice("");
     try {

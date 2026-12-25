@@ -6,6 +6,8 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 const anchoredPopover = readFileSync(new URL("../src/components/ui/AnchoredPopover.tsx", import.meta.url), "utf8");
+const modalSource = readFileSync(new URL("../src/components/ui/Modal.tsx", import.meta.url), "utf8");
+const cardSource = readFileSync(new URL("../src/components/ui/Card.tsx", import.meta.url), "utf8");
 const themeCss = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
 const appCss = readFileSync(new URL("../src/App.css", import.meta.url), "utf8");
 const anchoredSelectPath = new URL("../src/components/ui/AnchoredSelect.tsx", import.meta.url);
@@ -28,6 +30,16 @@ const anchoredCombobox = existsSync(anchoredComboboxPath) ? readFileSync(anchore
 const browseSource = readFileSync(new URL("../src/pages/Browse.tsx", import.meta.url), "utf8");
 const dropdownSource = readFileSync(new URL("../src/components/ui/Dropdown.tsx", import.meta.url), "utf8");
 
+test("shared modal owns focus entry, containment, return, and nested-popover Escape", () => {
+  assert.match(modalSource, /dialogRef/);
+  assert.match(modalSource, /previouslyFocusedRef/);
+  assert.match(modalSource, /document\.addEventListener\("keydown"/);
+  assert.match(modalSource, /event\.key !== "Tab"/);
+  assert.match(modalSource, /event\.key === "Escape"/);
+  assert.match(modalSource, /\.anchored-popover/);
+  assert.match(modalSource, /focus\(\{ preventScroll: true \}\)/);
+});
+
 test("anchored popovers use fixed viewport positioning with automatic collision updates", () => {
   assert.match(anchoredPopover, /autoUpdate/);
   assert.match(anchoredPopover, /offset\(/);
@@ -44,8 +56,58 @@ test("anchored popovers keep body portal and outside-click and Escape dismissal"
   assert.match(anchoredPopover, /createPortal\(/);
   assert.match(anchoredPopover, /document\.body/);
   assert.match(anchoredPopover, /document\.addEventListener\("pointerdown"/);
-  assert.match(anchoredPopover, /event\.key === "Escape"/);
+  assert.match(anchoredPopover, /event\.key !== "Escape"/);
+  assert.match(anchoredPopover, /claimEscapeKeydown\(event\)/);
   assert.match(anchoredPopover, /onCloseRef\.current\(\)/);
+});
+
+test("anchored popovers restore focus to the trigger when Escape has no custom handler", () => {
+  assert.match(anchoredPopover, /if \(onEscapeRef\.current\) onEscapeRef\.current\(\);\s*else \{\s*onCloseRef\.current\(\);\s*restoreFocus\(anchorRef\.current\);\s*\}/);
+});
+
+test("dialog and account Escape handlers share repeat-safe ownership", () => {
+  const instanceImport = readFileSync(new URL("../src/components/instances/InstanceImportDialog.tsx", import.meta.url), "utf8");
+  const offlineProfile = readFileSync(new URL("../src/components/layout/OfflineProfileDialog.tsx", import.meta.url), "utf8");
+  const addAccount = readFileSync(new URL("../src/components/layout/AddAccountView.tsx", import.meta.url), "utf8");
+
+  for (const source of [instanceSettings, accountPopoverSource, instanceDialogs, instanceImport, offlineProfile, addAccount]) {
+    assert.match(source, /claimEscapeKeydown\(event\)/);
+  }
+});
+
+test("keyboard focus in body-portaled menus has a visible outline", () => {
+  const focusRule = themeCss.match(/:root \.anchored-popover\.fable-dropdown-surface :is\([^)]*\):focus-visible\s*\{([^}]*)\}/s);
+  assert.ok(focusRule, "portaled menu items need a dedicated focus-visible rule");
+  assert.match(focusRule[1], /outline:\s*2px solid color-mix\(in srgb, var\(--accent\) 50%, white\)/);
+});
+
+test("launcher and modal focus indicators stay visible with a dark custom accent", () => {
+  const appFocusRule = themeCss.match(/\.app-shell :is\(button, a, \[role="button"\], \[role="menuitem"\]\):focus-visible\s*\{([^}]*)\}/);
+  const modalFocusRule = themeCss.match(/:root :is\(\.global-settings-dialog, \.modal-backdrop, \.account-popover\) :is\(button, a, \[role="button"\]\):focus-visible\s*\{([^}]*)\}/);
+
+  assert.ok(appFocusRule, "application controls need a shared focus-visible rule");
+  assert.ok(modalFocusRule, "modal controls need a shared focus-visible rule");
+  assert.match(appFocusRule[1], /outline:\s*2px solid color-mix\(in srgb, var\(--accent\) 50%, white\)/);
+  assert.match(modalFocusRule[1], /outline:\s*2px solid color-mix\(in srgb, var\(--accent\) 50%, white\)/);
+});
+
+test("Browse project-card details and actions are separate keyboard targets", () => {
+  assert.doesNotMatch(cardSource, /role=\{onClick \? "button" : undefined\}/);
+  assert.match(browseSource, /className="browse-project-open"/);
+  assert.match(browseSource, /stopPropagation\(\);\s*openProject\(project\)/);
+  assert.match(themeCss, /\.app-shell \.browse-card:focus-within\s*\{[^}]*outline:/);
+});
+
+test("Browse category tabs support roving keyboard focus and a labelled results panel", () => {
+  assert.match(browseSource, /handleCategoryTabKeyDown/);
+  assert.match(browseSource, /tabIndex=\{category === tab \? 0 : -1\}/);
+  assert.match(browseSource, /aria-controls="browse-category-results"/);
+  assert.match(browseSource, /role="tabpanel"[\s\S]*aria-labelledby=\{`browse-category-tab-/);
+});
+
+test("instance-context Browse starts on a visible category tab", () => {
+  assert.match(browseSource, /const startingCategory = initialSessionState\?\.category \?\? initialCategory/);
+  assert.match(browseSource, /instanceContext && startingCategory === "Modpacks" \? "Mods" : startingCategory/);
 });
 
 test("anchored popovers and the profile menu share the Void Black surface and item states", () => {
@@ -142,11 +204,13 @@ test("Instance and global Settings selectors use the shared anchored selector", 
 
 test("global Settings search suggestions use the shared anchored popup", () => {
   assert.match(globalSettings, /import \{ AnchoredPopover \} from "\.\.\/components\/ui\/AnchoredPopover"/);
+  assert.match(globalSettings, /import \{ claimEscapeKeydown \} from "\.\.\/components\/ui\/escape"/);
   assert.match(globalSettings, /<AnchoredPopover[\s\S]*anchorRef=\{searchAnchorRef\}[\s\S]*open=\{isOpen && searchResultsOpen/);
   assert.match(globalSettings, /role="listbox" aria-label=\{t\("ui\.matchingSettingsLabel"\)\}/);
   assert.match(globalSettings, /setSearchResultsOpen\(false\)/);
-  assert.match(globalSettings, /searchResultsRef/);
-  assert.match(globalSettings, /event\.key === "Escape"\) \{\s*event\.preventDefault\(\);\s*if \(searchResultsOpen\) \{\s*setSearchResultsOpen\(false\)/);
+  assert.match(globalSettings, /aria-activedescendant=\{activeSearchResult/);
+  assert.match(globalSettings, /activeSearchResult/);
+  assert.match(globalSettings, /if \(event\.key === "Escape"\) \{\s*if \(nestedDialogs\.length > 0 && nestedDialogs\.item\(nestedDialogs\.length - 1\) !== dialogRef\.current\) return;\s*if \(!claimEscapeKeydown\(event\) \|\| closing\) return;\s*if \(searchResultsOpen\) \{\s*setSearchResultsOpen\(false\)/);
 });
 
 test("instance dialog form selectors use AnchoredSelect while native dialogs remain", () => {

@@ -1210,6 +1210,7 @@ pub fn launch_instance(
             &instance.minecraft_version,
         )?;
         let session_id = process::create_console_session(
+            &app,
             &instance.id,
             &instance.name,
             &instance.minecraft_version,

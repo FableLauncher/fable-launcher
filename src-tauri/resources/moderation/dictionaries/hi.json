@@ -1,0 +1,3980 @@
+{
+  "language": "hi",
+  "entries": [
+    {
+      "term": "4r5e",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "5h1t",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "5hit",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "a55",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "aad",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "aand",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "aandu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "ar5e",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "arrse",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ass",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "assfucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "assfukka",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "asshole",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "assholes",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "asswhole",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "b00b",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "b17ch",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "b1tch",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "babbe",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "babbey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "badir",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "badirchand",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bahen_chod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "segment",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bahenchod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bakchod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bakchodd",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bakchodi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bakland",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "balatkar",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "balatkari",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bandaa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "behenchod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bevakoof",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bevda",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bevdey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bevkoof",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bevkuf",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bewakoof",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bewda",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bewday",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bewkoof",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bewkuf",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhadua",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhaduaa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhadva",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhadvaa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhadve",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bhadwa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhadwaa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhandava",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhandve",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bhangi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bhenchod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhenchodd",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhonsdike",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosad",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bhosada",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosadchod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosadchodal",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosda",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosdaa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosdike",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosdiki",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosdiwala",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosdiwale",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "blowjob",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "boobe",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "booblay",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "booooobs",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bsdk",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bube",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bubey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "buceta",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bum",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bumchod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bur",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "burr",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "buttplug",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "buur",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "buurr",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "c0ck",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "c0cksucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chakke",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "charsi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chhed",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chhod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chinaal",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chinki",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodd",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodela",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodra",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chodu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chooche",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "choochi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "choochii",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "choope",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "choot",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chootia",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chootiya",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chuche",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chuchi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudaap",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chude",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chudne",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudney",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudwa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudwaa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudwaane",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudwane",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chut",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutad",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutadd",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chutan",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chute",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutia",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutiya",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutiye",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chuttad",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cipa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cl1t",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cokmuncher",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "coksucka",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cummer",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cumming",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cunillingus",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cuntlick",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cuntlicker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cuntlicking",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cuntmama",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cunts",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "cyalis",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "d1ck",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dalaal",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dalal",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dalle",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dalley",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "damn",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dickhead",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dildos",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "dogging",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ejaculate",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ejaculated",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ejaculation",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ejaculations",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ejakulate",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "f4nny",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "faggot",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fagot",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fattu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fcuk",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fcuker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fcuking",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fecker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fingerfucked",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fistfuck",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fistfucked",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fistfucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fistfuckers",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fistfucking",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fuckheads",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fudgepacker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fuk",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fukkin",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "fux0r",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gaand",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gaandfat",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gaandmasti",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gaandu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gaandufad",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gadha",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gadhalund",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gadhe",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gand",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gandfat",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gandfattu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gandfut",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gandiya",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gandiye",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gandu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gangbanged",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gashti",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gasti",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ghassa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "ghassad",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ghasti",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ghondoo",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gote",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gotey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gotte",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gucchi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gucchu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hag",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haggu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "hagne",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "hagney",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haraami",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haraamjaada",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haraamjaade",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haraamkhor",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haraamzaade",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haraamzyaada",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "harami",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haramjada",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haramkhor",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haramzade",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "haramzyada",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "hawas",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hijda",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "hijra",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "jhaat",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "jhaatu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "jhalla",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "jhant",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "jhantu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "jhat",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "jhatu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "jism",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kamine",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kaminey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kanjar",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "khota",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "knobjocky",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kock",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kumming",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kutia",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kutiya",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kutta",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kutte",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kuttey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kutti",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kuttiya",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "l3itch",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "landi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "landy",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lauda",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "laude",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "laudey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "launda",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "laundey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "laundi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "laundiya",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "laura",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lavander",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lavda",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lavde",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ling",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "loda",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lode",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lodu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "lora",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lounde",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "loundi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "loundiya",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lulli",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lund",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lundoos",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lundtopi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "lundure",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "m0f0",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "m0fo",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "m45terbate",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ma5terb8",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ma5terbate",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "maal",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "maar",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "madarchod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "madarchodd",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "madarchood",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "madarchoot",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "madarchut",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "madhavchod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "mamme",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mammey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mangachinamun",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "maro",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "marunga",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "masterbation",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mof0",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "moot",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mooth",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mootne",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mothafucka",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mothafuckaz",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mothafucked",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mothafucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mothafuckin",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mothafucking",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "motherfucked",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "motherfucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "motherfuckers",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "motherfuckin",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "motherfucking",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "motherfuckka",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mut",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "muth",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "muthafecker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "muthafuckker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mutherfucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mutne",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "mutth",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "mutthal",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "n1gga",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "n1gger",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "najayaz",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "nigg3r",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "nigg4h",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "nigger",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "niggers",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "nobjocky",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "nobjokey",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "nunni",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "nunnu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "orgasim",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "paaji",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "padma",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "paji",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "paki",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "parichod",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pataka",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "patakha",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "penisfucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pesaab",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pesab",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "peshaab",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "peshab",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "phuq",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pigfucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pilla",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pillay",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pille",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pilley",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pisaab",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pisab",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pissed",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pissing",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pkmkb",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "porkistan",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pricks",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "pucchi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "raand",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "rand",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "randaap",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "randhwa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "randi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "randwa",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "randy",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "rimming",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "rundi",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "saala",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "sadist",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "schlong",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "sh1t",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "shag",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "shagger",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "shaggin",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "shagging",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "shemale",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "shitfuck",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "shitful",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "skank",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "smegma",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "smut",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "soover",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "suar",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "t1t1e5",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "tatte",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "tatti",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "tatty",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "tharak",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "tharki",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "tittie5",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "tittiefucker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "titties",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "tittyfuck",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "tittywank",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "titwank",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "toser",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "turd",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "tw4t",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "twat",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "twathead",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "twatty",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "ullu",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "v14gra",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "v1gra",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "vulva",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "w00se",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "wank",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "wanker",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "wanky",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "whoar",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "whore",
+      "language": "hi",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    }
+  ]
+}

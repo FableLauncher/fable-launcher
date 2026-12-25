@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::Manager;
 
@@ -12,6 +13,37 @@ const DEFAULT_DOWNLOAD_CONCURRENCY: usize = 6;
 const MAX_LIBRARY_GROUPS: usize = 100;
 const MAX_LIBRARY_GROUP_NAME_LENGTH: usize = 40;
 static LIBRARY_CONFIG_LOCK: Mutex<()> = Mutex::new(());
+static SETTINGS_CONFIG_LOCK: Mutex<()> = Mutex::new(());
+
+#[derive(Default)]
+pub struct BetaWarningSession {
+    dismissed_this_session: AtomicBool,
+}
+
+impl BetaWarningSession {
+    pub(crate) fn should_show(&self, permanently_dismissed: bool) -> bool {
+        !permanently_dismissed && !self.dismissed_this_session.load(Ordering::Relaxed)
+    }
+
+    fn dismiss_for_session(&self) {
+        self.dismissed_this_session.store(true, Ordering::Relaxed);
+    }
+}
+
+fn commit_permanent_beta_warning_dismissal(
+    config: &mut LauncherConfig,
+    session: &BetaWarningSession,
+    persist: impl FnOnce(&LauncherConfig) -> Result<(), String>,
+) -> Result<(), String> {
+    if !config.beta_warning_permanently_dismissed {
+        let mut updated_config = config.clone();
+        updated_config.beta_warning_permanently_dismissed = true;
+        persist(&updated_config)?;
+        *config = updated_config;
+    }
+    session.dismiss_for_session();
+    Ok(())
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +81,8 @@ pub struct LauncherPreferences {
     pub show_error_notifications: bool,
     pub reduced_motion: bool,
     pub minimize_to_tray_on_close: bool,
+    #[serde(default = "default_true")]
+    pub tray_hibernation_enabled: bool,
     pub minimize_to_tray_on_minecraft_launch: bool,
     pub restore_launcher_when_minecraft_closes: bool,
     #[serde(default, deserialize_with = "deserialize_bool_or_false")]
@@ -86,6 +120,7 @@ impl Default for LauncherPreferences {
             show_error_notifications: true,
             reduced_motion: false,
             minimize_to_tray_on_close: true,
+            tray_hibernation_enabled: true,
             minimize_to_tray_on_minecraft_launch: true,
             restore_launcher_when_minecraft_closes: true,
             automatically_open_instance_console: false,
@@ -111,6 +146,10 @@ impl Default for LauncherPreferences {
 
 fn default_language_locale() -> String {
     "en".to_string()
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn normalize_language_locale(locale: &mut String) {
@@ -146,6 +185,8 @@ pub struct LauncherConfig {
     #[serde(default)]
     pub preferred_java_source: crate::java::JavaSource,
     pub preferred_minecraft_version: Option<String>,
+    #[serde(default)]
+    pub beta_warning_permanently_dismissed: bool,
     pub accounts: Vec<crate::auth::Account>,
     pub active_account_id: Option<String>,
     #[serde(
@@ -204,6 +245,104 @@ fn config_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
 #[tauri::command]
 pub fn get_launcher_config(app: tauri::AppHandle) -> Result<LauncherConfig, String> {
     read_launcher_config(&app)
+}
+
+#[tauri::command]
+pub fn set_tray_hibernation_enabled(
+    app: tauri::AppHandle,
+    enabled: bool,
+) -> Result<LauncherConfig, String> {
+    let guard = SETTINGS_CONFIG_LOCK
+        .lock()
+        .map_err(|_| "Unable to update Tray Hibernation preference.".to_string())?;
+    let previous_config = read_launcher_config(&app)?;
+    let mut config = previous_config.clone();
+    if config.preferences.tray_hibernation_enabled != enabled {
+        config.preferences.tray_hibernation_enabled = enabled;
+        write_launcher_config(&app, &config)?;
+    }
+    if let Err(error) = crate::tray::configure_from_app(&app, &config.preferences) {
+        let rollback_error = write_launcher_config(&app, &previous_config).err();
+        let restore_error =
+            crate::tray::configure_from_app(&app, &previous_config.preferences).err();
+        drop(guard);
+        return Err(match (rollback_error, restore_error) {
+            (None, None) => format!("Unable to apply Tray Hibernation preference: {error}"),
+            (Some(rollback), None) => format!(
+                "Unable to apply Tray Hibernation preference: {error}; unable to restore saved settings: {rollback}"
+            ),
+            (None, Some(restore)) => format!(
+                "Unable to apply Tray Hibernation preference: {error}; unable to restore native lifecycle state: {restore}"
+            ),
+            (Some(rollback), Some(restore)) => format!(
+                "Unable to apply Tray Hibernation preference: {error}; unable to restore saved settings: {rollback}; unable to restore native lifecycle state: {restore}"
+            ),
+        });
+    }
+    drop(guard);
+    Ok(config)
+}
+
+pub(crate) fn resolve_beta_warning_visibility(
+    app: &tauri::AppHandle,
+    config: &mut LauncherConfig,
+    legacy_permanent_dismissal: bool,
+) -> bool {
+    if migrate_legacy_beta_warning_dismissal(config, legacy_permanent_dismissal) {
+        if let Err(error) = write_launcher_config(app, config) {
+            eprintln!("Unable to migrate the saved beta warning dismissal: {error}");
+        }
+    }
+
+    app.state::<BetaWarningSession>()
+        .should_show(config.beta_warning_permanently_dismissed)
+}
+
+fn migrate_legacy_beta_warning_dismissal(
+    config: &mut LauncherConfig,
+    legacy_permanent_dismissal: bool,
+) -> bool {
+    if legacy_permanent_dismissal && !config.beta_warning_permanently_dismissed {
+        config.beta_warning_permanently_dismissed = true;
+        true
+    } else {
+        false
+    }
+}
+
+#[tauri::command]
+pub fn dismiss_beta_warning_for_session(
+    window: tauri::WebviewWindow,
+    session: tauri::State<'_, BetaWarningSession>,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the main Fable window may dismiss the beta warning.".to_string());
+    }
+    session.dismiss_for_session();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn dismiss_beta_warning_permanently(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    session: tauri::State<'_, BetaWarningSession>,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the main Fable window may dismiss the beta warning.".to_string());
+    }
+
+    let mut config = read_launcher_config(&app).map_err(|error| {
+        eprintln!("Unable to load launcher settings for beta warning dismissal: {error}");
+        format!("Unable to load launcher settings: {error}")
+    })?;
+    commit_permanent_beta_warning_dismissal(&mut config, &session, |updated_config| {
+        write_launcher_config(&app, updated_config)
+    })
+    .map_err(|error| {
+        eprintln!("Unable to persist permanent beta warning dismissal: {error}");
+        format!("Unable to save the permanent beta warning preference: {error}")
+    })
 }
 
 fn normalize_library_groups(groups: Vec<LibraryGroup>) -> Result<Vec<LibraryGroup>, String> {
@@ -632,6 +771,9 @@ pub fn set_launcher_preferences(
     app: tauri::AppHandle,
     mut preferences: LauncherPreferences,
 ) -> Result<LauncherConfig, String> {
+    let _guard = SETTINGS_CONFIG_LOCK
+        .lock()
+        .map_err(|_| "Unable to update launcher settings.".to_string())?;
     let mut config = read_launcher_config(&app)?;
     normalize_language_locale(&mut preferences.language_locale);
     let recommended_max_mb = crate::system::get_system_memory().recommended_max_mb;
@@ -646,9 +788,16 @@ pub fn set_launcher_preferences(
         &app,
         config.preferences.discord_rich_presence_enabled,
     );
-    crate::tray::configure_from_app(&app, &config.preferences);
+    if let Err(error) = crate::tray::configure_from_app(&app, &config.preferences) {
+        eprintln!("Unable to apply tray settings: {error}");
+    }
     if let Some(analytics) = app.try_state::<crate::analytics::AnalyticsService>() {
         analytics.set_consent(config.preferences.analytics_enabled);
+    }
+    if let Some(services) = app.try_state::<crate::background_services::BackgroundServices>() {
+        services.set_automatic_update_checks_enabled(
+            config.preferences.automatic_update_checks_enabled,
+        );
     }
     Ok(config)
 }
@@ -694,6 +843,10 @@ pub async fn save_launcher_settings(
     }
 
     preferences.reduced_motion = preferences.animation_intensity != "full";
+    let guard = SETTINGS_CONFIG_LOCK
+        .lock()
+        .map_err(|_| "Unable to update launcher settings.".to_string())?;
+    config = read_launcher_config(&app)?;
     config.preferences = preferences;
     config.preferred_java_path = preferred_java_path;
     config.preferred_java_source = preferred_java_source;
@@ -703,9 +856,17 @@ pub async fn save_launcher_settings(
         &app,
         config.preferences.discord_rich_presence_enabled,
     );
-    crate::tray::configure_from_app(&app, &config.preferences);
+    if let Err(error) = crate::tray::configure_from_app(&app, &config.preferences) {
+        eprintln!("Unable to apply tray settings: {error}");
+    }
+    drop(guard);
     if let Some(analytics) = app.try_state::<crate::analytics::AnalyticsService>() {
         analytics.set_consent(config.preferences.analytics_enabled);
+    }
+    if let Some(services) = app.try_state::<crate::background_services::BackgroundServices>() {
+        services.set_automatic_update_checks_enabled(
+            config.preferences.automatic_update_checks_enabled,
+        );
     }
     Ok(config)
 }
@@ -718,6 +879,9 @@ fn reset_launcher_preferences(config: &mut LauncherConfig) {
 
 #[tauri::command]
 pub fn reset_launcher_settings(app: tauri::AppHandle) -> Result<LauncherConfig, String> {
+    let _guard = SETTINGS_CONFIG_LOCK
+        .lock()
+        .map_err(|_| "Unable to reset launcher settings.".to_string())?;
     let mut config = read_launcher_config(&app)?;
     reset_launcher_preferences(&mut config);
     write_launcher_config(&app, &config)?;
@@ -725,9 +889,16 @@ pub fn reset_launcher_settings(app: tauri::AppHandle) -> Result<LauncherConfig, 
         &app,
         config.preferences.discord_rich_presence_enabled,
     );
-    crate::tray::configure_from_app(&app, &config.preferences);
+    if let Err(error) = crate::tray::configure_from_app(&app, &config.preferences) {
+        eprintln!("Unable to apply reset tray settings: {error}");
+    }
     if let Some(analytics) = app.try_state::<crate::analytics::AnalyticsService>() {
         analytics.set_consent(config.preferences.analytics_enabled);
+    }
+    if let Some(services) = app.try_state::<crate::background_services::BackgroundServices>() {
+        services.set_automatic_update_checks_enabled(
+            config.preferences.automatic_update_checks_enabled,
+        );
     }
     Ok(config)
 }
@@ -806,15 +977,19 @@ fn write_launcher_config_at(path: &Path, config: &LauncherConfig) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_library_groups, normalize_instance_group_memberships, normalize_launcher_config,
-        normalize_library_groups, read_launcher_config_at, read_launcher_config_at_for_startup,
-        remove_instance_organization_at, reset_launcher_preferences, resolve_instance_java_path,
-        resolve_memory_defaults, set_instance_organization_at, validate_directory_path,
-        validate_preference_update, validate_preferences_values, write_launcher_config_at,
+        apply_library_groups, commit_permanent_beta_warning_dismissal,
+        migrate_legacy_beta_warning_dismissal, normalize_instance_group_memberships,
+        normalize_launcher_config, normalize_library_groups, read_launcher_config_at,
+        read_launcher_config_at_for_startup, remove_instance_organization_at,
+        reset_launcher_preferences, resolve_instance_java_path, resolve_memory_defaults,
+        set_instance_organization_at, validate_directory_path, validate_preference_update,
+        validate_preferences_values, write_launcher_config_at, BetaWarningSession,
         InstanceOrganization, LauncherConfig, LauncherPreferences, LibraryGroup,
     };
     use crate::notifications::{LauncherNotification, NotificationDestination};
     use std::fs;
+    use std::path::Path;
+    use std::process::Command;
 
     #[test]
     fn older_launcher_settings_load_without_an_offline_profile() {
@@ -899,6 +1074,25 @@ mod tests {
     }
 
     #[test]
+    fn tray_hibernation_defaults_on_and_preserves_explicit_values() {
+        let missing: LauncherPreferences =
+            serde_json::from_str(r#"{"languageLocale":"en"}"#).unwrap();
+        let disabled: LauncherPreferences =
+            serde_json::from_str(r#"{"trayHibernationEnabled":false}"#).unwrap();
+        let enabled: LauncherPreferences =
+            serde_json::from_str(r#"{"trayHibernationEnabled":true}"#).unwrap();
+
+        assert!(LauncherPreferences::default().tray_hibernation_enabled);
+        assert!(missing.tray_hibernation_enabled);
+        assert!(!disabled.tray_hibernation_enabled);
+        assert!(enabled.tray_hibernation_enabled);
+
+        let serialized = serde_json::to_value(disabled).unwrap();
+        let restored: LauncherPreferences = serde_json::from_value(serialized).unwrap();
+        assert!(!restored.tray_hibernation_enabled);
+    }
+
+    #[test]
     fn explicit_analytics_opt_out_is_preserved_when_loading_preferences() {
         let config: LauncherConfig =
             serde_json::from_str(r#"{"preferences":{"analyticsEnabled":false}}"#).unwrap();
@@ -922,6 +1116,119 @@ mod tests {
 
         assert!(!restored.preferences.analytics_enabled);
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn beta_warning_continue_survives_webview_recreation_but_resets_for_a_new_process() {
+        let session = BetaWarningSession::default();
+        assert!(session.should_show(false));
+
+        session.dismiss_for_session();
+        for _ in 0..20 {
+            assert!(!session.should_show(false));
+        }
+
+        assert!(BetaWarningSession::default().should_show(false));
+    }
+
+    #[test]
+    fn permanent_beta_warning_dismissal_survives_settings_reload_and_new_process() {
+        let legacy: LauncherConfig = serde_json::from_str(r#"{"preferences":{}}"#).unwrap();
+        assert!(!legacy.beta_warning_permanently_dismissed);
+
+        let directory = std::env::temp_dir().join(format!(
+            "fable-beta-warning-preference-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("launcher.json");
+        let mut config = LauncherConfig::default();
+        assert!(migrate_legacy_beta_warning_dismissal(&mut config, true));
+        reset_launcher_preferences(&mut config);
+        assert!(config.beta_warning_permanently_dismissed);
+
+        write_launcher_config_at(&path, &config).unwrap();
+        let restored = read_launcher_config_at(&path).unwrap();
+
+        assert!(restored.beta_warning_permanently_dismissed);
+        assert!(
+            !BetaWarningSession::default().should_show(restored.beta_warning_permanently_dismissed)
+        );
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn failed_permanent_beta_warning_write_does_not_acknowledge_dismissal() {
+        let session = BetaWarningSession::default();
+        let mut config = LauncherConfig::default();
+        let result = commit_permanent_beta_warning_dismissal(&mut config, &session, |_| {
+            Err("disk full".to_string())
+        });
+
+        assert_eq!(result, Err("disk full".to_string()));
+        assert!(!config.beta_warning_permanently_dismissed);
+        assert!(session.should_show(false));
+    }
+
+    #[test]
+    fn beta_warning_session_and_permanent_preference_survive_real_process_boundaries() {
+        let directory = std::env::temp_dir().join(format!(
+            "fable-beta-warning-process-{}",
+            uuid::Uuid::new_v4()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("launcher.json");
+        let mut config = LauncherConfig::default();
+        let session = BetaWarningSession::default();
+        session.dismiss_for_session();
+        assert!(!session.should_show(false));
+
+        write_launcher_config_at(&path, &config).unwrap();
+        run_beta_warning_persistence_child(&path, true);
+
+        config.beta_warning_permanently_dismissed = true;
+        write_launcher_config_at(&path, &config).unwrap();
+        run_beta_warning_persistence_child(&path, false);
+
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn beta_warning_persistence_child() {
+        let Some(path) = std::env::var_os("FABLE_BETA_WARNING_TEST_CONFIG") else {
+            return;
+        };
+        let expected_show = std::env::var("FABLE_BETA_WARNING_EXPECTED_SHOW")
+            .expect("child beta warning test requires its expected visibility")
+            == "true";
+        let config = read_launcher_config_at(Path::new(&path)).unwrap();
+
+        assert_eq!(
+            BetaWarningSession::default().should_show(config.beta_warning_permanently_dismissed),
+            expected_show
+        );
+    }
+
+    fn run_beta_warning_persistence_child(path: &Path, expected_show: bool) {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "settings::tests::beta_warning_persistence_child",
+                "--nocapture",
+            ])
+            .env("FABLE_BETA_WARNING_TEST_CONFIG", path)
+            .env(
+                "FABLE_BETA_WARNING_EXPECTED_SHOW",
+                expected_show.to_string(),
+            )
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "beta warning child process failed: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 
     #[test]

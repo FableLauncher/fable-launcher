@@ -71,6 +71,17 @@ test("notification center uses localized labels and a pure presentation adapter"
   assert.match(center, /presentNotification/);
 });
 
+test("notification center claims Escape once and restores focus to its trigger", () => {
+  const center = readFileSync(new URL("../src/components/layout/NotificationCenter.tsx", import.meta.url), "utf8");
+  assert.match(center, /claimEscapeKeydown\(event\)/);
+  assert.match(center, /restoreFocus\(triggerRef\.current\)/);
+});
+
+test("notification activation closes the panel and restores trigger focus", () => {
+  const center = readFileSync(new URL("../src/components/layout/NotificationCenter.tsx", import.meta.url), "utf8");
+  assert.match(center, /const activate =[\s\S]*closeAndRestoreFocus\(\);/);
+});
+
 test("notification history is loaded, mutated, and exposed from the active top bar", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const topBar = readFileSync(new URL("../src/components/layout/TopBar.tsx", import.meta.url), "utf8");

@@ -102,6 +102,16 @@ test("Home carousel slide and asynchronous result cards use centralized content 
   assert.match(resultCard, /animation:\s*fable-content-enter var\(--fable-motion-duration-fast\) var\(--fable-motion-easing-standard\) both/);
 });
 
+test("Home featured carousel gives unavailable artwork a deliberate block-texture fallback", () => {
+  const home = readFileSync(new URL("../src/pages/Home.tsx", import.meta.url), "utf8");
+  const stylesheet = readFileSync(new URL("../src/App.css", import.meta.url), "utf8");
+  const fallback = stylesheet.match(/\.app-shell\[data-page="home"\] \.featured-modpack-carousel\.is-artwork-unavailable\s*\{([^}]+)\}/s)?.[1] ?? "";
+
+  assert.match(home, /className=\{`featured-modpack-carousel\$\{activeArtworkUrl \? "" : " is-artwork-unavailable"\}`\}/);
+  assert.match(fallback, /repeating-linear-gradient\(0deg/);
+  assert.match(fallback, /repeating-linear-gradient\(90deg/);
+});
+
 test("Home removes quick actions and gives the featured carousel screenshot proportions", () => {
   const home = readFileSync(new URL("../src/pages/Home.tsx", import.meta.url), "utf8");
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");

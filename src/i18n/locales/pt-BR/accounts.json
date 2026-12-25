@@ -23,7 +23,27 @@
     "offlineCredentials": "As credenciais offline são armazenadas localmente e podem ser atualizadas para contas autenticadas completas posteriormente."
   },
   "popover": {"selector":"Seletor de contas","savedAccounts":"Contas salvas","selectedAria":"Selecionada: {{name}}, {{type}}","selectAria":"Selecionar {{name}}, {{type}}","removeAria":"Remover {{name}}","noSaved":"Nenhuma conta salva","addAccount":"Adicionar conta","offline":"Conta offline","signInRequired":"É necessário iniciar sessão","microsoft":"Conta Microsoft"},
-  "offlineProfile": {"saveFailed":"Não foi possível salvar o perfil offline.","title":"Perfil offline","username":"Nome de usuário","modeNote":"O modo offline é para jogo local. Use uma conta Microsoft para serviços Minecraft online.","replacementNote":"Este nome de perfil offline salvo não atende à política atual. Escolha uma substituição válida para criar uma nova identidade offline; o perfil existente permanecerá salvo. A substituição terá uma UUID diferente, o que pode afetar a identidade do jogador em servidores. Mundos e dados de instâncias não serão alterados.","uuid":"UUID offline: {{uuid}}","cancel":"Cancelar","saving":"Salvando...","save":"Salvar perfil"},
+  "offlineProfile": {
+    "saveFailed": "Não foi possível salvar o perfil offline.",
+    "title": "Perfil offline",
+    "username": "Nome de usuário",
+    "usernameNeutralHelper": "3–16 caracteres",
+    "usernameEmpty": "Digite um nome de usuário.",
+    "usernameTooShort": "Use pelo menos 3 caracteres.",
+    "usernameTooLong": "Use no máximo 16 caracteres.",
+    "usernameInvalidCharacters": "Use apenas letras, números e sublinhados.",
+    "usernameRequiresAlphanumeric": "Inclua pelo menos uma letra ou número.",
+    "usernameInappropriate": "Este nome de usuário não é permitido. Escolha outro.",
+    "usernameReserved": "Este nome está reservado. Escolha outro.",
+    "usernameDuplicate": "Já existe um perfil offline com esse nome de usuário.",
+    "usernameValidationUnavailable": "Não foi possível validar o nome de usuário. Tente novamente.",
+    "modeNote": "O modo offline é para jogo local. Use uma conta Microsoft para serviços Minecraft online.",
+    "replacementNote": "Este nome de perfil offline salvo não atende à política atual. Escolha uma substituição válida para criar uma nova identidade offline; o perfil existente permanecerá salvo. A substituição terá uma UUID diferente, o que pode afetar a identidade do jogador em servidores. Mundos e dados de instâncias não serão alterados.",
+    "uuid": "UUID offline: {{uuid}}",
+    "cancel": "Cancelar",
+    "saving": "Salvando...",
+    "save": "Salvar perfil"
+  },
   "capes": {
     "yourAccount":"sua conta Microsoft","desktopOnly":"As capas estão disponíveis no aplicativo desktop do Fable Launcher.","applyFailed":"Não foi possível aplicar esta capa.",
     "sectionAria":"Capas da conta Minecraft","title":"Capas","signInPrompt":"Inicie sessão para ver suas capas","signInHelp":"Suas capas do Minecraft estão vinculadas à sua conta Microsoft. Inicie sessão para ver as capas da sua conta.","signIn":"Entrar com Microsoft",
@@ -180,5 +200,8 @@
     "offline": "Conta local",
     "retry": "Tentar novamente",
     "legalNotice": "Ao adicionar uma conta ao Fable Launcher, você concorda com nossos <terms>Termos de Serviço</terms> e reconhece nossa <privacy>Política de Privacidade</privacy>."
+  },
+  "accountLimit": {
+    "notification": "Você atingiu o limite máximo de 5 perfis. Remova um perfil existente para adicionar outro."
   }
 }

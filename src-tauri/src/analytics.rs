@@ -186,6 +186,7 @@ impl AnalyticsService {
     }
 
     pub(crate) fn set_consent(&self, enabled: bool) {
+        let enabled = enabled && !crate::isolated_test_mode();
         let was_enabled = self.consent.swap(enabled, Ordering::AcqRel);
         if enabled && !was_enabled {
             self.capture_heartbeat();

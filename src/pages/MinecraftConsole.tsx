@@ -252,8 +252,8 @@ export function MinecraftConsole() {
       await navigator.clipboard.writeText(lines.map((line) => `${formatTimestamp(line.timestamp, locale)} [${line.stream}] ${line.line}`).join("\n"));
       setCopyState("copied");
       window.setTimeout(() => setCopyState("idle"), 1600);
-    } catch {
-      reportError("console.errors.clipboard", "Unable to copy Minecraft console output.", error);
+    } catch (reason: unknown) {
+      reportError("console.errors.clipboard", "Unable to copy Minecraft console output.", reason);
     }
   };
 
@@ -285,11 +285,11 @@ export function MinecraftConsole() {
           {session && ["running", "stopping"].includes(session.state)
             ? <Button type="button" variant="danger" icon={<Square size={14} />} onClick={() => void stopSession()} disabled={session.state === "stopping"}>{t("console.actions.stop")}</Button>
             : null}
-          <Button type="button" variant="secondary" icon={copyState === "copied" ? <Check size={14} /> : <Copy size={14} />} onClick={() => void copyConsole()}>{copyState === "copied" ? t("console.actions.copied") : t("console.actions.copy")}</Button>
+          <Button type="button" variant="secondary" icon={copyState === "copied" ? <Check size={14} /> : <Copy size={14} />} onClick={() => void copyConsole()} disabled={lines.length === 0}>{copyState === "copied" ? t("console.actions.copied") : t("console.actions.copy")}</Button>
         </div>
       </header>
-      <div className={`minecraft-console-initialization${error ? " is-error" : ""}`} role={error ? "alert" : "status"}>
-        <span>{t(initializationStatus)}</span>{error ? <span>{t(error)}</span> : null}
+      <div className={`minecraft-console-initialization${error ? " is-error" : ""}`} role="status">
+        <span>{t(initializationStatus)}</span>
       </div>
       {error ? <p className="minecraft-console-error" role="alert">{t(error)}</p> : null}
       <section

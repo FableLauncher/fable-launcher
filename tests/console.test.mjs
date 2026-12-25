@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   consoleLineSeverity,
@@ -58,4 +59,26 @@ test("console severity counters classify errors and warnings conservatively", ()
   assert.equal(consoleLineSeverity(line("session-a", 3, "[main/WARN]: Deprecated")), "warning");
   assert.equal(consoleLineSeverity(line("session-a", 4, "Realm warning: error rate limited")), "error");
   assert.equal(consoleLineSeverity(line("session-a", 5, "Connected to server")), "normal");
+});
+
+test("console clipboard failures report the caught failure reason", () => {
+  const source = readFileSync(new URL("../src/pages/MinecraftConsole.tsx", import.meta.url), "utf8");
+  const copyHandler = source.slice(source.indexOf("const copyConsole"), source.indexOf("const stopSession"));
+
+  assert.match(copyHandler, /catch\s*\(reason: unknown\)\s*\{\s*reportError\("console\.errors\.clipboard", "Unable to copy Minecraft console output\.", reason\);/);
+});
+
+test("console errors are announced once while initialization remains a status", () => {
+  const source = readFileSync(new URL("../src/pages/MinecraftConsole.tsx", import.meta.url), "utf8");
+
+  assert.match(source, /className=\{`minecraft-console-initialization\$\{error \? " is-error" : ""\}`\} role="status"/);
+  assert.doesNotMatch(source, /role=\{error \? "alert" : "status"\}/);
+  assert.match(source, /\{error \? <p className="minecraft-console-error" role="alert">\{t\(error\)\}<\/p> : null\}/);
+});
+
+test("console copy action is disabled when no output is available", () => {
+  const source = readFileSync(new URL("../src/pages/MinecraftConsole.tsx", import.meta.url), "utf8");
+  const copyAction = source.split(/\r?\n/).find((line) => line.includes("void copyConsole()")) ?? "";
+
+  assert.match(copyAction, /disabled=\{lines\.length === 0\}/);
 });

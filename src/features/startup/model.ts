@@ -36,6 +36,7 @@ export interface StartupFailure {
 
 export interface StartupReport {
   preferences: LauncherPreferences;
+  betaWarningShouldShow: boolean;
   libraryGroups: LibraryGroup[];
   instanceOrganization: Record<string, InstanceOrganization>;
   instances: Instance[];

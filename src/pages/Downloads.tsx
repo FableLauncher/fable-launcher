@@ -41,9 +41,9 @@ const contentTypeKeys: Record<ContentProjectType, string> = {
   world: "contentTypes.world",
 };
 
-function progressLabel(job: InstallationQueueJob, locale: string) {
+function progressLabel(percentage: number, locale: string) {
   return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 })
-    .format(job.progress.percentage / 100);
+    .format(percentage / 100);
 }
 
 export function Downloads({ jobs, instances, onCancel, onRetry, onRemove }: DownloadsProps) {
@@ -68,7 +68,8 @@ export function Downloads({ jobs, instances, onCancel, onRetry, onRemove }: Down
             : job.kind === "fabric-api"
               ? t("kinds.fabricApi")
               : projectType;
-    const percentage = progressLabel(job, locale);
+    const progressValue = Math.max(0, Math.min(100, job.progress.percentage));
+    const percentage = progressLabel(progressValue, locale);
     const errorKey = installationErrorKey(job.error, job.status);
     return (
       <article className="installation-queue-job" key={job.id}>
@@ -86,8 +87,15 @@ export function Downloads({ jobs, instances, onCancel, onRetry, onRemove }: Down
           </div>
           <p>{jobType} · {target}</p>
           {errorKey ? <p className="installation-queue-error" role="alert">{t(errorKey)}</p> : null}
-          <div className="installation-queue-progress" aria-label={t("progress.overall", { percentage })}>
-            <div style={{ width: `${Math.max(0, Math.min(100, job.progress.percentage))}%` }} />
+          <div
+            className="installation-queue-progress"
+            role="progressbar"
+            aria-label={t("progress.overall", { percentage })}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressValue}
+          >
+            <div style={{ width: `${progressValue}%` }} />
             <span>{percentage}</span>
           </div>
         </div>

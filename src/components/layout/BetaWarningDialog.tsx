@@ -1,52 +1,72 @@
 // Copyright 2026 Wisp Studios
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import fableLogoUrl from "../../assets/fable-logo.jpeg";
-import { dismissBetaWarning, shouldShowBetaWarning } from "../../features/settings/betaWarning";
+import {
+  dismissBetaWarning,
+  dismissBetaWarningAfterAcknowledgement,
+  shouldRenderBetaWarning,
+} from "../../features/settings/betaWarning";
 import type { BetaReleaseInfo } from "../../config/appVersion.ts";
 
 interface BetaWarningDialogProps {
   isReady: boolean;
   release: BetaReleaseInfo;
+  shouldShow: boolean;
 }
 
-export function BetaWarningDialog({ isReady, release }: BetaWarningDialogProps) {
+export function BetaWarningDialog({ isReady, release, shouldShow }: BetaWarningDialogProps) {
   const { t } = useTranslation("common");
-  const [isOpen, setIsOpen] = useState(false);
-  const [preferenceLoaded, setPreferenceLoaded] = useState(false);
+  const [dismissedLocally, setDismissedLocally] = useState(false);
+  const [dismissalPending, setDismissalPending] = useState(false);
+  const dismissalPendingRef = useRef(false);
 
-  useEffect(() => {
-    if (!isReady || preferenceLoaded) return;
+  const continueToLauncher = async () => {
+    if (dismissalPendingRef.current) return;
+    dismissalPendingRef.current = true;
+    setDismissalPending(true);
     try {
-      setIsOpen(shouldShowBetaWarning(window.localStorage));
+      await dismissBetaWarningAfterAcknowledgement(
+        () => isTauri() ? invoke<void>("dismiss_beta_warning_for_session") : Promise.resolve(),
+        () => setDismissedLocally(true),
+      );
     } catch (error) {
-      console.warn("Unable to read beta warning preference; showing the warning this launch.", error);
-      setIsOpen(true);
+      console.error("Unable to acknowledge beta warning dismissal.", error);
     } finally {
-      setPreferenceLoaded(true);
+      dismissalPendingRef.current = false;
+      setDismissalPending(false);
     }
-  }, [isReady, preferenceLoaded]);
+  };
 
-  const continueToLauncher = () => setIsOpen(false);
-
-  const doNotShowAgain = () => {
+  const doNotShowAgain = async () => {
+    if (dismissalPendingRef.current) return;
+    dismissalPendingRef.current = true;
+    setDismissalPending(true);
     try {
-      dismissBetaWarning(window.localStorage);
+      await dismissBetaWarningAfterAcknowledgement(
+        () => isTauri()
+          ? invoke<void>("dismiss_beta_warning_permanently")
+          : Promise.resolve().then(() => dismissBetaWarning(window.localStorage)),
+        () => setDismissedLocally(true),
+      );
     } catch (error) {
-      console.warn("Unable to save beta warning preference.", error);
+      console.error("Unable to save permanent beta warning dismissal.", error);
+    } finally {
+      dismissalPendingRef.current = false;
+      setDismissalPending(false);
     }
-    setIsOpen(false);
   };
 
   return (
     <Modal
-      isOpen={isReady && preferenceLoaded && isOpen}
+      isOpen={shouldRenderBetaWarning(isReady, shouldShow, dismissedLocally)}
       title={release.warningTitle}
-      onClose={continueToLauncher}
+      onClose={() => { void continueToLauncher(); }}
       className="beta-warning-dialog"
       hideHeader
     >
@@ -58,8 +78,8 @@ export function BetaWarningDialog({ isReady, release }: BetaWarningDialogProps) 
           {t("beta.description")}
         </p>
         <div className="beta-warning-actions">
-          <Button type="button" variant="primary" onClick={continueToLauncher}>{t("beta.continue")}</Button>
-          <Button type="button" variant="secondary" onClick={doNotShowAgain}>{t("beta.dontShowAgain")}</Button>
+          <Button type="button" variant="primary" disabled={dismissalPending} onClick={() => { void continueToLauncher(); }}>{t("beta.continue")}</Button>
+          <Button type="button" variant="secondary" disabled={dismissalPending} onClick={() => { void doNotShowAgain(); }}>{t("beta.dontShowAgain")}</Button>
         </div>
       </div>
     </Modal>

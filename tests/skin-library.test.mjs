@@ -39,6 +39,13 @@ import {
   writeExpandedPreference,
 } from "../src/features/skins/section-preferences.ts";
 
+let skinsSessionStateModule = null;
+try {
+  skinsSessionStateModule = await import("../src/features/skins/session-state.ts");
+} catch (error) {
+  if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
+}
+
 const skins = [
   { id: "one", name: "Midnight", model: "classic", importedAt: 1, thumbnailDataUrl: "" },
   { id: "two", name: "Sky Blue", model: "slim", importedAt: 2, thumbnailDataUrl: "" },
@@ -49,10 +56,32 @@ test("skins section exposes only My Skins, Capes, and Browse in order", () => {
   assert.equal(SKIN_TABS.some(({ label }) => label === "History"), false);
 });
 
+test("Spanish skin guidance includes the signed-in Microsoft cape requirement", () => {
+  const spanish = JSON.parse(readFileSync(new URL("../src/i18n/locales/es/accounts.json", import.meta.url), "utf8"));
+  assert.match(spanish.skins.runtimeNote, /capas/i);
+  assert.match(spanish.skins.runtimeNote, /Microsoft/i);
+  assert.match(spanish.skins.runtimeNote, /perfiles? de Minecraft/i);
+  assert.match(spanish.skins.runtimeNote, /sesión iniciada/i);
+});
+
+test("skin tabs expose a keyboard-operable tablist and an associated tabpanel", () => {
+  const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
+  assert.match(skinsPage, /id=\{`skins-tab-\$\{id\}`\}/);
+  assert.match(skinsPage, /aria-controls=\{`skins-tabpanel-\$\{id\}`\}/);
+  assert.match(skinsPage, /aria-selected=\{tab === id\}/);
+  assert.match(skinsPage, /tabIndex=\{tab === id \? 0 : -1\}/);
+  assert.doesNotMatch(skinsPage, /aria-current=\{tab === id/);
+  assert.match(skinsPage, /id=\{`skins-tabpanel-\$\{tab\}`\}[\s\S]*?role="tabpanel"/);
+  assert.match(skinsPage, /aria-labelledby=\{`skins-tab-\$\{tab\}`\}/);
+  assert.match(skinsPage, /event\.key === "ArrowRight"/);
+  assert.match(skinsPage, /event\.key === "Home"/);
+  assert.match(skinsPage, /event\.key === "End"/);
+});
+
 test("Saved and Default sections expand independently and both start open", () => {
   const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
-  assert.match(skinsPage, /useState\(readExpandedPreference\(SAVED_SKINS_EXPANDED_KEY\)\)/);
-  assert.match(skinsPage, /useState\(readExpandedPreference\(DEFAULT_SKINS_EXPANDED_KEY\)\)/);
+  assert.match(skinsPage, /useState\(initialSessionState\?\.savedExpanded \?\? readExpandedPreference\(SAVED_SKINS_EXPANDED_KEY\)\)/);
+  assert.match(skinsPage, /useState\(initialSessionState\?\.defaultsExpanded \?\? readExpandedPreference\(DEFAULT_SKINS_EXPANDED_KEY\)\)/);
   assert.match(skinsPage, /aria-expanded=\{savedExpanded\}/);
   assert.match(skinsPage, /aria-expanded=\{defaultsExpanded\}/);
   assert.match(skinsPage, /setSavedExpanded\(next\).*writeExpandedPreference\(SAVED_SKINS_EXPANDED_KEY, next\)/);
@@ -195,7 +224,7 @@ test("Capes preview controls remain available without a preview footer", () => {
 test("Skins keeps one shared preview mounted outside the Browse tab branch", () => {
   const skinsPage = readFileSync(new URL("../src/pages/Skins.tsx", import.meta.url), "utf8");
   const browser = readFileSync(new URL("../src/components/skins/MosaicaryBrowser.tsx", import.meta.url), "utf8");
-  const contentStart = skinsPage.indexOf('<div className="skins-tab-content">');
+  const contentStart = skinsPage.indexOf('className="skins-tab-content"');
   const browseBranchIndex = skinsPage.indexOf('{tab === "browse" ? (', contentStart);
   const sharedPreviewIndex = skinsPage.indexOf("<SkinPreview", contentStart);
 
@@ -211,7 +240,7 @@ test("Browse selection is page-scoped and persisted render data excludes import 
   assert.match(browser, /selectedPreview:\s*Omit<SkinFilePreview,\s*"importToken">/);
   assert.match(browser, /playerLookup:\s*Omit<MinecraftSkinLookup,\s*"importToken">/);
   assert.match(browser, /browsePreviewSelection:\s*BrowsePreviewSelectionState/);
-  assert.match(skinsPage, /useState\(EMPTY_BROWSE_PREVIEW\)/);
+  assert.match(skinsPage, /useState<BrowsePreviewSelectionState>\(\(\) => \([\s\S]*initialSessionState\?\.browse\?\.selectedSkin/);
   assert.match(skinsPage, /onBrowsePreviewSelectionChange=/);
 });
 
@@ -231,6 +260,45 @@ test("Browse preview callbacks stay stable across Skins parent renders", () => {
   assert.match(browserProps, /onSavedSkinModelChange=\{stableUpdateSavedSkinModel\}/);
   assert.match(browserProps, /onSave=\{stableSaveBrowseSkin\}/);
   assert.match(browserProps, /onApply=\{stableApplyBrowseSkinForAccount\}/);
+  assert.match(browserProps, /onSignIn=\{stableSignIn\}/);
+});
+
+test("equivalent Skins session publications preserve parent state identity", () => {
+  const retainSkinsSessionState = skinsSessionStateModule?.retainSkinsSessionState;
+  assert.equal(typeof retainSkinsSessionState, "function");
+
+  const current = {
+    tab: "browse",
+    view: "grid",
+    query: "",
+    savedExpanded: true,
+    defaultsExpanded: true,
+    canHibernate: false,
+    browse: {
+      query: "creeper",
+      searchMode: "skins",
+      sort: "popular",
+      selectedTags: ["green"],
+      page: 2,
+      scrollTop: 840,
+      selectedSkin: { id: "ABCDEFGHIJKL", name: "Creeper" },
+      canHibernate: true,
+    },
+  };
+  const equivalent = {
+    ...current,
+    browse: { ...current.browse, selectedTags: [...current.browse.selectedTags], selectedSkin: { ...current.browse.selectedSkin } },
+  };
+
+  assert.equal(retainSkinsSessionState(current, equivalent), current);
+  assert.deepEqual(
+    retainSkinsSessionState(current, { ...current, query: "alex" }),
+    { ...current, query: "alex" },
+  );
+  assert.notEqual(
+    retainSkinsSessionState(current, { ...current, browse: { ...current.browse, query: "enderman" } }),
+    current,
+  );
 });
 
 test("Browse presentation changes do not recreate the shared renderer", () => {

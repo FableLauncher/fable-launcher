@@ -42,6 +42,7 @@ pub struct ConsoleSession {
     pub captured_line_count: u64,
     pub exit_code: Option<i32>,
     pub success: Option<bool>,
+    pub process_started: bool,
     pub stopped_by_launcher: bool,
 }
 
@@ -63,41 +64,50 @@ pub struct RunningInstance {
     pub state: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameStateChange {
+    pub revision: u64,
+    pub instance_id: String,
+    pub session_id: String,
+    pub state: String,
+    pub exit_code: Option<i32>,
+    pub success: Option<bool>,
+    pub process_started: bool,
+    pub stopped_by_launcher: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameStateSnapshot {
+    pub revision: u64,
+    pub instances: Vec<GameStateChange>,
+}
+
 fn set_console_session_state(
+    app: &AppHandle,
     session_id: &str,
     state: &str,
     exit_code: Option<i32>,
     success: Option<bool>,
     stopped_by_launcher: Option<bool>,
 ) {
-    if let Ok(mut registry) = session_registry().lock() {
-        if let Some(session) = registry.sessions.get_mut(session_id) {
-            session.state = state.to_string();
-            if let Some(exit_code) = exit_code {
-                session.exit_code = Some(exit_code);
-            }
-            if let Some(success) = success {
-                session.success = Some(success);
-            }
-            if let Some(stopped) = stopped_by_launcher {
-                session.stopped_by_launcher = stopped;
-            }
+    let change = match session_registry().lock() {
+        Ok(mut registry) => registry.transition(
+            session_id,
+            state,
+            exit_code,
+            success,
+            stopped_by_launcher,
+        ),
+        Err(error) => {
+            eprintln!("Unable to update Minecraft session state: {error}");
+            return;
         }
-        if state != "starting" {
-            let instance_id = registry
-                .sessions
-                .get(session_id)
-                .map(|session| session.instance_id.clone());
-            if let Some(instance_id) = instance_id {
-                if registry
-                    .starting_by_instance
-                    .get(&instance_id)
-                    .map(String::as_str)
-                    == Some(session_id)
-                {
-                    registry.starting_by_instance.remove(&instance_id);
-                }
-            }
+    };
+    if let Some(change) = change {
+        if let Err(error) = app.emit("minecraft-game-state-change", change) {
+            eprintln!("Unable to publish Minecraft game state: {error}");
         }
     }
 }
@@ -136,6 +146,8 @@ struct SessionRegistry {
     sessions: HashMap<String, ConsoleSession>,
     current_by_instance: HashMap<String, String>,
     starting_by_instance: HashMap<String, String>,
+    session_revisions: HashMap<String, u64>,
+    state_revision: u64,
     order: VecDeque<String>,
     next_sequence: HashMap<String, u64>,
     logged_first_output: HashSet<String>,
@@ -152,72 +164,195 @@ fn session_registry() -> &'static Mutex<SessionRegistry> {
     SESSIONS.get_or_init(|| Mutex::new(SessionRegistry::default()))
 }
 
+impl SessionRegistry {
+    fn register(&mut self, session: ConsoleSession) -> Result<GameStateChange, String> {
+        let instance_id = session.instance_id.clone();
+        let session_id = session.session_id.clone();
+        if self.starting_by_instance.contains_key(&instance_id)
+            || self
+                .current_by_instance
+                .get(&instance_id)
+                .and_then(|current| self.sessions.get(current))
+                .is_some_and(|current| is_active_game_state(&current.state))
+        {
+            return Err("This instance is already launching or running.".to_string());
+        }
+
+        self.state_revision = self.state_revision.saturating_add(1);
+        let revision = self.state_revision;
+        let state = session.state.clone();
+        let exit_code = session.exit_code;
+        let success = session.success;
+        let process_started = session.process_started;
+        let stopped_by_launcher = session.stopped_by_launcher;
+        self.sessions.insert(session_id.clone(), session);
+        self.current_by_instance
+            .insert(instance_id.clone(), session_id.clone());
+        self.session_revisions
+            .insert(session_id.clone(), revision);
+        if matches!(state.as_str(), "starting" | "launching") {
+            self.starting_by_instance
+                .insert(instance_id.clone(), session_id.clone());
+        }
+        self.order.push_back(session_id.clone());
+        self.prune_terminal_sessions();
+        Ok(GameStateChange {
+            revision,
+            instance_id,
+            session_id,
+            state,
+            exit_code,
+            success,
+            process_started,
+            stopped_by_launcher,
+        })
+    }
+
+    fn transition(
+        &mut self,
+        session_id: &str,
+        state: &str,
+        exit_code: Option<i32>,
+        success: Option<bool>,
+        stopped_by_launcher: Option<bool>,
+    ) -> Option<GameStateChange> {
+        let instance_id = self.sessions.get(session_id)?.instance_id.clone();
+        self.state_revision = self.state_revision.saturating_add(1);
+        let revision = self.state_revision;
+        let session = self.sessions.get_mut(session_id)?;
+        session.state = state.to_string();
+        if let Some(exit_code) = exit_code {
+            session.exit_code = Some(exit_code);
+        }
+        if let Some(success) = success {
+            session.success = Some(success);
+        }
+        if let Some(stopped) = stopped_by_launcher {
+            session.stopped_by_launcher = stopped;
+        }
+        if matches!(state, "running" | "stopping") {
+            session.process_started = true;
+        }
+        if !matches!(state, "starting" | "launching") {
+            if self.starting_by_instance.get(&instance_id).map(String::as_str) == Some(session_id) {
+                self.starting_by_instance.remove(&instance_id);
+            }
+        }
+        self.session_revisions
+            .insert(session_id.to_string(), revision);
+        Some(GameStateChange {
+            revision,
+            instance_id,
+            session_id: session_id.to_string(),
+            state: state.to_string(),
+            exit_code: session.exit_code,
+            success: session.success,
+            process_started: session.process_started,
+            stopped_by_launcher: session.stopped_by_launcher,
+        })
+    }
+
+    fn prune_terminal_sessions(&mut self) {
+        while self.sessions.len() > MAX_RETAINED_SESSIONS {
+            let Some(index) = self.order.iter().position(|session_id| {
+                self.sessions
+                    .get(session_id)
+                    .map_or(true, |session| !is_active_game_state(&session.state))
+            }) else {
+                break;
+            };
+            let Some(removed) = self.order.remove(index) else {
+                break;
+            };
+            if let Some(session) = self.sessions.remove(&removed) {
+                if self.current_by_instance.get(&session.instance_id) == Some(&removed) {
+                    self.current_by_instance.remove(&session.instance_id);
+                }
+            }
+            self.session_revisions.remove(&removed);
+            self.next_sequence.remove(&removed);
+            self.logged_first_output.remove(&removed);
+        }
+    }
+}
+
+fn is_active_game_state(state: &str) -> bool {
+    matches!(state, "starting" | "launching" | "running" | "stopping")
+}
+
+fn game_state_snapshot(registry: &SessionRegistry) -> GameStateSnapshot {
+    let mut instances = registry
+        .current_by_instance
+        .iter()
+        .filter_map(|(instance_id, session_id)| {
+            let session = registry.sessions.get(session_id)?;
+            Some(GameStateChange {
+                revision: *registry.session_revisions.get(session_id)?,
+                instance_id: instance_id.clone(),
+                session_id: session_id.clone(),
+                state: session.state.clone(),
+                exit_code: session.exit_code,
+                success: session.success,
+                process_started: session.process_started,
+                stopped_by_launcher: session.stopped_by_launcher,
+            })
+        })
+        .collect::<Vec<_>>();
+    instances.sort_by(|first, second| first.instance_id.cmp(&second.instance_id));
+    GameStateSnapshot {
+        revision: registry.state_revision,
+        instances,
+    }
+}
+
 fn register_session(
     instance_id: &str,
     instance_name: &str,
     minecraft_version: &str,
     loader: &str,
     loader_version: Option<&str>,
-) -> Result<String, String> {
+) -> Result<(String, GameStateChange), String> {
     let session_id = uuid::Uuid::new_v4().to_string();
     let mut registry = session_registry()
         .lock()
         .map_err(|_| "Unable to register the Minecraft session.".to_string())?;
-    if registry.starting_by_instance.contains_key(instance_id) {
-        return Err("This instance is already launching.".to_string());
-    }
-    registry.sessions.insert(
-        session_id.clone(),
-        ConsoleSession {
-            session_id: session_id.clone(),
-            instance_id: instance_id.to_string(),
-            instance_name: instance_name.to_string(),
-            minecraft_version: minecraft_version.to_string(),
-            loader: loader.to_string(),
-            loader_version: loader_version.map(str::to_string),
-            state: "starting".to_string(),
-            logs: Vec::new(),
-            captured_line_count: 0,
-            exit_code: None,
-            success: None,
-            stopped_by_launcher: false,
-        },
-    );
-    registry
-        .current_by_instance
-        .insert(instance_id.to_string(), session_id.clone());
-    registry
-        .starting_by_instance
-        .insert(instance_id.to_string(), session_id.clone());
-    registry.order.push_back(session_id.clone());
-    while registry.order.len() > MAX_RETAINED_SESSIONS {
-        if let Some(removed) = registry.order.pop_front() {
-            if let Some(session) = registry.sessions.remove(&removed) {
-                if registry.current_by_instance.get(&session.instance_id) == Some(&removed) {
-                    registry.current_by_instance.remove(&session.instance_id);
-                }
-            }
-            registry.next_sequence.remove(&removed);
-            registry.logged_first_output.remove(&removed);
-        }
-    }
-    Ok(session_id)
+    let change = registry.register(ConsoleSession {
+        session_id: session_id.clone(),
+        instance_id: instance_id.to_string(),
+        instance_name: instance_name.to_string(),
+        minecraft_version: minecraft_version.to_string(),
+        loader: loader.to_string(),
+        loader_version: loader_version.map(str::to_string),
+        state: "launching".to_string(),
+        logs: Vec::new(),
+        captured_line_count: 0,
+        exit_code: None,
+        success: None,
+        process_started: false,
+        stopped_by_launcher: false,
+    })?;
+    Ok((session_id, change))
 }
 
 pub fn create_console_session(
+    app: &AppHandle,
     instance_id: &str,
     instance_name: &str,
     minecraft_version: &str,
     loader: &str,
     loader_version: Option<&str>,
 ) -> Result<String, String> {
-    register_session(
+    let (session_id, change) = register_session(
         instance_id,
         instance_name,
         minecraft_version,
         loader,
         loader_version,
-    )
+    )?;
+    if let Err(error) = app.emit("minecraft-game-state-change", change) {
+        eprintln!("Unable to publish initial Minecraft game state: {error}");
+    }
+    Ok(session_id)
 }
 
 fn is_unexpected_failure(success: bool, stopped_by_launcher: bool) -> bool {
@@ -344,7 +479,7 @@ pub fn record_launch_failure(
         &recent_logs,
     );
     if let Some(session_id) = session_id {
-        set_console_session_state(session_id, "failed", None, Some(false), Some(false));
+        set_console_session_state(app, session_id, "failed", None, Some(false), Some(false));
         let _ = app.emit(
             "minecraft-session-failed",
             serde_json::json!({
@@ -465,7 +600,10 @@ pub fn start_process(
         .map_err(|_| "Unable to access the Minecraft session.".to_string())?
         .sessions
         .get(&session_id)
-        .is_some_and(|session| session.instance_id == instance_id && session.state == "starting");
+        .is_some_and(|session| {
+            session.instance_id == instance_id
+                && matches!(session.state.as_str(), "starting" | "launching")
+        });
     if !session_is_valid {
         return Err("The Minecraft launch session is no longer available.".to_string());
     }
@@ -550,7 +688,7 @@ pub fn start_process(
         "Minecraft process started".to_string(),
         &recent_logs,
     );
-    set_console_session_state(&session_id, "running", None, None, None);
+    set_console_session_state(&app, &session_id, "running", None, None, None);
     let _ = app.emit(
         "minecraft-started",
         RunningInstance {
@@ -559,7 +697,7 @@ pub fn start_process(
             state: "running".to_string(),
         },
     );
-    crate::tray::minecraft_started_from_app(&app, instance_id.clone());
+    crate::tray::minecraft_started_from_app(&app, session_id.clone(), instance_id.clone());
     crate::discord_presence::set_playing_from_app(
         &app,
         instance_id.clone(),
@@ -679,10 +817,8 @@ pub fn start_process(
                         crate::instances::InstanceStatus::Failed,
                     );
                 }
-                if let Ok(mut processes) = process_map().lock() {
-                    processes.remove(&instance_id);
-                }
                 set_console_session_state(
+                    &app,
                     &session_id,
                     if is_unexpected_failure(status.success(), stopped_by_launcher) {
                         "failed"
@@ -693,6 +829,9 @@ pub fn start_process(
                     Some(status.success()),
                     Some(stopped_by_launcher),
                 );
+                if let Ok(mut processes) = process_map().lock() {
+                    processes.remove(&instance_id);
+                }
                 let _ = app.emit(
                     "minecraft-exited",
                     MinecraftExited {
@@ -703,7 +842,7 @@ pub fn start_process(
                         stopped_by_launcher,
                     },
                 );
-                crate::tray::minecraft_exited_from_app(&app, &instance_id);
+                crate::tray::minecraft_exited_from_app(&app, &session_id, &instance_id);
                 crate::discord_presence::game_finished_from_app(&app, instance_id);
                 break;
             }
@@ -881,7 +1020,7 @@ pub fn stop_console_session(app: &AppHandle, session_id: &str) -> Result<(), Str
         eprintln!("Failed to stop Minecraft process {instance_id}: {error}");
         return Err("Unable to stop this Minecraft process.".to_string());
     }
-    set_console_session_state(session_id, "stopping", None, None, None);
+    set_console_session_state(app, session_id, "stopping", None, None, None);
     let _ = app.emit(
         "minecraft-stopping",
         RunningInstance {
@@ -893,13 +1032,20 @@ pub fn stop_console_session(app: &AppHandle, session_id: &str) -> Result<(), Str
     Ok(())
 }
 
-pub fn stop_process(app: &AppHandle, instance_id: &str) -> Result<(), String> {
+pub fn stop_process(
+    app: &AppHandle,
+    instance_id: &str,
+    expected_session_id: &str,
+) -> Result<(), String> {
     let processes = process_map()
         .lock()
         .map_err(|_| "Unable to access Minecraft process state.".to_string())?;
     let process = processes
         .get(instance_id)
         .ok_or_else(|| "This instance is not running.".to_string())?;
+    if process.session_id != expected_session_id {
+        return Err("The running Minecraft session changed before it could be stopped.".to_string());
+    }
     let mut child = process
         .child
         .lock()
@@ -918,7 +1064,7 @@ pub fn stop_process(app: &AppHandle, instance_id: &str) -> Result<(), String> {
             state: "stopping".to_string(),
         },
     );
-    set_console_session_state(&process.session_id, "stopping", None, None, None);
+    set_console_session_state(app, &process.session_id, "stopping", None, None, None);
     Ok(())
 }
 
@@ -936,6 +1082,13 @@ pub fn get_running_instances() -> Vec<RunningInstance> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+pub fn get_game_state_snapshot() -> Result<GameStateSnapshot, String> {
+    session_registry()
+        .lock()
+        .map(|registry| game_state_snapshot(&registry))
+        .map_err(|_| "Unable to read authoritative Minecraft game state.".to_string())
 }
 
 pub fn get_instance_logs(app: &AppHandle, instance_id: &str) -> Result<Vec<String>, String> {
@@ -966,12 +1119,154 @@ pub fn get_instance_logs(app: &AppHandle, instance_id: &str) -> Result<Vec<Strin
 #[cfg(test)]
 mod tests {
     use super::{
-        is_fatal_loader_error, is_unexpected_failure, redact_arguments,
-        resolve_console_session_for_window, ConsoleSession, MinecraftOutput, MinecraftRuntime,
-        SessionRegistry,
+        game_state_snapshot, is_fatal_loader_error, is_unexpected_failure, redact_arguments,
+        resolve_console_session_for_window, ConsoleSession, GameStateChange, MinecraftOutput,
+        MinecraftRuntime, SessionRegistry,
     };
     use std::collections::HashMap;
     use std::time::Duration;
+
+    fn test_console_session(session_id: &str, instance_id: &str, state: &str) -> ConsoleSession {
+        ConsoleSession {
+            session_id: session_id.to_string(),
+            instance_id: instance_id.to_string(),
+            instance_name: instance_id.to_string(),
+            minecraft_version: "1.21.1".to_string(),
+            loader: "fabric".to_string(),
+            loader_version: Some("0.17.0".to_string()),
+            state: state.to_string(),
+            logs: Vec::new(),
+            captured_line_count: 0,
+            exit_code: None,
+            success: None,
+            process_started: matches!(state, "running" | "stopping"),
+            stopped_by_launcher: false,
+        }
+    }
+
+    #[test]
+    fn restored_game_state_snapshot_reports_current_session_statuses_and_revision() {
+        let mut failed_session =
+            test_console_session("session-failed", "instance-failed", "failed");
+        failed_session.success = Some(false);
+        failed_session.process_started = true;
+        let registry = SessionRegistry {
+            sessions: HashMap::from([
+                (
+                    "session-running".to_string(),
+                    test_console_session("session-running", "instance-running", "running"),
+                ),
+                (
+                    "session-stopping".to_string(),
+                    test_console_session("session-stopping", "instance-stopping", "stopping"),
+                ),
+                ("session-failed".to_string(), failed_session),
+            ]),
+            current_by_instance: HashMap::from([
+                ("instance-running".to_string(), "session-running".to_string()),
+                ("instance-stopping".to_string(), "session-stopping".to_string()),
+                ("instance-failed".to_string(), "session-failed".to_string()),
+            ]),
+            session_revisions: HashMap::from([
+                ("session-running".to_string(), 7),
+                ("session-stopping".to_string(), 9),
+                ("session-failed".to_string(), 10),
+            ]),
+            state_revision: 10,
+            ..SessionRegistry::default()
+        };
+
+        let snapshot = game_state_snapshot(&registry);
+
+        assert_eq!(snapshot.revision, 10);
+        let failed_instance = snapshot
+            .instances
+            .iter()
+            .find(|instance| instance.instance_id == "instance-failed")
+            .unwrap();
+        let failed_instance = serde_json::to_value(failed_instance).unwrap();
+        assert!(failed_instance["exitCode"].is_null());
+        assert_eq!(failed_instance["success"], false);
+        assert_eq!(failed_instance["processStarted"], true);
+        assert_eq!(failed_instance["stoppedByLauncher"], false);
+        assert_eq!(
+            snapshot.instances,
+            vec![
+                GameStateChange {
+                    revision: 10,
+                    instance_id: "instance-failed".to_string(),
+                    session_id: "session-failed".to_string(),
+                    state: "failed".to_string(),
+                    exit_code: None,
+                    success: Some(false),
+                    process_started: true,
+                    stopped_by_launcher: false,
+                },
+                GameStateChange {
+                    revision: 7,
+                    instance_id: "instance-running".to_string(),
+                    session_id: "session-running".to_string(),
+                    state: "running".to_string(),
+                    exit_code: None,
+                    success: None,
+                    process_started: true,
+                    stopped_by_launcher: false,
+                },
+                GameStateChange {
+                    revision: 9,
+                    instance_id: "instance-stopping".to_string(),
+                    session_id: "session-stopping".to_string(),
+                    state: "stopping".to_string(),
+                    exit_code: None,
+                    success: None,
+                    process_started: true,
+                    stopped_by_launcher: false,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn native_session_admission_blocks_duplicate_instance_launches_only() {
+        let mut registry = SessionRegistry::default();
+        registry
+            .register(test_console_session(
+                "session-a",
+                "instance-a",
+                "running",
+            ))
+            .unwrap();
+
+        assert!(registry
+            .register(test_console_session(
+                "session-b",
+                "instance-a",
+                "launching",
+            ))
+            .is_err());
+        assert!(registry
+            .register(test_console_session(
+                "session-c",
+                "instance-b",
+                "launching",
+            ))
+            .is_ok());
+    }
+
+    #[test]
+    fn failed_launch_preparation_remains_distinct_from_a_crashed_process() {
+        let mut registry = SessionRegistry::default();
+        registry
+            .register(test_console_session("session-a", "instance-a", "launching"))
+            .unwrap();
+
+        let failure = registry
+            .transition("session-a", "failed", None, Some(false), Some(false))
+            .unwrap();
+
+        assert!(!failure.process_started);
+        assert_eq!(failure.exit_code, None);
+    }
 
     #[test]
     fn launch_logs_redact_authentication_and_password_arguments() {
@@ -1045,6 +1340,7 @@ mod tests {
             captured_line_count: 0,
             exit_code: None,
             success: None,
+            process_started: true,
             stopped_by_launcher: false,
         };
         let mut registry = SessionRegistry {
@@ -1128,6 +1424,7 @@ mod tests {
             captured_line_count: 1,
             exit_code: None,
             success: None,
+            process_started: true,
             stopped_by_launcher: false,
         };
         let registry = SessionRegistry {

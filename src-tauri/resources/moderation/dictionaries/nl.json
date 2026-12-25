@@ -1,0 +1,1625 @@
+{
+  "language": "nl",
+  "entries": [
+    {
+      "term": "afberen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "aflebberen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "afrossen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "afrukken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "aftrekken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "afwerkplaats",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "afzeiken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "afzuigen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "anita",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "asbak",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "aso",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "balen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bedonderen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "befborstel",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "beffen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bekken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "belazeren",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "besodemieteren",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "beurt",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "boemelen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "boerelul",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "boerenpummel",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bokkelul",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "botergeil",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "broekhoesten",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "brugpieper",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "buffelen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "del",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "dombo",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "draaikont",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "drol",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "drooggeiler",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "droogkloot",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "eikel",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "engerd",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "flamoes",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "flikken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "flikker",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gadverdamme",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "galbak",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gat",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gedoogzone",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "geilneef",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gesodemieter",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "godverdomme",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "graftak",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gratenkut",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "greppeldel",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "griet",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hoempert",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hoer",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hoerenbuurt",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hoerenloper",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hoerig",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hol",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hufter",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "huisdealer",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "johny",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kanen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kettingzeug",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "klaarkomen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "klerebeer",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "klojo",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "klooien",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "klootjesvolk",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "klootoog",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "klootzak",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kloten",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "knor",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kont",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kontneuken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "krentekakker",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kut",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kuttelikkertje",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "kwakkie",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "liefdesgrot",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "lul",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "lulhannes",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "lummel",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "mafketel",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "matennaaier",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "matje",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "mof",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "muts",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "naaien",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "naakt",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "neuken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "neukstier",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "nicht",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "oetlul",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "opgeilen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "opkankeren",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "oprotten",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "opsodemieteren",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "opzouten",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "ouwehoer",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "ouwehoeren",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "paal",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "paardelul",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "palen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "penoze",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "piesen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pijpbekkieg",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pijpen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pik",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pleurislaaier",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "poep",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "poepen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "poot",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "portiekslet",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pot",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "potverdorie",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "publiciteitsgeil",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "raaskallen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "reet",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "reetridder",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "remsporen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "reutelen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "rothoer",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "rotzak",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "rukhond",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "rukken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "schatje",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "schijt",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "schijten",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "schoft",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "shit",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "slempen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "slet",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "sletterig",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "snol",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "spuiten",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "standje",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "stoephoer",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "stootje",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "stront",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "sufferd",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "tapijtnek",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "teef",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "temeier",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "teringlijer",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "toeter",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "tongzoeng",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "triootjeg",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "trottoirteef",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "vergallen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "verkloten",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "verneuken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "viespeuk",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "vingeren",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "vleesroos",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "watje",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "welzijnsmafia",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "wijf",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "wippen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "wuftje",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zaadje",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zakkenwasser",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zeiken",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zeiker",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zuigen",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zuiplap",
+      "language": "nl",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    }
+  ]
+}

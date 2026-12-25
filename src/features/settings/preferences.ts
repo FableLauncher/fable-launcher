@@ -17,6 +17,7 @@ export interface LauncherPreferences {
   showErrorNotifications: boolean;
   reducedMotion: boolean;
   minimizeToTrayOnClose: boolean;
+  trayHibernationEnabled: boolean;
   minimizeToTrayOnMinecraftLaunch: boolean;
   restoreLauncherWhenMinecraftCloses: boolean;
   automaticallyOpenInstanceConsole: boolean;
@@ -53,6 +54,7 @@ export const DEFAULT_LAUNCHER_PREFERENCES: LauncherPreferences = {
   showErrorNotifications: true,
   reducedMotion: false,
   minimizeToTrayOnClose: true,
+  trayHibernationEnabled: true,
   minimizeToTrayOnMinecraftLaunch: true,
   restoreLauncherWhenMinecraftCloses: true,
   automaticallyOpenInstanceConsole: false,

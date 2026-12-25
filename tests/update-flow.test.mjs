@@ -310,6 +310,8 @@ test("the initial updater check gates startup while manual checks keep the share
   const app = await read("../src/App.tsx");
   const model = await read("../src/features/startup/model.ts");
   const service = await read("../src/features/updates/inno.ts");
+  const backgroundServices = await read("../src-tauri/src/background_services.rs");
+  const nativeSettings = await read("../src-tauri/src/settings.rs");
   const native = (await read("../src-tauri/src/github_updater.rs")).replace(/\r\n/g, "\n");
   const helper = await read("../src-tauri/src/bin/fable-launcher-updater.rs");
   const settings = await read("../src/pages/Settings.tsx");
@@ -336,8 +338,12 @@ test("the initial updater check gates startup while manual checks keep the share
   assert.match(service, /invoke<InnoUpdateProgress>\("check_for_inno_updates"\)/);
   assert.match(service, /if \(checkRequest\) return checkRequest/);
   assert.match(service, /if \(installRequest\) return installRequest/);
-  assert.match(app, /!launcherPreferences\.automaticUpdateChecksEnabled/);
-  assert.match(app, /window\.setInterval\(checkAutomatically, 6 \* 60 \* 60 \* 1000\)/);
+  assert.match(backgroundServices, /UPDATER_CHECK_INTERVAL: Duration = Duration::from_secs\(60 \* 60 \* 6\)/);
+  assert.match(backgroundServices, /run_update_schedule/);
+  assert.match(backgroundServices, /check_for_inno_updates/);
+  assert.doesNotMatch(backgroundServices, /start_inno_update/);
+  assert.match(nativeSettings, /set_automatic_update_checks_enabled/);
+  assert.doesNotMatch(app, /window\.setInterval\(checkAutomatically/);
   assert.match(settings, /automaticUpdateChecksEnabled/);
   assert.match(settings, /onCheckInnoUpdates\(\)/);
   assert.doesNotMatch(settings, />[^<\n]*\bInno\b/);
@@ -398,7 +404,7 @@ test("the initial updater check gates startup while manual checks keep the share
   assert.match(app, /showAppToast\("updaterFailed", undefined, "error"\)/);
   assert.match(model, /"checkingUpdates"/);
   assert.match(model, /return stage === "checkingUpdates" \? "Checking for updates\.\.\." : "Starting launcher\.\.\."/);
-  assert.doesNotMatch(app, /window\.setInterval\(checkAutomatically, 6 \* 60 \* 60 \* 1000\)[\s\S]*checkTauriForUpdates/);
+  assert.doesNotMatch(app, /window\.setInterval\(checkAutomatically/);
 });
 
 test("updater UI uses product wording and exposes honest download progress", async () => {

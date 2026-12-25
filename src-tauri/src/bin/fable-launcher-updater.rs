@@ -18,6 +18,8 @@ const LAUNCHER_EXIT_TIMEOUT: Duration = Duration::from_secs(120);
 const INSTALLER_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const MAX_INSTALLER_SIZE: u64 = 512 * 1024 * 1024;
 const RUNNER_DIRECTORY: &str = "inno-update\\runners";
+const LEGACY_INSTALLATION_DIRECTORY: &str = "Fable Launcher Manual";
+const CORRECT_INSTALLATION_DIRECTORY: &str = "Fable Launcher";
 
 #[derive(Debug, Clone)]
 struct UpdateRequest {
@@ -63,6 +65,7 @@ fn run() -> Result<(), String> {
     };
     write_launcher_ready_status(&request.launcher_ready_path, "ready")?;
     let mut host = SystemUpdateHost {
+        original_target: target.clone(),
         target,
         request,
         launcher,
@@ -512,20 +515,33 @@ fn process_image_query_failure_message(error: u32, process_exited: bool) -> Stri
 
 trait UpdateHost {
     fn wait_for_launcher_exit(&mut self) -> Result<(), String>;
+    fn prepare_installation_directory(&mut self) -> Result<(), String>;
     fn run_installer(&mut self) -> Result<(), String>;
+    fn rollback_installation_directory(&mut self) -> Result<(), String>;
     fn verify_installation(&mut self) -> Result<(), String>;
     fn restart_launcher(&mut self) -> Result<(), String>;
 }
 
 fn run_update_sequence(host: &mut impl UpdateHost) -> Result<(), String> {
     host.wait_for_launcher_exit()?;
-    host.run_installer()?;
+    if let Err(error) = host.prepare_installation_directory() {
+        eprintln!("Skipping legacy installation directory rename: {error}");
+    }
+    if let Err(error) = host.run_installer() {
+        if let Err(rollback_error) = host.rollback_installation_directory() {
+            return Err(format!(
+                "{error} The installation directory could not be restored: {rollback_error}"
+            ));
+        }
+        return Err(error);
+    }
     host.verify_installation()?;
     host.restart_launcher()
 }
 
 struct SystemUpdateHost {
     target: PathBuf,
+    original_target: PathBuf,
     request: UpdateRequest,
     launcher: AuthenticatedLauncherProcess,
 }
@@ -533,6 +549,21 @@ struct SystemUpdateHost {
 impl UpdateHost for SystemUpdateHost {
     fn wait_for_launcher_exit(&mut self) -> Result<(), String> {
         wait_for_launcher_exit(&self.launcher, LAUNCHER_EXIT_TIMEOUT)
+    }
+
+    fn prepare_installation_directory(&mut self) -> Result<(), String> {
+        match maybe_rename_legacy_installation_directory(&self.target) {
+            Ok(Some(destination)) => {
+                eprintln!(
+                    "Renamed legacy installation directory to {}.",
+                    destination.display()
+                );
+                self.target = destination;
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(error) => Err(format!("continuing at {}: {error}", self.target.display())),
+        }
     }
 
     fn run_installer(&mut self) -> Result<(), String> {
@@ -563,6 +594,23 @@ impl UpdateHost for SystemUpdateHost {
         wait_for_installer_process(&mut installer, INSTALLER_TIMEOUT)
     }
 
+    fn rollback_installation_directory(&mut self) -> Result<(), String> {
+        if same_path(&self.target, &self.original_target) {
+            return Ok(());
+        }
+        rename_directory_without_replacing(&self.target, &self.original_target).map_err(
+            |error| {
+                format!(
+                    "Unable to restore {}: {}",
+                    self.original_target.display(),
+                    io_message(error)
+                )
+            },
+        )?;
+        self.target.clone_from(&self.original_target);
+        Ok(())
+    }
+
     fn verify_installation(&mut self) -> Result<(), String> {
         postflight(&self.target, &self.request.version)
     }
@@ -591,6 +639,68 @@ fn inno_directory_argument(target: &Path) -> Result<String, String> {
         "The installation path cannot be passed to the update installer.".to_string()
     })?;
     Ok(format!("/DIR={normal_path}"))
+}
+
+fn maybe_rename_legacy_installation_directory(target: &Path) -> Result<Option<PathBuf>, String> {
+    if target.file_name().and_then(|name| name.to_str()) != Some(LEGACY_INSTALLATION_DIRECTORY) {
+        return Ok(None);
+    }
+    if !is_real_directory(target) {
+        return Err("The legacy installation path is not a regular directory.".to_string());
+    }
+    let parent = target
+        .parent()
+        .ok_or_else(|| "The legacy installation directory has no parent.".to_string())?;
+    let destination = parent.join(CORRECT_INSTALLATION_DIRECTORY);
+    match fs::symlink_metadata(&destination) {
+        Ok(_) => {
+            return Err(format!(
+                "The destination directory already exists: {}",
+                destination.display()
+            ));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "Unable to inspect the destination directory: {}",
+                io_message(error)
+            ));
+        }
+    }
+    rename_directory_without_replacing(target, &destination).map_err(|error| {
+        format!(
+            "Unable to rename the legacy installation directory: {}",
+            io_message(error)
+        )
+    })?;
+    Ok(Some(destination))
+}
+
+#[cfg(windows)]
+fn rename_directory_without_replacing(source: &Path, destination: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::MoveFileW;
+
+    let source = source
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect::<Vec<_>>();
+    let destination = destination
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect::<Vec<_>>();
+    if unsafe { MoveFileW(source.as_ptr(), destination.as_ptr()) } == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(not(windows))]
+fn rename_directory_without_replacing(source: &Path, destination: &Path) -> std::io::Result<()> {
+    fs::rename(source, destination)
 }
 
 fn wait_for_launcher_exit(
@@ -856,7 +966,9 @@ mod tests {
         events: Vec<&'static str>,
         launcher_exited: bool,
         launcher_error: Option<String>,
+        prepare_error: Option<String>,
         installer_error: Option<String>,
+        rollback_error: Option<String>,
         verify_error: Option<String>,
     }
 
@@ -870,6 +982,15 @@ mod tests {
             Ok(())
         }
 
+        fn prepare_installation_directory(&mut self) -> Result<(), String> {
+            assert!(
+                self.launcher_exited,
+                "installation directory cannot move before launcher exit"
+            );
+            self.events.push("prepare_installation_directory");
+            self.prepare_error.clone().map_or(Ok(()), Err)
+        }
+
         fn run_installer(&mut self) -> Result<(), String> {
             assert!(
                 self.launcher_exited,
@@ -877,6 +998,11 @@ mod tests {
             );
             self.events.push("run_installer");
             self.installer_error.clone().map_or(Ok(()), Err)
+        }
+
+        fn rollback_installation_directory(&mut self) -> Result<(), String> {
+            self.events.push("rollback_installation_directory");
+            self.rollback_error.clone().map_or(Ok(()), Err)
         }
 
         fn verify_installation(&mut self) -> Result<(), String> {
@@ -912,6 +1038,74 @@ mod tests {
     }
 
     #[test]
+    fn legacy_installation_directory_is_renamed_without_moving_its_parent_or_files() {
+        let parent =
+            std::env::temp_dir().join(format!("fable-legacy-install-{}", uuid::Uuid::new_v4()));
+        let legacy = parent.join(LEGACY_INSTALLATION_DIRECTORY);
+        let destination = parent.join(CORRECT_INSTALLATION_DIRECTORY);
+        fs::create_dir_all(&legacy).unwrap();
+        fs::write(legacy.join("fable-launcher.exe"), b"launcher").unwrap();
+
+        let result = maybe_rename_legacy_installation_directory(&legacy).unwrap();
+
+        assert_eq!(result, Some(destination.clone()));
+        assert!(!legacy.exists());
+        assert_eq!(
+            fs::read(destination.join("fable-launcher.exe")).unwrap(),
+            b"launcher"
+        );
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn correctly_named_and_custom_installation_directories_are_unchanged() {
+        let parent =
+            std::env::temp_dir().join(format!("fable-correct-install-{}", uuid::Uuid::new_v4()));
+        let correct = parent.join(CORRECT_INSTALLATION_DIRECTORY);
+        let custom = parent.join("My Fable Install");
+        let near_match = parent.join("Fable Launcher Manual Backup");
+        fs::create_dir_all(&correct).unwrap();
+        fs::create_dir_all(&custom).unwrap();
+        fs::create_dir_all(&near_match).unwrap();
+        assert_eq!(
+            maybe_rename_legacy_installation_directory(&correct).unwrap(),
+            None
+        );
+        assert_eq!(
+            maybe_rename_legacy_installation_directory(&custom).unwrap(),
+            None
+        );
+        assert_eq!(
+            maybe_rename_legacy_installation_directory(&near_match).unwrap(),
+            None
+        );
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn legacy_installation_directory_is_not_renamed_over_an_existing_destination() {
+        let parent =
+            std::env::temp_dir().join(format!("fable-install-conflict-{}", uuid::Uuid::new_v4()));
+        let legacy = parent.join(LEGACY_INSTALLATION_DIRECTORY);
+        let destination = parent.join(CORRECT_INSTALLATION_DIRECTORY);
+        fs::create_dir_all(&legacy).unwrap();
+        fs::create_dir_all(&destination).unwrap();
+        fs::write(legacy.join("legacy.txt"), b"legacy").unwrap();
+        fs::write(destination.join("unrelated.txt"), b"unrelated").unwrap();
+
+        assert!(maybe_rename_legacy_installation_directory(&legacy)
+            .unwrap_err()
+            .contains("destination directory already exists"));
+        assert!(rename_directory_without_replacing(&legacy, &destination).is_err());
+        assert_eq!(fs::read(legacy.join("legacy.txt")).unwrap(), b"legacy");
+        assert_eq!(
+            fs::read(destination.join("unrelated.txt")).unwrap(),
+            b"unrelated"
+        );
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
     fn successful_handoff_waits_installs_verifies_then_restarts() {
         let mut host = FakeHost::default();
         run_update_sequence(&mut host).unwrap();
@@ -919,6 +1113,7 @@ mod tests {
             host.events,
             [
                 "wait_for_launcher_exit",
+                "prepare_installation_directory",
                 "run_installer",
                 "verify_installation",
                 "restart_launcher"
@@ -940,7 +1135,7 @@ mod tests {
             host.events
                 .iter()
                 .position(|event| *event == "run_installer"),
-            Some(1)
+            Some(2)
         );
     }
 
@@ -966,7 +1161,68 @@ mod tests {
             run_update_sequence(&mut host).unwrap_err(),
             "installer failed"
         );
-        assert_eq!(host.events, ["wait_for_launcher_exit", "run_installer"]);
+        assert_eq!(
+            host.events,
+            [
+                "wait_for_launcher_exit",
+                "prepare_installation_directory",
+                "run_installer",
+                "rollback_installation_directory"
+            ]
+        );
+    }
+
+    #[test]
+    fn rename_failure_does_not_prevent_the_update() {
+        let mut host = FakeHost {
+            prepare_error: Some("destination already exists".into()),
+            ..FakeHost::default()
+        };
+        run_update_sequence(&mut host).unwrap();
+        assert_eq!(
+            host.events,
+            [
+                "wait_for_launcher_exit",
+                "prepare_installation_directory",
+                "run_installer",
+                "verify_installation",
+                "restart_launcher"
+            ]
+        );
+    }
+
+    #[test]
+    fn installer_failure_rolls_back_the_legacy_directory_rename() {
+        let mut host = FakeHost {
+            installer_error: Some("installer failed".into()),
+            ..FakeHost::default()
+        };
+        assert_eq!(
+            run_update_sequence(&mut host).unwrap_err(),
+            "installer failed"
+        );
+        assert_eq!(
+            host.events,
+            [
+                "wait_for_launcher_exit",
+                "prepare_installation_directory",
+                "run_installer",
+                "rollback_installation_directory"
+            ]
+        );
+    }
+
+    #[test]
+    fn rollback_failure_is_reported_with_the_installer_failure() {
+        let mut host = FakeHost {
+            installer_error: Some("installer failed".into()),
+            rollback_error: Some("destination occupied".into()),
+            ..FakeHost::default()
+        };
+        let error = run_update_sequence(&mut host).unwrap_err();
+        assert!(error.contains("installer failed"));
+        assert!(error.contains("directory could not be restored"));
+        assert!(error.contains("destination occupied"));
     }
 
     #[test]

@@ -7,6 +7,7 @@
                           "pt-BR":  "Português (Brasil)"
                       },
     "appVersion": {"betaRelease":"Beta-Version"},
+    "experimental": "Experimentell",
     "beta": {"flame":"Fable-Flamme","description":"Diese Version befindet sich noch in der Entwicklung. Einige Funktionen können unvollständig sein oder sich während der Entwicklung ändern. Es kann zu Fehlern, Abstürzen oder unerwartetem Verhalten kommen.","continue":"Fortfahren","dontShowAgain":"Nicht erneut anzeigen"},
     "latestUpdates": {"title":"Neueste Updates"},
     "mockUpdates": {"launcherPreview":{"title":"Neue Launcher-Vorschau","summary":"Eine komplett neue Oberfläche für Fable Launcher."},"instanceManager":{"title":"Instanzverwaltung","summary":"Bessere Organisation und neue Funktionen."},"performance":{"title":"Leistungsverbesserungen","summary":"Schnelleres Laden und ein reibungsloseres Erlebnis."},"newDesign":{"title":"Neues Design","summary":"Ein moderneres und hochwertigeres Erscheinungsbild."}},

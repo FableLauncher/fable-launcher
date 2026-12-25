@@ -1,7 +1,7 @@
 // Copyright 2026 Wisp Studios
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -28,6 +28,7 @@ import { filterDefaultSkins, filterSkinEntries, getSkinModelLabel, SKIN_TABS, ty
 import { getSkinApplicationMode, initialSkinApplicationState, isOfflineSkinConfirmed, reduceSkinApplicationState } from "../features/skins/application-state";
 import { MicrosoftApplicationCooldownManager, parseMinecraftRateLimitError, type ObserveMicrosoftRateLimit, type RunMicrosoftApplication } from "../features/skins/application-cooldown";
 import { DEFAULT_SKINS_EXPANDED_KEY, readExpandedPreference, SAVED_SKINS_EXPANDED_KEY, writeExpandedPreference } from "../features/skins/section-preferences";
+import { retainMosaicaryBrowseSessionState, type MosaicaryBrowseSessionState, type SkinsSessionState } from "../features/skins/session-state";
 import { DEFAULT_SKINS, getDefaultSkin } from "../features/skins/default-skins";
 import { parseMotionDurationMs, type AnimationIntensity } from "../features/motion/tokens";
 import { getSkinTabTransitionDurationMs, initialSkinTabTransitionState, isSkinTabTransitionComplete, reduceSkinTabTransition } from "../features/skins/tab-transition";
@@ -39,6 +40,8 @@ interface SkinsProps {
   onSkinSelectionChange: () => void;
   onSignIn: () => void;
   reducedMotion: boolean;
+  initialSessionState?: SkinsSessionState;
+  onSessionStateChange?: (state: SkinsSessionState) => void;
 }
 
 type PendingImport = SkinFilePreview;
@@ -49,6 +52,16 @@ const EMPTY_BROWSE_PREVIEW: BrowsePreviewSelectionState = {
   selectedPreview: null,
   playerLookup: null,
   playerPreviewActive: false,
+};
+const EMPTY_BROWSE_SESSION: MosaicaryBrowseSessionState = {
+  query: "",
+  searchMode: "skins",
+  sort: "popular",
+  selectedTags: [],
+  page: 1,
+  scrollTop: 0,
+  selectedSkin: null,
+  canHibernate: true,
 };
 
 function limitedSkinName(name: string, fallback: string) {
@@ -61,23 +74,35 @@ export function Skins({
   onSkinSelectionChange,
   onSignIn,
   reducedMotion,
+  initialSessionState,
+  onSessionStateChange,
 }: SkinsProps) {
   const { t } = useTranslation("accounts");
   const accountId = activeAccount?.id ?? null;
   const accountType = activeAccount?.accountType ?? null;
   const activeAccountIdRef = useRef(accountId);
   activeAccountIdRef.current = accountId;
-  const [tab, setTab] = useState<SkinTab>("my-skins");
+  const [tab, setTab] = useState<SkinTab>(initialSessionState?.tab ?? "my-skins");
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [tabTransition, dispatchTabTransition] = useReducer(reduceSkinTabTransition, initialSkinTabTransitionState);
-  const [browsePreviewSelection, setBrowsePreviewSelection] = useState(EMPTY_BROWSE_PREVIEW);
+  const [browsePreviewSelection, setBrowsePreviewSelection] = useState<BrowsePreviewSelectionState>(() => (
+    initialSessionState?.browse?.selectedSkin
+      ? { ...EMPTY_BROWSE_PREVIEW, selectedSkin: initialSessionState.browse.selectedSkin }
+      : EMPTY_BROWSE_PREVIEW
+  ));
+  const [browseSessionState, setBrowseSessionState] = useState<MosaicaryBrowseSessionState>(
+    () => initialSessionState?.browse ?? EMPTY_BROWSE_SESSION,
+  );
+  const browseScrollTopRef = useRef(initialSessionState?.browse?.scrollTop ?? 0);
+  const previousTabRef = useRef(tab);
   const [browsePreviewDescriptor, setBrowsePreviewDescriptor] = useState<BrowsePreviewDescriptor | null>(null);
   const transitionIdRef = useRef(0);
   const transitionTimerRef = useRef<number | null>(null);
-  const [savedExpanded, setSavedExpanded] = useState(readExpandedPreference(SAVED_SKINS_EXPANDED_KEY));
-  const [defaultsExpanded, setDefaultsExpanded] = useState(readExpandedPreference(DEFAULT_SKINS_EXPANDED_KEY));
+  const [savedExpanded, setSavedExpanded] = useState(initialSessionState?.savedExpanded ?? readExpandedPreference(SAVED_SKINS_EXPANDED_KEY));
+  const [defaultsExpanded, setDefaultsExpanded] = useState(initialSessionState?.defaultsExpanded ?? readExpandedPreference(DEFAULT_SKINS_EXPANDED_KEY));
   const [skinDropActive, setSkinDropActive] = useState(false);
-  const [view, setView] = useState<SkinView>("grid");
-  const [query, setQuery] = useState("");
+  const [view, setView] = useState<SkinView>(initialSessionState?.view ?? "grid");
+  const [query, setQuery] = useState(initialSessionState?.query ?? "");
   const [library, setLibrary] = useState<SkinLibrary>(EMPTY_LIBRARY);
   const [libraryAccountId, setLibraryAccountId] = useState<string | null>(null);
   const [libraryLoading, setLibraryLoading] = useState(false);
@@ -111,8 +136,67 @@ export function Skins({
   const applicationCooldownMessage = applicationCooldown.message === "SKIN_COOLDOWN_WAIT"
     ? t("skins.cooldown.wait", { seconds: Math.ceil(applicationCooldown.remainingMs / 1000) })
     : applicationCooldown.message;
+
+  useEffect(() => {
+    onSessionStateChange?.({
+      tab,
+      view,
+      query,
+      savedExpanded,
+      defaultsExpanded,
+      canHibernate: isSkinTabTransitionComplete(tabTransition)
+        && !libraryLoading
+        && !profileSkinLoading
+        && !actionBusy
+        && !importing
+        && !skinApplyInFlightRef.current
+        && importPending === null
+        && menuSkinId === null
+        && renameSkinId === null
+        && removeSkinId === null
+        && (tab !== "browse" || browseSessionState.canHibernate),
+      browse: {
+        ...browseSessionState,
+        scrollTop: browseScrollTopRef.current,
+        selectedSkin: browsePreviewSelection.selectedSkin,
+      },
+    });
+  }, [
+    actionBusy,
+    browsePreviewSelection.selectedSkin,
+    browseSessionState,
+    defaultsExpanded,
+    importPending,
+    importing,
+    libraryLoading,
+    menuSkinId,
+    onSessionStateChange,
+    profileSkinLoading,
+    query,
+    removeSkinId,
+    renameSkinId,
+    skinApplyState,
+    savedExpanded,
+    tab,
+    tabTransition,
+    view,
+  ]);
+  useEffect(() => {
+    if (previousTabRef.current === tab) return;
+    previousTabRef.current = tab;
+    setBrowseSessionState((current) => retainMosaicaryBrowseSessionState(current, {
+      ...current,
+      scrollTop: browseScrollTopRef.current,
+    }));
+  }, [tab]);
   const handleCapePreviewChange = useCallback((cape: CapeEntry | null) => {
     setSelectedCape(cape);
+  }, []);
+  const handleBrowseSessionChange = useCallback((state: MosaicaryBrowseSessionState) => {
+    setBrowseSessionState((current) => retainMosaicaryBrowseSessionState(current, state));
+  }, []);
+  const handleBrowseScrollPositionChange = useCallback((scrollTop: number) => {
+    browseScrollTopRef.current = Number.isFinite(scrollTop) ? Math.max(0, scrollTop) : 0;
   }, []);
   const handleMicrosoftRateLimit: ObserveMicrosoftRateLimit = useCallback((targetAccountId, retryAfterMs) => {
     if (accountType !== "microsoft" || !targetAccountId) return;
@@ -191,6 +275,19 @@ export function Skins({
       dispatchTabTransition({ type: "durationElapsed", transitionId });
     }, durationMs);
   }, [reducedMotion, tab]);
+
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    let nextIndex: number;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % SKIN_TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + SKIN_TABS.length) % SKIN_TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = SKIN_TABS.length - 1;
+    else return;
+
+    event.preventDefault();
+    tabRefs.current[nextIndex]?.focus();
+    handleTabChange(SKIN_TABS[nextIndex].id);
+  };
 
   useEffect(() => () => {
     if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current);
@@ -516,6 +613,9 @@ export function Skins({
     (skinId: string, model: "classic" | "slim") => updateSavedSkinModelRef.current(skinId, model),
     [],
   );
+  const onSignInRef = useRef(onSignIn);
+  onSignInRef.current = onSignIn;
+  const stableSignIn = useCallback(() => onSignInRef.current(), []);
 
   const runMicrosoftApplication: RunMicrosoftApplication = async (targetAccountId, request) => {
     const startedAt = Date.now();
@@ -818,22 +918,32 @@ export function Skins({
       </header>
 
       <nav className="skins-tabs" role="tablist" aria-label={t("skins.sectionsAria")}>
-        {SKIN_TABS.map(({ id }) => (
+        {SKIN_TABS.map(({ id }, index) => (
           <button
             key={id}
+            ref={(element) => { tabRefs.current[index] = element; }}
             type="button"
             role="tab"
+            id={`skins-tab-${id}`}
+            aria-controls={`skins-tabpanel-${id}`}
             className={`skins-tab${tab === id ? " active" : ""}`}
-            aria-current={tab === id ? "page" : undefined}
             aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => handleTabChange(id)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
           >
             {t(`skins.tabs.${id}`)}
           </button>
         ))}
       </nav>
 
-      <div className="skins-tab-content">
+      <div
+        id={`skins-tabpanel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`skins-tab-${tab}`}
+        tabIndex={0}
+        className="skins-tab-content"
+      >
         <div className="skins-workspace">
           <SkinPreview
             textureDataUrl={tab === "browse" && browsePreviewDescriptor ? browsePreviewDescriptor.textureDataUrl : currentTexture}
@@ -861,13 +971,16 @@ export function Skins({
             fallbackModel={currentModel}
             browsePreviewSelection={browsePreviewSelection}
             onBrowsePreviewSelectionChange={setBrowsePreviewSelection}
+            initialBrowseState={browseSessionState}
+            onBrowseSessionChange={handleBrowseSessionChange}
+            onBrowseScrollPositionChange={handleBrowseScrollPositionChange}
             onPreviewDescriptorChange={setBrowsePreviewDescriptor}
             applicationCooldown={applicationCooldown}
             onMicrosoftRateLimit={handleMicrosoftRateLimit}
             onSavedSkinModelChange={stableUpdateSavedSkinModel}
             onSave={stableSaveBrowseSkin}
             onApply={stableApplyBrowseSkinForAccount}
-            onSignIn={onSignIn}
+            onSignIn={stableSignIn}
             onInitialLoadSettled={reportTabDataReady}
             transitionLoading={tabPanelTransitionLoading}
           />

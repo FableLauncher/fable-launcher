@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ArrowDownAZ, Check, ChevronDown, Filter, FolderInput, FolderPlus, Plus, Search, X } from "lucide-react";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { InstanceBrowser } from "../components/instances/InstanceBrowser";
 import { InstanceCard } from "../components/instances/InstanceCard";
@@ -52,6 +52,7 @@ interface InstancesProps {
   onSaveGroups: (groups: LibraryGroup[]) => Promise<void>;
   selectedInstanceId: string | null;
   launchStates: Record<string, MinecraftLaunchState>;
+  gameStateReady: boolean;
   installationProgress?: Record<string, MinecraftInstallProgress>;
   onSelectInstance: (instanceId: string) => void;
   onLaunch: (instanceId: string) => void;
@@ -63,15 +64,26 @@ interface InstancesProps {
   onMore: (instanceId: string) => void;
   onInstanceAction: (instanceId: string, action: InstanceAction) => void;
   onGroupMembershipChange: (instanceId: string, groupId: string, included: boolean) => void;
+  initialSessionState?: InstancesSessionState;
+  onSessionStateChange?: (state: InstancesSessionState) => void;
 }
 
-export function Instances({ instances, groups, organization, onSaveGroups, selectedInstanceId, launchStates, installationProgress, onSelectInstance, onLaunch, onStop, isLoading, onCreate, onImport, onInstall, onMore, onInstanceAction, onGroupMembershipChange }: InstancesProps) {
+export interface InstancesSessionState {
+  searchValue: string;
+  groupSelection: LibraryGroupSelection;
+  sortField: LibrarySortField;
+  sortDirection: LibrarySortDirection;
+  filters: LibraryFilters;
+  canHibernate: boolean;
+}
+
+export function Instances({ instances, groups, organization, onSaveGroups, selectedInstanceId, launchStates, gameStateReady, installationProgress, onSelectInstance, onLaunch, onStop, isLoading, onCreate, onImport, onInstall, onMore, onInstanceAction, onGroupMembershipChange, initialSessionState, onSessionStateChange }: InstancesProps) {
   const { t } = useTranslation("instances");
-  const [searchValue, setSearchValue] = useState("");
-  const [groupSelection, setGroupSelection] = useState<LibraryGroupSelection>("all");
-  const [sortField, setSortField] = useState<LibrarySortField>("name");
-  const [sortDirection, setSortDirection] = useState<LibrarySortDirection>("asc");
-  const [filters, setFilters] = useState<LibraryFilters>(EMPTY_LIBRARY_FILTERS);
+  const [searchValue, setSearchValue] = useState(initialSessionState?.searchValue ?? "");
+  const [groupSelection, setGroupSelection] = useState<LibraryGroupSelection>(initialSessionState?.groupSelection ?? "all");
+  const [sortField, setSortField] = useState<LibrarySortField>(initialSessionState?.sortField ?? "name");
+  const [sortDirection, setSortDirection] = useState<LibrarySortDirection>(initialSessionState?.sortDirection ?? "asc");
+  const [filters, setFilters] = useState<LibraryFilters>(initialSessionState?.filters ?? EMPTY_LIBRARY_FILTERS);
   const [openPopover, setOpenPopover] = useState<"groups" | "sort" | "filters" | null>(null);
   const [groupDialog, setGroupDialog] = useState<{ id: string | null; name: string } | null>(null);
   const [groupError, setGroupError] = useState("");
@@ -81,6 +93,17 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
   const filterButtonRef = useRef<HTMLButtonElement>(null);
   const availableLoaders = useMemo(() => availableLibraryLoaders(instances), [instances]);
   const availableVersions = useMemo(() => availableLibraryVersions(instances), [instances]);
+
+  useEffect(() => {
+    onSessionStateChange?.({
+      searchValue,
+      groupSelection,
+      sortField,
+      sortDirection,
+      filters,
+      canHibernate: groupDialog === null && !groupSaving && openPopover === null,
+    });
+  }, [filters, groupDialog, groupSaving, groupSelection, onSessionStateChange, openPopover, searchValue, sortDirection, sortField]);
 
   const filteredInstances = useMemo(() => {
     return filterAndSortInstances(instances, searchValue, groupSelection, filters, sortField, sortDirection, groups, organization);
@@ -177,6 +200,7 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
       instance={instance}
       isSelected={instance.id === selectedInstanceId}
       launchState={launchStates[instance.id]}
+      gameStateReady={gameStateReady}
       installationProgress={installationProgress?.[instance.id]}
       onSelect={onSelectInstance}
       onPlay={onLaunch}
@@ -302,6 +326,7 @@ export function Instances({ instances, groups, organization, onSaveGroups, selec
         instances={[]}
         selectedInstanceId={selectedInstanceId}
         launchStates={launchStates}
+        gameStateReady={gameStateReady}
         installationProgress={installationProgress}
         onSelectInstance={onSelectInstance}
         isLoading={false}

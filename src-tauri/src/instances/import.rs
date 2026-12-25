@@ -1255,6 +1255,10 @@ pub async fn discover_launcher_profiles(
     launcher: String,
     source_directory: String,
 ) -> Result<Vec<LauncherProfile>, StructuredError> {
+    if crate::isolated_test_mode() {
+        return Err(DiscoveryIssue::Failed
+            .structured_error("isolatedTest", "Launcher import discovery is disabled."));
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let source = launcher_source(&launcher).map_err(|detail| {
             DiscoveryIssue::Failed.structured_error("launcherSelection", detail)
@@ -1496,6 +1500,10 @@ fn is_empty_source_container(source: ImportSource, path: &Path) -> bool {
 pub async fn detect_launcher_import_source(
     launcher: String,
 ) -> Result<Option<String>, StructuredError> {
+    if crate::isolated_test_mode() {
+        return Err(DiscoveryIssue::Failed
+            .structured_error("isolatedTest", "Launcher import discovery is disabled."));
+    }
     let source = launcher_source(&launcher)
         .map_err(|detail| DiscoveryIssue::Failed.structured_error("launcherSelection", detail))?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -1650,6 +1658,9 @@ pub async fn import_launcher_profiles(
     launcher: String,
     profiles: Vec<LauncherProfileRequest>,
 ) -> Result<Vec<Instance>, String> {
+    if crate::isolated_test_mode() {
+        return Err("Launcher profile import is disabled in isolated test mode.".to_string());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let source = launcher_source(&launcher)?;
         if profiles.is_empty() {

@@ -29,9 +29,15 @@ interface HomeProps {
   onNavigate: (page: NavKey) => void;
   onProjectOpen: (project: ContentProject) => void;
   reducedMotion: boolean;
+  initialSessionState?: HomeSessionState;
+  onSessionStateChange?: (state: HomeSessionState) => void;
 }
 
-export function Home({ profileName, onNavigate, onProjectOpen, reducedMotion }: HomeProps) {
+export interface HomeSessionState {
+  currentSlide: number;
+}
+
+export function Home({ profileName, onNavigate, onProjectOpen, reducedMotion, initialSessionState, onSessionStateChange }: HomeProps) {
   const { t, i18n } = useTranslation("navigation");
   const [topDownloadProjects, setTopDownloadProjects] = useState<TopDownloadProject[]>([]);
   const [topDownloadsLoading, setTopDownloadsLoading] = useState(true);
@@ -41,11 +47,15 @@ export function Home({ profileName, onNavigate, onProjectOpen, reducedMotion }: 
   const [featuredProjects, setFeaturedProjects] = useState<FeaturedModpack[]>(() => getCachedFeaturedModpacks()?.projects ?? []);
   const [featuredLoading, setFeaturedLoading] = useState(() => getCachedFeaturedModpacks() === null);
   const [featuredError, setFeaturedError] = useState<string | null>(null);
-  const [currentSlide, setCurrentSlide] = useState(0);
+  const [currentSlide, setCurrentSlide] = useState(initialSessionState?.currentSlide ?? 0);
   const [artworkIndexes, setArtworkIndexes] = useState<Record<string, number>>({});
   const [carouselHovered, setCarouselHovered] = useState(false);
   const [carouselFocused, setCarouselFocused] = useState(false);
   const [systemReducedMotion, setSystemReducedMotion] = useState(false);
+
+  useEffect(() => {
+    onSessionStateChange?.({ currentSlide });
+  }, [currentSlide, onSessionStateChange]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -153,7 +163,7 @@ export function Home({ profileName, onNavigate, onProjectOpen, reducedMotion }: 
             <section className="featured-modpack-section" aria-label={t("home.featuredProjectsLabel", { provider: "Modrinth" })}>
             {featuredProjects.length > 0 && activeFeatured ? (
               <div
-                className="featured-modpack-carousel"
+                className={`featured-modpack-carousel${activeArtworkUrl ? "" : " is-artwork-unavailable"}`}
                 role="group"
                 aria-roledescription={t("home.carousel")}
                 onMouseEnter={() => setCarouselHovered(true)}

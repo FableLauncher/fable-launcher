@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "moderationDataVersion": "2026.12.23",
+  "sources": [
+    {
+      "name": "LDNOOBW",
+      "url": "https://github.com/LDNOOBW/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words",
+      "commit": "5faf2ba42d7b1c0977169ec3611df25a3c08eb13",
+      "license": "Creative Commons Attribution 4.0 International"
+    },
+    {
+      "name": "SURGE_AI",
+      "url": "https://github.com/mod-tc/profanity",
+      "commit": "db99278fc4c2e5238a4285558fb072cc21420e04",
+      "license": "MIT"
+    },
+    {
+      "name": "PROFANITY_CSV",
+      "url": "https://github.com/4troDev/profanity.csv",
+      "commit": "402f12c87cc4b06cbdd9577824a4a4cb8af6b38b",
+      "license": "MIT"
+    },
+    {
+      "name": "CLEANWORD",
+      "url": "https://github.com/NabarupDev/cleanword",
+      "commit": "1e98ef6815e7241cd7513356c4da93c34d6aa039",
+      "license": "MIT"
+    },
+    {
+      "name": "INDONESIAN_SUPPLEMENT",
+      "url": "https://github.com/abaron/bad-words",
+      "commit": "eae672d2647331676973488ca014349837414b56",
+      "license": "MIT"
+    }
+  ],
+  "importMethodology": "Fable-owned pinned text/CSV/static-JavaScript parsing; strict ASCII 3-16 eligibility; lowercase deduplication; username-boundary matching.",
+  "languageNames": {
+    "en": "English",
+    "hi": "Hindi",
+    "es": "Spanish",
+    "pt": "Portuguese",
+    "ru": "Russian",
+    "de": "German",
+    "fr": "French",
+    "it": "Italian",
+    "bn": "Bengali",
+    "ur": "Urdu",
+    "ar": "Arabic",
+    "tr": "Turkish",
+    "pl": "Polish",
+    "nl": "Dutch",
+    "id": "Indonesian"
+  },
+  "languageCounts": {
+    "en": 1859,
+    "hi": 394,
+    "es": 79,
+    "pt": 79,
+    "ru": 37,
+    "de": 88,
+    "fr": 75,
+    "it": 155,
+    "bn": 77,
+    "ur": 35,
+    "ar": 0,
+    "tr": 50,
+    "pl": 31,
+    "nl": 162,
+    "id": 1241
+  },
+  "dictionaryHashes": {
+    "en": "f278cc1dc631a8dc5723bd9910861413d11f2a3e4acb49c76bf367e40cb7ca81",
+    "hi": "ce8908493697f7e8ac02a6193e5b1a66ab42eb73aa223288aeddf3f1eb845a24",
+    "es": "3b716d0167a2f9b8d222a645244ad146cbcf7ed7f3224f622870c2d4f0bedacb",
+    "pt": "67f4d1038b5c168e1305b6ef176b19a435558f4de83fb0c969838836b09f4d44",
+    "ru": "84da25d876cffe1410859696b6ad276a21a9e8f798caf6f14556505b18ad14e3",
+    "de": "e303170b46dc90b7faa852228259d7c7f53e2f163ccde4829a253ac846f3bdf3",
+    "fr": "39b1bfeacbad9b3daefb8e17709b69614531fb71950d6a0c3430e17b7c0fe841",
+    "it": "cd03b25c85ec7fd963e86a6b51b3dcfbd237004a99d2368f6c35d2409e113e08",
+    "bn": "edfea1124d68bea82cdb4e31670927424896baa7ef3aad215b43af905a628645",
+    "ur": "f5cb8635aa73fe3e2b15952ad1d3bec5e7a1a96291f2cfdafb155d85fbb2fc8b",
+    "ar": "60a144e60046e7e9ffe3ff944f04d33808fc75edb888222df736c6196a9e2946",
+    "tr": "2b072434425f11fd8baadd69b6299c2310e2b251da199693ea9f2b3dff27c62b",
+    "pl": "5dc1a2f38b96c07ae06ed440fced2edec47236a22ae20960a3c0d5ee6e40c46b",
+    "nl": "2b338e6ea6aea313010253f7723f54a4948e6f7e37e2a62d6847fb446e15dc22",
+    "id": "ecef997e25df16779965e46bcc803c4da3cb36e9409665f487eda85f5134fc35"
+  },
+  "supportResourceHashes": {
+    "reservedNames": "0177cc8ffb3cbf4ebc596ff35ed75466f74025b9538545abe2cb5c6325ff63b2",
+    "exceptions": "392109835f93f842e166384785ce087e2628aad6b8d32635b25986aeb69c8aab",
+    "normalization": "c258fae37b11ea36312a1a7abe70df331ad33914404a7194138f76052bb721ba"
+  }
+}

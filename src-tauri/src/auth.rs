@@ -29,6 +29,9 @@ const CALLBACK_RECEIVED_LOG: &str = "[auth] stage=localhost callback callback_re
 
 static ACTIVE_SIGN_IN: OnceLock<Mutex<Option<CancellationToken>>> = OnceLock::new();
 static ACCOUNT_STATE_LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+pub const MAX_SAVED_ACCOUNTS: usize = 5;
+pub const PROFILE_LIMIT_ERROR: &str =
+    "Profile limit reached. Remove an existing profile to add a new one.";
 
 pub(crate) fn account_state_lock() -> &'static tokio::sync::Mutex<()> {
     ACCOUNT_STATE_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
@@ -221,6 +224,37 @@ impl Account {
         }
     }
 
+    fn is_usable(&self, allow_microsoft: bool) -> bool {
+        match self {
+            Self::Offline { .. } => self
+                .offline_profile()
+                .is_some_and(|profile| crate::offline::validate_profile_identity(&profile).is_ok()),
+            Self::Microsoft {
+                id,
+                display_name,
+                minecraft_profile,
+                requires_reauthentication,
+                ..
+            } => {
+                allow_microsoft
+                    && !id.is_empty()
+                    && id.len() <= 128
+                    && !id.chars().any(char::is_control)
+                    && !*requires_reauthentication
+                    && !display_name.trim().is_empty()
+                    && minecraft_profile.as_ref().is_some_and(|profile| {
+                        profile.id.len() == 32
+                            && profile.id.bytes().all(|byte| byte.is_ascii_hexdigit())
+                            && (3..=16).contains(&profile.name.len())
+                            && profile
+                                .name
+                                .bytes()
+                                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                    })
+            }
+        }
+    }
+
     pub fn offline_profile(&self) -> Option<crate::offline::OfflineProfile> {
         match self {
             Self::Offline { id, username, uuid } => Some(crate::offline::OfflineProfile {
@@ -286,6 +320,19 @@ pub struct AccountState {
     pub active_account_id: Option<String>,
 }
 
+pub(crate) fn ensure_account_can_be_added(
+    state: &AccountState,
+    account_id: &str,
+) -> Result<(), String> {
+    if state.accounts.iter().any(|account| account.id() == account_id) {
+        return Ok(());
+    }
+    if state.accounts.len() >= MAX_SAVED_ACCOUNTS {
+        return Err(PROFILE_LIMIT_ERROR.to_string());
+    }
+    Ok(())
+}
+
 impl AccountState {
     fn select(&mut self, account_id: &str) -> Result<(), String> {
         if !self
@@ -331,6 +378,29 @@ impl AccountState {
             return false;
         }
         self.active_account_id = next_active;
+        true
+    }
+
+    fn ensure_usable_active_account(&mut self, allow_microsoft: bool) -> bool {
+        if self.active_account_id.as_deref().is_some_and(|active_id| {
+            self.accounts
+                .iter()
+                .any(|account| account.id() == active_id && account.is_usable(allow_microsoft))
+        }) {
+            return false;
+        }
+        let Some(next_active) = self
+            .accounts
+            .iter()
+            .find(|account| account.is_usable(allow_microsoft))
+            .map(|account| account.id().to_string())
+        else {
+            return false;
+        };
+        if self.active_account_id.as_deref() == Some(next_active.as_str()) {
+            return false;
+        }
+        self.active_account_id = Some(next_active);
         true
     }
 
@@ -657,6 +727,7 @@ fn commit_microsoft_account(
     account: MicrosoftAccountSummary,
     store: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
+    ensure_account_can_be_added(state, &account.id)?;
     store()?;
     state.accounts.retain(|saved| saved.id() != account.id);
     state.active_account_id = Some(account.id.clone());
@@ -1247,6 +1318,14 @@ async fn acquire_authorization_code(
 
 #[cfg(windows)]
 fn credential_entry(account_id: &str, item: &str) -> Result<keyring::Entry, keyring::Error> {
+    if crate::isolated_test_mode() {
+        return Err(keyring::Error::NoStorageAccess(Box::new(
+            std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "credential access is disabled in isolated test mode",
+            ),
+        )));
+    }
     keyring::Entry::new(CREDENTIAL_SERVICE, &format!("{account_id}:{item}"))
 }
 
@@ -1529,6 +1608,23 @@ pub(crate) fn write_account_state(app: &AppHandle, state: &AccountState) -> Resu
     crate::settings::write_launcher_config(app, &config)
 }
 
+fn ensure_isolated_account_can_be_selected(
+    state: &AccountState,
+    account_id: &str,
+) -> Result<(), String> {
+    match state
+        .accounts
+        .iter()
+        .find(|account| account.id() == account_id)
+    {
+        Some(Account::Offline { .. }) => Ok(()),
+        Some(Account::Microsoft { .. }) => {
+            Err("Microsoft account access is disabled in isolated hibernation testing.".to_string())
+        }
+        None => Err("Choose an account configured in Fable Launcher.".to_string()),
+    }
+}
+
 async fn refresh_credentials(
     client: &Client,
     account_id: &str,
@@ -1537,7 +1633,7 @@ async fn refresh_credentials(
 ) -> Result<(), AuthFailure> {
     let now = now_unix();
     let mut changed = false;
-    if credentials.microsoft_expires_at <= now.saturating_add(EXPIRY_SAFETY_WINDOW) {
+    if token_needs_refresh(credentials.microsoft_expires_at, now) {
         let refreshed = oauth_request(
             client,
             "refresh token exchange",
@@ -1559,7 +1655,7 @@ async fn refresh_credentials(
         credentials.microsoft_expires_at = token_expiration(now, refreshed.expires_in);
         changed = true;
     }
-    if credentials.minecraft_expires_at <= now.saturating_add(EXPIRY_SAFETY_WINDOW) {
+    if token_needs_refresh(credentials.minecraft_expires_at, now) {
         let (_account_id, minecraft_access_token, minecraft_expires_at, profile) =
             authenticate_minecraft(client, &credentials.microsoft_access_token)
                 .await
@@ -1583,8 +1679,15 @@ async fn refresh_credentials(
     Ok(())
 }
 
+fn token_needs_refresh(expires_at: u64, now: u64) -> bool {
+    expires_at <= now.saturating_add(EXPIRY_SAFETY_WINDOW)
+}
+
 #[tauri::command]
 pub async fn microsoft_sign_in(app: AppHandle) -> Result<AccountState, String> {
+    if crate::isolated_test_mode() {
+        return Err("Microsoft sign-in is disabled in isolated hibernation testing.".to_string());
+    }
     let token = CancellationToken::new();
     {
         let active = ACTIVE_SIGN_IN.get_or_init(|| Mutex::new(None));
@@ -1725,6 +1828,14 @@ pub fn cancel_microsoft_sign_in() -> bool {
 
 #[tauri::command]
 pub async fn get_account_state(app: AppHandle) -> Result<AccountState, String> {
+    if crate::isolated_test_mode() {
+        let _state_guard = account_state_lock().lock().await;
+        let mut state = read_account_state(&app)?;
+        if state.ensure_usable_active_account(false) {
+            write_account_state(&app, &state)?;
+        }
+        return Ok(state);
+    }
     let _state_guard = account_state_lock().lock().await;
     let mut state = read_account_state(&app)?;
     let client = client()?;
@@ -1762,6 +1873,7 @@ pub async fn get_account_state(app: AppHandle) -> Result<AccountState, String> {
             changed = true;
         }
     }
+    changed |= state.ensure_usable_active_account(true);
     if changed {
         write_account_state(&app, &state)?;
     }
@@ -1777,16 +1889,26 @@ pub async fn get_account_state(app: AppHandle) -> Result<AccountState, String> {
 pub async fn select_account(app: AppHandle, account_id: String) -> Result<AccountState, String> {
     let _state_guard = account_state_lock().lock().await;
     let mut state = read_account_state(&app)?;
+    if crate::isolated_test_mode() {
+        ensure_isolated_account_can_be_selected(&state, &account_id)?;
+    }
     state.select(&account_id)?;
     write_account_state(&app, &state)?;
-    if let Err(error) = crate::skins::ensure_offline_skin_assignment(&app, &account_id) {
-        eprintln!("Unable to initialize the selected offline profile skin: {error}");
+    if !crate::isolated_test_mode() {
+        if let Err(error) = crate::skins::ensure_offline_skin_assignment(&app, &account_id) {
+            eprintln!("Unable to initialize the selected offline profile skin: {error}");
+        }
     }
     Ok(state)
 }
 
 #[tauri::command]
 pub async fn remove_account(app: AppHandle, account_id: String) -> Result<AccountState, String> {
+    if crate::isolated_test_mode() {
+        return Err(
+            "Microsoft account access is disabled in isolated hibernation testing.".to_string(),
+        );
+    }
     let _state_guard = account_state_lock().lock().await;
     let mut state = read_account_state(&app)?;
     let removed = state.remove(&account_id)?;
@@ -1880,21 +2002,136 @@ mod tests {
     use super::{
         authorization_code_token_fields, bind_callback_listeners, callback_http_response,
         callback_page_html, classify_oauth_error, commit_microsoft_account, create_pkce_pair,
-        has_java_entitlement, launch_profile_for_account, parse_callback, service_response_failure,
-        split_credential, token_expiration, validate_minecraft_profile, validate_state,
-        wait_for_callback, Account, AccountState, AuthFailure, CallbackError, CallbackPage,
-        MicrosoftAccountSummary, MinecraftEntitlements, MinecraftProfileResponse,
-        OAuthErrorResponse, XboxTokenResponse, AUTHORIZE_ENDPOINT, CALLBACK_RECEIVED_LOG,
-        CLIENT_ID, CREDENTIAL_CHUNK_UTF16_UNITS, MAX_CREDENTIAL_CHUNKS, OAUTH_SCOPES,
-        TOKEN_ENDPOINT,
+        ensure_isolated_account_can_be_selected, has_java_entitlement, launch_profile_for_account,
+        parse_callback, service_response_failure, split_credential, token_expiration,
+        token_needs_refresh, validate_minecraft_profile, validate_state, wait_for_callback,
+        Account, AccountState, AuthFailure, CallbackError, CallbackPage, MicrosoftAccountSummary,
+        MinecraftEntitlements, MinecraftProfileResponse, MinecraftProfileSummary,
+        OAuthErrorResponse, XboxTokenResponse,
+        AUTHORIZE_ENDPOINT, CALLBACK_RECEIVED_LOG, CLIENT_ID, CREDENTIAL_CHUNK_UTF16_UNITS,
+        ensure_account_can_be_added, MAX_CREDENTIAL_CHUNKS, MAX_SAVED_ACCOUNTS,
+        OAUTH_SCOPES, TOKEN_ENDPOINT,
     };
     use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
     use serde_json::json;
     use sha2::{Digest, Sha256};
-    use std::time::Duration;
+    use std::{sync::Arc, time::Duration};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpStream;
     use tokio_util::sync::CancellationToken;
+
+    #[test]
+    fn isolated_account_selection_allows_offline_but_rejects_microsoft_accounts() {
+        let offline = crate::offline::create_profile("TestPlayer").unwrap();
+        let microsoft = Account::from(MicrosoftAccountSummary {
+            id: "microsoft-account-id".to_string(),
+            account_type: "microsoft".to_string(),
+            display_name: "MicrosoftPlayer".to_string(),
+            minecraft_profile: None,
+            requires_reauthentication: true,
+            microsoft_expires_at: 0,
+            minecraft_expires_at: 0,
+        });
+        let state = AccountState {
+            accounts: vec![offline.clone().into(), microsoft],
+            active_account_id: None,
+        };
+
+        assert!(ensure_isolated_account_can_be_selected(&state, &offline.id).is_ok());
+        assert!(ensure_isolated_account_can_be_selected(&state, "microsoft-account-id").is_err());
+    }
+
+    #[test]
+    fn account_refresh_fallback_preserves_a_usable_selection_and_replaces_only_an_unusable_one() {
+        let offline = crate::offline::create_profile("OfflineUser").unwrap();
+        let microsoft = Account::from(MicrosoftAccountSummary {
+            id: "microsoft-account-id".to_string(),
+            account_type: "microsoft".to_string(),
+            display_name: "MicrosoftPlayer".to_string(),
+            minecraft_profile: Some(super::MinecraftProfileSummary {
+                id: "0123456789abcdef0123456789abcdef".to_string(),
+                name: "MicrosoftPlayer".to_string(),
+                avatar_url: None,
+            }),
+            requires_reauthentication: false,
+            microsoft_expires_at: u64::MAX,
+            minecraft_expires_at: u64::MAX,
+        });
+        let unusable = Account::from(MicrosoftAccountSummary {
+            id: "needs-reauthentication".to_string(),
+            account_type: "microsoft".to_string(),
+            display_name: "NeedsReauthentication".to_string(),
+            minecraft_profile: None,
+            requires_reauthentication: true,
+            microsoft_expires_at: 0,
+            minecraft_expires_at: 0,
+        });
+        let mut state = AccountState {
+            accounts: vec![unusable.clone(), microsoft.clone(), offline.clone().into()],
+            active_account_id: Some(microsoft.id().to_string()),
+        };
+
+        assert!(!state.ensure_usable_active_account(true));
+        assert_eq!(state.active_account_id.as_deref(), Some(microsoft.id()));
+
+        state.active_account_id = Some(unusable.id().to_string());
+        assert!(state.ensure_usable_active_account(true));
+        assert_eq!(state.active_account_id.as_deref(), Some(microsoft.id()));
+    }
+
+    #[test]
+    fn account_refresh_does_not_replace_selection_when_no_account_is_usable() {
+        let unusable = Account::from(MicrosoftAccountSummary {
+            id: "needs-reauthentication".to_string(),
+            account_type: "microsoft".to_string(),
+            display_name: "NeedsReauthentication".to_string(),
+            minecraft_profile: None,
+            requires_reauthentication: true,
+            microsoft_expires_at: 0,
+            minecraft_expires_at: 0,
+        });
+        let mut state = AccountState {
+            accounts: vec![unusable.clone()],
+            active_account_id: Some(unusable.id().to_string()),
+        };
+
+        assert!(!state.ensure_usable_active_account(true));
+        assert_eq!(state.active_account_id.as_deref(), Some(unusable.id()));
+    }
+
+    #[test]
+    fn isolated_account_refresh_never_selects_a_microsoft_account() {
+        let offline = crate::offline::create_profile("TestPlayer").unwrap();
+        let microsoft = Account::from(MicrosoftAccountSummary {
+            id: "microsoft-account-id".to_string(),
+            account_type: "microsoft".to_string(),
+            display_name: "MicrosoftPlayer".to_string(),
+            minecraft_profile: Some(super::MinecraftProfileSummary {
+                id: "0123456789abcdef0123456789abcdef".to_string(),
+                name: "MicrosoftPlayer".to_string(),
+                avatar_url: None,
+            }),
+            requires_reauthentication: false,
+            microsoft_expires_at: u64::MAX,
+            minecraft_expires_at: u64::MAX,
+        });
+        let mut state = AccountState {
+            accounts: vec![microsoft.clone(), offline.clone().into()],
+            active_account_id: Some(microsoft.id().to_string()),
+        };
+
+        assert!(state.ensure_usable_active_account(false));
+        assert_eq!(
+            state.active_account_id.as_deref(),
+            Some(offline.id.as_str())
+        );
+    }
+
+    #[test]
+    fn account_refresh_uses_the_existing_expiry_safety_margin() {
+        assert!(token_needs_refresh(1_300, 1_000));
+        assert!(!token_needs_refresh(1_301, 1_000));
+    }
 
     #[test]
     fn pkce_verifier_and_s256_challenge_are_well_formed() {
@@ -2263,6 +2500,119 @@ mod tests {
         assert!(state.remove("one").is_err());
         state.remove(&offline.id).unwrap();
         assert_eq!(state.active_account_id, None);
+    }
+
+    #[test]
+    fn saved_profile_limit_allows_existing_reauthentication_and_blocks_new_profiles() {
+        assert_eq!(MAX_SAVED_ACCOUNTS, 5);
+        let mut state = AccountState::default();
+        for index in 0..MAX_SAVED_ACCOUNTS {
+            state.accounts.push(Account::from(MicrosoftAccountSummary {
+                id: format!("existing-{index}"),
+                account_type: "microsoft".to_string(),
+                display_name: format!("Existing {index}"),
+                minecraft_profile: Some(MinecraftProfileSummary {
+                    id: format!("{index:032x}"),
+                    name: format!("Player{index}"),
+                    avatar_url: None,
+                }),
+                requires_reauthentication: false,
+                microsoft_expires_at: u64::MAX,
+                minecraft_expires_at: u64::MAX,
+            }));
+        }
+
+        assert!(ensure_account_can_be_added(&state, "existing-2").is_ok());
+        assert!(ensure_account_can_be_added(&state, "new-profile").is_err());
+
+        state.accounts.remove(0);
+        assert!(ensure_account_can_be_added(&state, "new-profile").is_ok());
+    }
+
+    #[tokio::test]
+    async fn concurrent_profile_additions_observe_the_shared_limit() {
+        let state = Arc::new(tokio::sync::Mutex::new(AccountState {
+            accounts: (0..4)
+                .map(|index| Account::from(MicrosoftAccountSummary {
+                    id: format!("existing-{index}"),
+                    account_type: "microsoft".to_string(),
+                    display_name: format!("Existing {index}"),
+                    minecraft_profile: Some(MinecraftProfileSummary {
+                        id: format!("{index:032x}"),
+                        name: format!("Player{index}"),
+                        avatar_url: None,
+                    }),
+                    requires_reauthentication: false,
+                    microsoft_expires_at: u64::MAX,
+                    minecraft_expires_at: u64::MAX,
+                }))
+                .collect(),
+            active_account_id: Some("existing-0".to_string()),
+        }));
+
+        let first_state = Arc::clone(&state);
+        let first = tokio::spawn(async move {
+            let mut state = first_state.lock().await;
+            if ensure_account_can_be_added(&state, "new-a").is_ok() {
+                state.accounts.push(Account::from(MicrosoftAccountSummary {
+                    id: "new-a".to_string(),
+                    account_type: "microsoft".to_string(),
+                    display_name: "New A".to_string(),
+                    minecraft_profile: None,
+                    requires_reauthentication: false,
+                    microsoft_expires_at: u64::MAX,
+                    minecraft_expires_at: u64::MAX,
+                }));
+                true
+            } else {
+                false
+            }
+        });
+        let second_state = Arc::clone(&state);
+        let second = tokio::spawn(async move {
+            let mut state = second_state.lock().await;
+            if ensure_account_can_be_added(&state, "new-b").is_ok() {
+                state.accounts.push(Account::from(MicrosoftAccountSummary {
+                    id: "new-b".to_string(),
+                    account_type: "microsoft".to_string(),
+                    display_name: "New B".to_string(),
+                    minecraft_profile: None,
+                    requires_reauthentication: false,
+                    microsoft_expires_at: u64::MAX,
+                    minecraft_expires_at: u64::MAX,
+                }));
+                true
+            } else {
+                false
+            }
+        });
+
+        let (first_added, second_added) = tokio::join!(first, second);
+        assert_eq!(first_added.unwrap() as u8 + second_added.unwrap() as u8, 1);
+        assert_eq!(state.lock().await.accounts.len(), 5);
+    }
+
+    #[test]
+    fn saved_profile_limit_preserves_existing_users_above_the_limit() {
+        let mut state = AccountState::default();
+        for index in 0..13 {
+            state.accounts.push(Account::from(MicrosoftAccountSummary {
+                id: format!("existing-{index}"),
+                account_type: "microsoft".to_string(),
+                display_name: format!("Existing {index}"),
+                minecraft_profile: Some(MinecraftProfileSummary {
+                    id: format!("{index:032x}"),
+                    name: format!("Player{index}"),
+                    avatar_url: None,
+                }),
+                requires_reauthentication: false,
+                microsoft_expires_at: u64::MAX,
+                minecraft_expires_at: u64::MAX,
+            }));
+        }
+
+        assert!(ensure_account_can_be_added(&state, "existing-12").is_ok());
+        assert!(ensure_account_can_be_added(&state, "new-profile").is_err());
     }
 
     #[test]

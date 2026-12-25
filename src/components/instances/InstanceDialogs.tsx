@@ -18,6 +18,7 @@ import { InstanceIconImage } from "./InstanceIconImage";
 import { Button } from "../ui/Button";
 import { AnchoredSelect } from "../ui/AnchoredSelect";
 import { Modal } from "../ui/Modal";
+import { claimEscapeKeydown } from "../ui/escape";
 
 interface LocalizedDialogMessage {
   key: string;
@@ -166,7 +167,7 @@ export function CreateInstanceDialog({ isOpen, instances, onClose, onCreate }: C
     if (!iconLibraryOpen) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      event.stopPropagation();
+      if (!claimEscapeKeydown(event)) return;
       setIconLibraryOpen(false);
       setIconLibrarySelection(null);
       setIconLibrarySearch("");

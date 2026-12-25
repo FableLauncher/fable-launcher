@@ -7,6 +7,7 @@
                           "pt-BR":  "Português (Brasil)"
                       },
     "appVersion": { "betaRelease": "Beta release" },
+    "experimental": "Experimental",
     "beta": {
         "flame": "Fable flame",
         "description": "This version is still under development. Some features may be incomplete or change during development. You may encounter bugs, crashes, or unexpected behavior.",

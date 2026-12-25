@@ -5,6 +5,7 @@ import { autoUpdate, computePosition, flip, offset, shift, size } from "@floatin
 import { useLayoutEffect, useRef, useState, type AriaRole, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useMotionPresence } from "../../features/motion/useMotionPresence";
+import { claimEscapeKeydown, restoreFocus } from "./escape";
 
 interface AnchoredPopoverProps {
   anchorRef: RefObject<HTMLElement | null>;
@@ -67,10 +68,14 @@ export function AnchoredPopover({ anchorRef, open, onClose, onEscape, className 
       onCloseRef.current();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        if (onEscapeRef.current) onEscapeRef.current();
-        else onCloseRef.current();
+      if (event.key !== "Escape") return;
+      const activePopovers = document.querySelectorAll<HTMLElement>(".anchored-popover:not([data-motion-phase='exiting'])");
+      if (activePopovers.item(activePopovers.length - 1) !== popover) return;
+      if (!claimEscapeKeydown(event)) return;
+      if (onEscapeRef.current) onEscapeRef.current();
+      else {
+        onCloseRef.current();
+        restoreFocus(anchorRef.current);
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);

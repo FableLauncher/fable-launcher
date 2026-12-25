@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { save } from "@tauri-apps/plugin-dialog";
 import { CreateInstanceDialog, InstanceActionsDialog } from "./components/instances/InstanceDialogs";
 import { InstanceImportDialog } from "./components/instances/InstanceImportDialog";
@@ -20,6 +22,10 @@ import { Button } from "./components/ui/Button";
 import { Modal } from "./components/ui/Modal";
 import { Toast, type ToastItem } from "./components/ui/Toast";
 import { BUILTIN_INSTANCE_ICON_PREFIX, builtinInstanceIcons } from "./features/instanceIcons";
+import { createVisualPolicy } from "./features/gameplay/visualPolicy";
+import { createLogProjection } from "./features/gameplay/logProjection";
+import { createGameStateReconciler } from "./features/gameplay/gameState";
+import { restoreMainScrollPosition } from "./features/gameplay/scrollRestoration";
 import { preserveNewerInstanceOrganization, withoutInstance, withoutInstanceOrganization } from "./features/instances/library";
 import {
   contentInstallFailedNotification,
@@ -41,15 +47,17 @@ import {
 } from "./features/notifications/model";
 import { insertNotification, mergeNotifications } from "./features/notifications/store";
 import { DEFAULT_LAUNCHER_PREFERENCES, getAccentForeground, shouldShowNotificationToast, type LauncherPreferences } from "./features/settings/preferences";
+import { hasLegacyBetaWarningDismissal } from "./features/settings/betaWarning";
 import { createStartupState, normalizeStartupFailure, presentStartupSuccess, reduceStartupState, runStartupAttempt, startStartupAttemptAfterCommit, StartupStatusPresenter, type StartupProgressEvent, type StartupReport, type StartupStage } from "./features/startup/model";
-import { Browse } from "./pages/Browse";
+import { Browse, type BrowseSessionState } from "./pages/Browse";
 import { Downloads } from "./pages/Downloads";
-import { Home } from "./pages/Home";
-import { Instances } from "./pages/Instances";
+import { Home, type HomeSessionState } from "./pages/Home";
+import { Instances, type InstancesSessionState } from "./pages/Instances";
 import { Servers } from "./pages/Servers";
-import { Settings, type SettingsDraft } from "./pages/Settings";
+import { Settings, type SettingsDraft, type SettingsSessionState } from "./pages/Settings";
 import { Skins } from "./pages/Skins";
-import { InstanceDetail } from "./pages/InstanceDetail";
+import { retainSkinsSessionState, type SkinsSessionState } from "./features/skins/session-state";
+import { InstanceDetail, type InstanceDetailSessionState } from "./pages/InstanceDetail";
 import { InstanceSettingsView } from "./components/instances/InstanceSettingsView";
 import type { ContentProject } from "./features/content/types";
 import { contentProviders } from "./features/content/providers";
@@ -65,7 +73,7 @@ import { checkForInnoUpdates, getDevelopmentUpdateCheckOverride, getInnoUpdateSt
 import { shouldBlockLauncherStartupForInnoUpdate } from "./features/updates/model";
 import { changeApplicationLocale, i18n, initializeI18n } from "./i18n";
 import { useTranslation } from "react-i18next";
-import type { AccountState, BrowseCategory, ContentInstallResult, ContentUpdateCheck, CreateInstanceSettings, Instance, InstanceOrganization, InstanceSettingsUpdate, LauncherConfig, LibraryGroup, MinecraftExited, MinecraftInstallProgress, MinecraftLaunchState, MinecraftOutput, OfflineProfile } from "./types/instance";
+import type { AccountState, BrowseCategory, ContentInstallResult, ContentUpdateCheck, CreateInstanceSettings, Instance, InstanceOrganization, InstanceSettingsUpdate, LauncherConfig, LibraryGroup, MinecraftExited, MinecraftGameStateChange, MinecraftGameStateSnapshot, MinecraftInstallProgress, MinecraftLaunchState, MinecraftOutput, OfflineProfile } from "./types/instance";
 import { transitionView } from "./features/motion/viewTransitions.ts";
 import "./App.css";
 import "./fable-theme.css";
@@ -80,6 +88,84 @@ type NotificationMutationCommand =
   | "mark_all_notifications_read"
   | "dismiss_notification"
   | "clear_notifications";
+
+type RestorablePage = Exclude<NavKey, "settings">;
+type RestorableDetailTab = "Content" | "Files" | "Worlds" | "Logs" | "Share";
+
+interface UiPageState {
+  browse?: BrowseSessionState | null;
+  browseInstanceId?: string | null;
+  home?: HomeSessionState | null;
+  instanceDetail?: InstanceDetailSessionState | null;
+  instances?: InstancesSessionState | null;
+  skins?: SkinsSessionState | null;
+  settingsSearch?: string;
+}
+
+interface UiSessionSnapshot {
+  schemaVersion: 1;
+  snapshotId: string;
+  sourceGeneration: number;
+  ticket: number;
+  route: {
+    page: RestorablePage;
+    selectedInstanceId: string | null;
+    instanceDetailId: string | null;
+    detailTab: RestorableDetailTab | null;
+    settingsOpen: boolean;
+    settingsCategory: string | null;
+    mainScrollTop: number;
+    settingsScrollTop: number;
+    pageState?: UiPageState | null;
+  };
+  window: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    maximized: boolean;
+    fullscreen: boolean;
+  };
+}
+
+const settingsCategories: SettingsSessionState["category"][] = [
+  "Minecraft",
+  "Java & Memory",
+  "Downloads",
+  "Storage",
+  "Appearance",
+  "Application Behavior",
+  "Notifications",
+  "Privacy & Security",
+  "About",
+];
+
+function getSettingsSessionState(snapshot: UiSessionSnapshot | undefined): SettingsSessionState | null {
+  if (!snapshot?.route.settingsOpen) return null;
+  const category = settingsCategories.find((candidate) => candidate === snapshot.route.settingsCategory);
+  if (!category) return null;
+  const search = snapshot.route.pageState?.settingsSearch;
+  return {
+    category,
+    search: typeof search === "string" ? search.slice(0, 256) : "",
+    scrollTop: snapshot.route.settingsScrollTop,
+    canHibernate: false,
+  };
+}
+
+interface HibernationTransition {
+  generation: number;
+  ticket: number;
+}
+
+interface RestorationBootstrap extends HibernationTransition {
+  snapshot: UiSessionSnapshot;
+}
+
+interface RestoredApplication {
+  bootstrap: StartupReport;
+  lifecycle: RestorationBootstrap;
+}
 
 function initialInnoUpdateProgress(): InnoUpdateProgress {
   return {
@@ -97,11 +183,26 @@ function initialInnoUpdateProgress(): InnoUpdateProgress {
   };
 }
 
+function readLegacyBetaWarningDismissal(): boolean {
+  try {
+    return hasLegacyBetaWarningDismissal(window.localStorage);
+  } catch (error) {
+    console.warn("Unable to read a saved beta warning preference for migration.", error);
+    return false;
+  }
+}
+
 function App() {
+  const [restoredApplication, setRestoredApplication] = useState<RestoredApplication | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [startupState, dispatchStartup] = useReducer(reduceStartupState, createStartupState(""));
   const [presentedStage, setPresentedStage] = useState<StartupStage>("checkingUpdates");
-  const [innoUpdate, setInnoUpdate] = useState<InnoUpdateProgress>(initialInnoUpdateProgress);
+  const [innoUpdate, setInnoUpdate] = useState<InnoUpdateProgress>(() => {
+    const initial = initialInnoUpdateProgress();
+    return import.meta.env.VITE_FABLE_ISOLATED_TEST === "1"
+      ? { ...initial, status: "idle" }
+      : initial;
+  });
   const startupUpdateCheckRef = useRef<Promise<InnoUpdateProgress> | null>(null);
   const splashVisibleAt = useRef<number | null>(null);
   const onSplashVisible = useCallback(() => {
@@ -109,6 +210,9 @@ function App() {
   }, []);
 
   const checkAndStartInnoUpdate = useCallback(async () => {
+    if (import.meta.env.VITE_FABLE_ISOLATED_TEST === "1") {
+      return { ...initialInnoUpdateProgress(), status: "idle" };
+    }
     try {
       const developmentOverride = getDevelopmentUpdateCheckOverride(
         import.meta.env.DEV,
@@ -193,8 +297,59 @@ function App() {
     dispatchStartup({ type: "retry", attemptId });
 
     void startStartupAttemptAfterCommit(controller.signal, async () => {
+      let restoration: RestorationBootstrap | null = null;
+      const legacyBetaWarningDismissal = isTauri()
+        ? readLegacyBetaWarningDismissal()
+        : false;
       try {
         if (isTauri()) {
+          restoration = await invoke<RestorationBootstrap | null>("lifecycle_restoration_bootstrap");
+          if (controller.signal.aborted) return;
+          if (restoration) {
+            const report = await invoke<StartupReport>("restore_startup", {
+              legacyBetaWarningDismissal,
+            });
+            if (controller.signal.aborted) return;
+            await initializeI18n(report.preferences.languageLocale);
+            if (controller.signal.aborted) return;
+            const availableInstances = new Set(report.instances.map((instance) => instance.id));
+            const route = restoration.snapshot.route;
+            const detailIsAvailable = route.instanceDetailId !== null
+              && availableInstances.has(route.instanceDetailId);
+            const selectedInstanceId = route.selectedInstanceId !== null
+              && availableInstances.has(route.selectedInstanceId)
+              ? route.selectedInstanceId
+              : report.instances[0]?.id ?? null;
+            const browseInstanceId = route.pageState?.browseInstanceId;
+            const restoredPageState = route.page === "browse" && route.pageState
+              ? {
+                  ...route.pageState,
+                  browseInstanceId: typeof browseInstanceId === "string"
+                    && availableInstances.has(browseInstanceId)
+                    ? browseInstanceId
+                    : null,
+                }
+              : route.pageState;
+            setRestoredApplication({
+              bootstrap: report,
+              lifecycle: {
+                ...restoration,
+                snapshot: {
+                  ...restoration.snapshot,
+                  route: {
+                    ...route,
+                    selectedInstanceId,
+                    instanceDetailId: detailIsAvailable ? route.instanceDetailId : null,
+                    detailTab: detailIsAvailable ? route.detailTab : null,
+                    pageState: restoredPageState,
+                  },
+                },
+              },
+            });
+            return;
+          }
+        }
+        if (isTauri() && import.meta.env.VITE_FABLE_ISOLATED_TEST !== "1") {
           const updateCheck = startupUpdateCheckRef.current
             ?? (startupUpdateCheckRef.current = checkAndStartInnoUpdate());
           const updateResult = await updateCheck;
@@ -220,7 +375,10 @@ function App() {
               return listen<StartupProgressEvent>("startup-progress", (event) => onProgress(event.payload));
             },
             checkResources: verifyStartupLogo,
-            validate: (id) => invoke<StartupReport>("validate_startup", { attemptId: id }),
+            validate: (id) => invoke<StartupReport>("validate_startup", {
+              attemptId: id,
+              legacyBetaWarningDismissal,
+            }),
           }, controller.signal, (event) => {
             if (event.stage !== "initializing") {
               if (showStartupProgress) statusPresenter.push(event.stage);
@@ -231,6 +389,7 @@ function App() {
           )
           : Promise.resolve({
             preferences: DEFAULT_LAUNCHER_PREFERENCES,
+            betaWarningShouldShow: !readLegacyBetaWarningDismissal(),
             libraryGroups: [],
             instanceOrganization: {},
             instances: [],
@@ -277,6 +436,19 @@ function App() {
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
         controller.abort();
+        if (restoration) {
+          try {
+            await invoke("lifecycle_restoration_failed", {
+              generation: restoration.generation,
+              ticket: restoration.ticket,
+              reason: "restoration-bootstrap-failed",
+            });
+          } catch (failureError: unknown) {
+            console.error("Unable to report failed Fable restoration.", failureError);
+          }
+          console.error("Fable Launcher restoration bootstrap failed.", error);
+          return;
+        }
         console.error("Fable Launcher startup validation failed.", error);
         dispatchStartup({ type: "failure", attemptId, failure: normalizeStartupFailure(error) });
       }
@@ -284,6 +456,17 @@ function App() {
 
     return () => controller.abort();
   }, [attempt]);
+
+  if (restoredApplication) {
+    return (
+      <LauncherApp
+        bootstrap={restoredApplication.bootstrap}
+        innoUpdate={innoUpdate}
+        onCheckInnoUpdates={checkAndStartInnoUpdate}
+        restoration={restoredApplication.lifecycle}
+      />
+    );
+  }
 
   if (startupState.status === "ready" || startupState.status === "exiting") {
     return (
@@ -328,32 +511,126 @@ function App() {
   );
 }
 
+const mainVisualPolicy = createVisualPolicy();
+const mainLogProjection = createLogProjection(500);
+
 function LauncherApp({
   bootstrap,
   startupEntering = false,
   innoUpdate,
   onCheckInnoUpdates,
+  restoration,
 }: {
   bootstrap: StartupReport;
   startupEntering?: boolean;
   innoUpdate: InnoUpdateProgress;
   onCheckInnoUpdates: () => Promise<InnoUpdateProgress>;
+  restoration?: RestorationBootstrap;
 }) {
   const { t, i18n } = useTranslation(["common", "navigation"]);
   const betaRelease = getBetaReleaseInfo();
   const updateAvailable = innoUpdate.status === "updateAvailable";
   const updateBusy = ["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status);
   const updateStatus = innoUpdate.status;
-  const [activePage, setActivePage] = useState<NavKey>("home");
+  const [activePage, setActivePage] = useState<NavKey>(restoration?.snapshot.route.page ?? "home");
   const [pageRecoveryAttempt, setPageRecoveryAttempt] = useState(0);
   const mainContentRef = useRef<HTMLElement | null>(null);
-  const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
-  const [browseInitialCategory, setBrowseInitialCategory] = useState<BrowseCategory>("Modpacks");
-  const [browseInstanceId, setBrowseInstanceId] = useState<string | null>(null);
+  const [globalSettingsOpen, setGlobalSettingsOpen] = useState(restoration?.snapshot.route.settingsOpen ?? false);
+  const restorationScrollAppliedRef = useRef(false);
+  const [browseSessionState, setBrowseSessionState] = useState<BrowseSessionState | null>(
+    restoration?.snapshot.route.pageState?.browse ?? null,
+  );
+  const [instancesSessionState, setInstancesSessionState] = useState<InstancesSessionState | null>(
+    restoration?.snapshot.route.pageState?.instances ?? null,
+  );
+  const [instanceDetailSessionState, setInstanceDetailSessionState] = useState<InstanceDetailSessionState | null>(
+    restoration?.snapshot.route.pageState?.instanceDetail ?? null,
+  );
+  const [skinsSessionState, setSkinsSessionState] = useState<SkinsSessionState | null>(
+    restoration?.snapshot.route.pageState?.skins ?? null,
+  );
+  const [homeSessionState, setHomeSessionState] = useState<HomeSessionState | null>(
+    restoration?.snapshot.route.pageState?.home ?? null,
+  );
+  const [settingsSessionState, setSettingsSessionState] = useState<SettingsSessionState | null>(
+    () => getSettingsSessionState(restoration?.snapshot),
+  );
+  const [settingsInitialSessionState, setSettingsInitialSessionState] = useState<SettingsSessionState | null>(
+    () => getSettingsSessionState(restoration?.snapshot),
+  );
+  const [browseInitialCategory, setBrowseInitialCategory] = useState<BrowseCategory>(
+    restoration?.snapshot.route.pageState?.browse?.category ?? "Modpacks",
+  );
+  const [browseInstanceId, setBrowseInstanceId] = useState<string | null>(
+    restoration?.snapshot.route.pageState?.browseInstanceId ?? null,
+  );
   const [homeBrowseProject, setHomeBrowseProject] = useState<ContentProject | null>(null);
+  const updateBrowseSessionState = useCallback((state: BrowseSessionState) => {
+    setBrowseSessionState(state);
+  }, []);
+  const updateInstancesSessionState = useCallback((state: InstancesSessionState) => {
+    setInstancesSessionState(state);
+  }, []);
+  const updateInstanceDetailSessionState = useCallback((state: InstanceDetailSessionState) => {
+    setInstanceDetailSessionState(state);
+  }, []);
+  const updateSkinsSessionState = useCallback((state: SkinsSessionState) => {
+    setSkinsSessionState((current) => retainSkinsSessionState(current, state));
+  }, []);
+  const updateHomeSessionState = useCallback((state: HomeSessionState) => {
+    setHomeSessionState(state);
+  }, []);
+  const updateSettingsSessionState = useCallback((state: SettingsSessionState) => {
+    setSettingsSessionState(state);
+    setSettingsInitialSessionState(null);
+  }, []);
   useLayoutEffect(() => {
-    if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
-  }, [activePage]);
+    if (!mainContentRef.current) return;
+    if (restoration && !restorationScrollAppliedRef.current) {
+      restorationScrollAppliedRef.current = true;
+      return restoreMainScrollPosition(
+        mainContentRef.current,
+        restoration.snapshot.route.mainScrollTop,
+      );
+    }
+    mainContentRef.current.scrollTop = 0;
+  }, [activePage, restoration]);
+  const restorationCompletionRef = useRef<Promise<void> | null>(null);
+  useEffect(() => {
+    if (!restoration || !isTauri() || restorationCompletionRef.current) return;
+    restorationCompletionRef.current = (async () => {
+      const appWindow = getCurrentWindow();
+      const geometry = restoration.snapshot.window;
+      if (geometry.fullscreen) {
+        await appWindow.setFullscreen(true);
+      } else {
+        if (await appWindow.isFullscreen()) await appWindow.setFullscreen(false);
+        const currentlyMaximized = await appWindow.isMaximized();
+        if (currentlyMaximized !== geometry.maximized) {
+          await appWindow.toggleMaximize();
+        }
+        if (!geometry.maximized) {
+          await appWindow.setSize(new PhysicalSize(geometry.width, geometry.height));
+          await appWindow.setPosition(new PhysicalPosition(geometry.x, geometry.y));
+        }
+      }
+      await invoke<void>("lifecycle_restoration_complete", {
+        generation: restoration.generation,
+        ticket: restoration.ticket,
+      });
+    })().catch(async (error: unknown) => {
+      console.error("Unable to complete restored launcher presentation.", error);
+      try {
+        await invoke("lifecycle_restoration_failed", {
+          generation: restoration.generation,
+          ticket: restoration.ticket,
+          reason: "restored-window-presentation-failed",
+        });
+      } catch (failureError: unknown) {
+        console.error("Unable to report failed launcher presentation.", failureError);
+      }
+    });
+  }, [restoration]);
   const [addAccountOpen, setAddAccountOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [notifications, setNotifications] = useState<LauncherNotification[]>([]);
@@ -362,21 +639,6 @@ function LauncherApp({
   const launcherPreferencesLoading = false;
   const launcherPreferencesRef = useRef(launcherPreferences);
   const savedLauncherPreferencesRef = useRef(bootstrap.preferences);
-  useEffect(() => {
-    if (!isTauri() || !launcherPreferences.automaticUpdateChecksEnabled) return;
-    let active = true;
-    const checkAutomatically = () => {
-      void onCheckInnoUpdates().catch((error: unknown) => {
-        if (active) console.warn("Automatic launcher update check failed.", error);
-      });
-    };
-    checkAutomatically();
-    const timer = window.setInterval(checkAutomatically, 6 * 60 * 60 * 1000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [launcherPreferences.automaticUpdateChecksEnabled, onCheckInnoUpdates]);
   const [modalState, setModalState] = useState<{ titleKey: string; messageKey: string } | null>(null);
   const [instances, setInstances] = useState<Instance[]>(bootstrap.instances);
   const [libraryGroups, setLibraryGroups] = useState<LibraryGroup[]>(bootstrap.libraryGroups);
@@ -386,8 +648,12 @@ function LauncherApp({
   const instancesRef = useRef<Instance[]>([]);
   const fabricApiEnsuresRef = useRef(new Map<string, Promise<ContentInstallResult>>());
   const instancesLoading = false;
-  const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(bootstrap.instances[0]?.id ?? null);
-  const [instanceDetailId, setInstanceDetailId] = useState<string | null>(null);
+  const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(
+    restoration?.snapshot.route.selectedInstanceId ?? bootstrap.instances[0]?.id ?? null,
+  );
+  const [instanceDetailId, setInstanceDetailId] = useState<string | null>(
+    restoration?.snapshot.route.instanceDetailId ?? null,
+  );
   const [createInstanceOpen, setCreateInstanceOpen] = useState(false);
   const [instanceSettingsDialog, setInstanceSettingsDialog] = useState<{ instanceId: string; focusIcon: boolean } | null>(null);
   const [importFlow, setImportFlow] = useState<InstanceImportFlow | null>(null);
@@ -400,6 +666,7 @@ function LauncherApp({
   const [offlineProfileOpen, setOfflineProfileOpen] = useState(false);
   const [offlineProfileEditingId, setOfflineProfileEditingId] = useState<string | null>(null);
   const [accountState, setAccountState] = useState<AccountState>(bootstrap.accountState);
+  const profileLimitToastShownRef = useRef(false);
   const [profileSwitchPending, setProfileSwitchPending] = useState(false);
   const profileSwitchPresence = useMotionPresence(profileSwitchPending, "normal");
   const [accountStateError, setAccountStateError] = useState<string | null>(
@@ -418,9 +685,97 @@ function LauncherApp({
   const [microsoftAuthOpen, setMicrosoftAuthOpen] = useState(false);
   const [microsoftAuthBusy, setMicrosoftAuthBusy] = useState(false);
   const [microsoftAuthError, setMicrosoftAuthError] = useState(false);
-  const [launchStates, setLaunchStates] = useState<Record<string, MinecraftLaunchState>>({});
+  const [gameState, setGameState] = useState(() => ({
+    ready: !isTauri(),
+    launchStates: {} as Record<string, MinecraftLaunchState>,
+    activeSessionIds: {} as Record<string, string>,
+    terminalFailures: {} as Record<string, MinecraftGameStateChange>,
+  }));
+  const { launchStates, activeSessionIds, ready: gameStateReady } = gameState;
+  const updateLaunchStates = (
+    update: (current: Record<string, MinecraftLaunchState>) => Record<string, MinecraftLaunchState>,
+  ) => {
+    setGameState((current) => ({ ...current, launchStates: update(current.launchStates) }));
+  };
   const [minecraftLogs, setMinecraftLogs] = useState<Record<string, string[]>>({});
   const accountRefreshRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let stopListening: (() => void) | null = null;
+    const applyNativeVisibility = (payload: {
+      generation: number;
+      revision: number;
+      desired_visible: boolean;
+      minimized: boolean;
+      phase: string;
+    }) => {
+      if (!active) return;
+      if (payload.desired_visible) {
+        setMinecraftLogs((current) => {
+          const next = { ...current };
+          for (const instanceId of mainLogProjection.instances()) {
+            const projected = mainLogProjection.tail(instanceId, 0).entries.map((entry) =>
+              `${new Date(entry.timestamp * 1000).toLocaleTimeString()} [${entry.stream}] ${entry.line}`,
+            );
+            const existing = next[instanceId] ?? [];
+            next[instanceId] = [...new Set([...existing, ...projected])].slice(-500);
+          }
+          return next;
+        });
+      }
+      mainVisualPolicy.apply({
+        generation: payload.generation,
+        revision: payload.revision,
+        shown: payload.desired_visible,
+        minimized: payload.minimized,
+        teardownMode: "off",
+      });
+    };
+    const unsubscribe = mainVisualPolicy.subscribe((mode) => {
+      document.documentElement.dataset.gameplayVisualMode = mode;
+    });
+    void invoke<{
+      generation: number;
+      revision: number;
+      desired_visible: boolean;
+      minimized: boolean;
+      phase: string;
+    }>("main_visibility").then(applyNativeVisibility).catch((error: unknown) => {
+      console.warn("Unable to read native main-window visibility.", error);
+    });
+    void listen<{
+      generation: number;
+      revision: number;
+      desired_visible: boolean;
+      minimized: boolean;
+      phase: string;
+    }>("main-visibility", (event) => applyNativeVisibility(event.payload)).then((stop) => {
+      if (active) stopListening = stop;
+      else stop();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+      stopListening?.();
+      delete document.documentElement.dataset.gameplayVisualMode;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    if (import.meta.env.VITE_FABLE_NATIVE_QUEUE !== "1") return;
+    let active = true;
+    void invoke<{ owner: "Legacy" | "Importing" | "Native" | "Exporting" | null; nativeStorePresent: boolean }>(
+      "queue_handoff_status",
+    ).then((status) => {
+      if (active) console.info("[v4] Queue handoff status.", status);
+    }).catch((error: unknown) => {
+      if (active) console.warn("[v4] Queue handoff status unavailable.", error);
+    });
+    return () => { active = false; };
+  }, []);
 
   const pushToast = useCallback((
     title: string,
@@ -437,6 +792,14 @@ function LauncherApp({
   const showToast = (message: string) => pushToast("Fable Launcher", message);
   const showAppToast = (key: string, values?: Record<string, string | number>, severity: NotificationSeverity = "info") =>
     pushToast("Fable Launcher", "", severity, { namespace: "common", key: `appMessages.${key}`, values });
+  useEffect(() => {
+    if (accountState.accounts.length < 5) profileLimitToastShownRef.current = false;
+  }, [accountState.accounts.length]);
+  const notifyProfileLimitReached = useCallback(() => {
+    if (profileLimitToastShownRef.current) return;
+    profileLimitToastShownRef.current = true;
+    pushToast("Fable Launcher", "", "warning", { namespace: "accounts", key: "accountLimit.notification" });
+  }, [pushToast]);
   const showNotificationStoreError = useCallback(() => {
     pushToast(
       "",
@@ -594,6 +957,22 @@ function LauncherApp({
     }
   };
 
+  useEffect(() => {
+    if (!gameState.ready) return;
+    for (const failure of Object.values(gameState.terminalFailures)) {
+      if (failure.success !== false || !failure.processStarted || failure.stoppedByLauncher) continue;
+      const instance = instances.find((candidate) => candidate.id === failure.instanceId);
+      if (!instance) continue;
+      void createNotification(
+        launchFailedNotification(
+          instance,
+          `Minecraft exited unexpectedly with code ${failure.exitCode ?? "unknown"}. Open the instance details to inspect stdout and stderr logs.`,
+          failure.sessionId,
+        ),
+      );
+    }
+  }, [gameState.ready, gameState.terminalFailures, instances]);
+
   const mutateNotifications = async (
     command: NotificationMutationCommand,
     args?: Record<string, string>,
@@ -614,6 +993,7 @@ function LauncherApp({
     if (!isTauri()) return;
     let active = true;
     let refreshing = false;
+    let unlisten: (() => void) | undefined;
     const refreshAccounts = async () => {
       if (refreshing) return;
       refreshing = true;
@@ -639,37 +1019,40 @@ function LauncherApp({
       }
     };
     accountRefreshRef.current = () => { void refreshAccounts(); };
-    const timer = window.setInterval(refreshAccounts, 120_000);
+    void listen<AccountState>("account-state-updated", (event) => {
+      if (!active) return;
+      setAccountState(event.payload);
+      setAccountStateError(null);
+    }).then((stop) => {
+      if (!active) {
+        stop();
+        return;
+      }
+      unlisten = stop;
+    }).catch((error: unknown) => {
+      console.warn("Unable to listen for refreshed account state.", error);
+    });
     return () => {
       active = false;
       accountRefreshRef.current = null;
-      window.clearInterval(timer);
+      unlisten?.();
     };
   }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
-    let active = true;
-    const refreshManagedVersions = () => {
-      void invoke<Instance[]>("refresh_managed_minecraft_versions")
-        .then((refreshed) => {
-          if (!active) return;
-          instancesRef.current = refreshed;
-          setInstances(refreshed);
-        })
-        .catch((error: unknown) => console.warn("Unable to refresh managed Minecraft versions", error));
-    };
-    const timer = window.setInterval(refreshManagedVersions, 6 * 60 * 60 * 1000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isTauri()) return;
+    setGameState((current) => ({ ...current, ready: false }));
     let unlisteners: Array<() => void> = [];
     let current = true;
+    const gameStateReconciler = createGameStateReconciler((projection) => {
+      if (!current) return;
+      setGameState((state) => ({
+        ...state,
+        launchStates: projection.launchStates,
+        activeSessionIds: projection.activeSessionIds,
+        terminalFailures: projection.terminalFailures,
+      }));
+    });
     void Promise.all([
       listen<Instance[]>("managed-minecraft-versions-updated", (event) => {
         instancesRef.current = event.payload;
@@ -689,23 +1072,22 @@ function LauncherApp({
           total: event.payload.total > 0 ? event.payload.total : null,
         }, status);
       }),
-      listen<{ instanceId: string }>("minecraft-launching", (event) => setLaunchStates((states) => ({ ...states, [event.payload.instanceId]: "launching" }))),
-      listen<{ instanceId: string }>("minecraft-started", (event) => setLaunchStates((states) => ({ ...states, [event.payload.instanceId]: "running" }))),
-      listen<{ instanceId: string }>("minecraft-stopping", (event) => setLaunchStates((states) => ({ ...states, [event.payload.instanceId]: "stopping" }))),
+      listen<MinecraftGameStateChange>("minecraft-game-state-change", (event) => {
+        gameStateReconciler.accept(event.payload);
+      }),
       listen<MinecraftExited>("minecraft-exited", (event) => {
-        const { instanceId, exitCode, success, stoppedByLauncher } = event.payload;
-        setLaunchStates((states) => ({ ...states, [instanceId]: success || stoppedByLauncher ? "exited" : "error" }));
+        const { instanceId, sessionId, exitCode, success, stoppedByLauncher } = event.payload;
         if (!success && !stoppedByLauncher) {
           const instance = findInstance(instanceId);
           if (instance) void createNotification(launchFailedNotification(
             instance,
             `Minecraft exited unexpectedly with code ${exitCode ?? "unknown"}. Open the instance details to inspect stdout and stderr logs.`,
+            sessionId,
           ));
           void invoke<Instance[]>("get_instances").then(setInstances);
         }
       }),
-      listen<{ instanceId: string; message: string }>("minecraft-error", (event) => {
-        setLaunchStates((states) => ({ ...states, [event.payload.instanceId]: "error" }));
+      listen<{ instanceId: string; message: string }>("minecraft-error", () => {
         void invoke<Instance[]>("get_instances").then(setInstances);
       }),
       listen<{ instanceId: string; message: string }>("minecraft-appearance-warning", (event) => {
@@ -718,15 +1100,32 @@ function LauncherApp({
       }),
       listen<MinecraftOutput>("minecraft-output", (event) => {
         const { instanceId, stream, line, timestamp } = event.payload;
-        const formatted = `${new Date(timestamp * 1000).toLocaleTimeString()} [${stream}] ${line}`;
-        setMinecraftLogs((logs) => ({ ...logs, [instanceId]: [...(logs[instanceId] ?? []), formatted].slice(-500) }));
+        const logStream = stream === "stderr" ? "stderr" : "stdout";
+        mainLogProjection.push({ instanceId, stream: logStream, line, timestamp });
+        if (document.documentElement.dataset.gameplayVisualMode === "quiet") return;
+        const formatted = `${new Date(timestamp * 1000).toLocaleTimeString()} [${logStream}] ${line}`;
+        setMinecraftLogs((logs) => ({
+          ...logs,
+          [instanceId]: [...(logs[instanceId] ?? []), formatted].slice(-500),
+        }));
       }),
     ])
-      .then((stops) => {
+      .then(async (stops) => {
         if (current) {
           unlisteners = stops;
         }
-        else stops.forEach((stop) => stop());
+        else {
+          stops.forEach((stop) => stop());
+          return;
+        }
+        try {
+          const snapshot = await invoke<MinecraftGameStateSnapshot>("get_minecraft_game_state");
+          if (!current) return;
+          gameStateReconciler.hydrate(snapshot);
+          setGameState((state) => ({ ...state, ready: true }));
+        } catch (error: unknown) {
+          if (current) console.error("Unable to synchronize authoritative Minecraft game state.", error);
+        }
       })
       .catch((error: unknown) => {
         console.error("Unable to subscribe to launcher events", error);
@@ -1392,9 +1791,10 @@ function LauncherApp({
   };
 
   const launchMinecraft = (instanceId: string) => {
-    setLaunchStates((states) => ({ ...states, [instanceId]: "launching" }));
+    if (!gameState.ready) return;
+    updateLaunchStates((states) => ({ ...states, [instanceId]: "launching" }));
     void invoke("launch_minecraft", { instanceId }).catch((error: unknown) => {
-      setLaunchStates((states) => ({ ...states, [instanceId]: "error" }));
+      updateLaunchStates((states) => ({ ...states, [instanceId]: "error" }));
       const instance = findInstance(instanceId);
       const diagnostic = typeof error === "string"
         ? error
@@ -1418,11 +1818,15 @@ function LauncherApp({
   };
 
   const stopMinecraft = async (instanceId: string) => {
-    setLaunchStates((states) => ({ ...states, [instanceId]: "stopping" }));
+    const sessionId = activeSessionIds[instanceId];
+    if (!gameState.ready || !sessionId) {
+      console.error("Unable to stop Minecraft without the current native game session.", { instanceId });
+      showAppToast("stopMinecraftFailed", undefined, "error");
+      return;
+    }
     try {
-      await invoke("stop_minecraft", { instanceId });
+      await invoke("stop_minecraft", { instanceId, sessionId });
     } catch (error) {
-      setLaunchStates((states) => ({ ...states, [instanceId]: "running" }));
       console.error("Unable to stop Minecraft process.", error);
       showAppToast("stopMinecraftFailed", undefined, "error");
     }
@@ -1540,6 +1944,7 @@ function LauncherApp({
 
   const handleNavigate = (page: NavKey) => {
     if (page === "settings") {
+      setSettingsSessionState(null);
       setGlobalSettingsOpen(true);
       return;
     }
@@ -1572,6 +1977,25 @@ function LauncherApp({
     setLauncherPreferences(config.preferences);
     savedLauncherPreferencesRef.current = config.preferences;
     return config.preferences;
+  };
+
+  const updateTrayHibernationPreference = async (enabled: boolean) => {
+    if (!isTauri()) {
+      setLauncherPreferences((current) => ({ ...current, trayHibernationEnabled: enabled }));
+      savedLauncherPreferencesRef.current = {
+        ...savedLauncherPreferencesRef.current,
+        trayHibernationEnabled: enabled,
+      };
+      return enabled;
+    }
+    const config = await invoke<LauncherConfig>("set_tray_hibernation_enabled", { enabled });
+    const savedValue = config.preferences.trayHibernationEnabled;
+    setLauncherPreferences((current) => ({ ...current, trayHibernationEnabled: savedValue }));
+    savedLauncherPreferencesRef.current = {
+      ...savedLauncherPreferencesRef.current,
+      trayHibernationEnabled: savedValue,
+    };
+    return savedValue;
   };
 
   const previewLauncherAppearance = (preferences: LauncherPreferences) => {
@@ -1719,6 +2143,180 @@ function LauncherApp({
 
   const activeQueueCount = installationJobs.filter((job) =>
     !["Completed", "Failed", "Cancelled"].includes(job.status)).length;
+  const supportsHibernationRoute = activePage === "home"
+    || activePage === "instances"
+    || activePage === "browse"
+    || activePage === "servers"
+    || activePage === "skins"
+    || activePage === "downloads";
+  const hibernationPageStateUnavailable = (activePage === "home" && homeSessionState === null)
+    || (activePage === "browse" && browseSessionState?.canHibernate !== true)
+    || (activePage === "skins" && skinsSessionState?.canHibernate !== true)
+    || (activePage === "instances" && !instanceDetailId && instancesSessionState?.canHibernate !== true)
+    || (activePage === "instances" && instanceDetailId !== null
+      && (instanceDetailSessionState?.instanceId !== instanceDetailId
+        || instanceDetailSessionState.canHibernate !== true))
+    || (globalSettingsOpen && settingsSessionState?.canHibernate !== true);
+  const hibernationDialogOpen = createInstanceOpen
+    || instanceSettingsDialog !== null
+    || importFlow !== null
+    || selectedInstance !== null
+    || offlineProfileOpen
+    || microsoftAuthOpen
+    || microsoftAuthBusy
+    || accountRemovalId !== null
+    || modalState !== null
+    || profileSwitchPending
+    || accountRequired;
+  const hibernationBlocker = !supportsHibernationRoute
+    ? "unsupported-route"
+    : hibernationPageStateUnavailable
+      ? "page-state-unavailable"
+      : activeQueueCount > 0
+        ? "frontend-installation"
+        : Object.values(launchStates).some((state) => state === "launching")
+          ? "launch-preparation"
+          : hibernationDialogOpen
+            ? microsoftAuthBusy
+              ? "authentication-in-progress"
+              : "open-dialog"
+            : null;
+  const previousHibernationBlocker = useRef(hibernationBlocker);
+  const hibernationCaptureRef = useRef<(transition: HibernationTransition) => Promise<void>>(
+    async () => {},
+  );
+  hibernationCaptureRef.current = async ({ generation, ticket }) => {
+    const hold = async (reason: string) => {
+      await invoke<void>("hibernation_hold", { generation, ticket, reason });
+    };
+    if (activePage === "settings") {
+      await hold("unsupported-route");
+      return;
+    }
+    if (hibernationBlocker) {
+      await hold(hibernationBlocker);
+      return;
+    }
+
+    try {
+      const appWindow = getCurrentWindow();
+      const [position, size, maximized, fullscreen] = await Promise.all([
+        appWindow.outerPosition(),
+        appWindow.outerSize(),
+        appWindow.isMaximized(),
+        appWindow.isFullscreen(),
+      ]);
+      const activeDetailTab = document.querySelector<HTMLButtonElement>(
+        ".instance-detail-tabs button.active[data-instance-detail-tab]",
+      )?.dataset.instanceDetailTab;
+      const currentDetailTab = instanceDetailId !== null
+        && instanceDetailSessionState?.instanceId === instanceDetailId
+        ? instanceDetailSessionState.section
+        : activeDetailTab;
+      const detailTab: RestorableDetailTab | null = currentDetailTab === "Content"
+        || currentDetailTab === "Files"
+        || currentDetailTab === "Worlds"
+        || currentDetailTab === "Logs"
+        || currentDetailTab === "Share"
+        ? currentDetailTab
+        : null;
+      const pageState: UiPageState = {};
+      if (activePage === "home") {
+        pageState.home = homeSessionState;
+      } else if (activePage === "browse") {
+        pageState.browse = browseSessionState;
+        pageState.browseInstanceId = browseInstanceId;
+      } else if (activePage === "instances") {
+        if (instanceDetailId) pageState.instanceDetail = instanceDetailSessionState;
+        else pageState.instances = instancesSessionState;
+      } else if (activePage === "skins") {
+        const browsePanel = document.querySelector<HTMLElement>(".mosaicary-browser-panel");
+        pageState.skins = skinsSessionState
+          ? {
+            ...skinsSessionState,
+            browse: skinsSessionState.browse
+              ? {
+                ...skinsSessionState.browse,
+                scrollTop: browsePanel?.scrollTop ?? skinsSessionState.browse.scrollTop,
+              }
+              : undefined,
+          }
+          : null;
+      }
+      if (globalSettingsOpen) {
+        pageState.settingsSearch = settingsSessionState?.search ?? "";
+      }
+      const snapshot: UiSessionSnapshot = {
+        schemaVersion: 1,
+        snapshotId: crypto.randomUUID(),
+        sourceGeneration: generation,
+        ticket,
+        route: {
+          page: activePage,
+          selectedInstanceId,
+          instanceDetailId,
+          detailTab: instanceDetailId ? detailTab ?? "Content" : null,
+          settingsOpen: globalSettingsOpen,
+          settingsCategory: globalSettingsOpen ? settingsSessionState?.category ?? null : null,
+          mainScrollTop: mainContentRef.current?.scrollTop ?? 0,
+          settingsScrollTop: globalSettingsOpen ? settingsSessionState?.scrollTop ?? 0 : 0,
+          pageState,
+        },
+        window: {
+          x: position.x,
+          y: position.y,
+          width: size.width,
+          height: size.height,
+          maximized,
+          fullscreen,
+        },
+      };
+      await invoke<void>("hibernation_commit", {
+        generation,
+        ticket,
+        snapshot: JSON.stringify(snapshot),
+      });
+    } catch (error: unknown) {
+      console.error("Unable to capture or commit the hibernation snapshot.", error);
+      try {
+        await hold("snapshot-unavailable");
+      } catch (holdError: unknown) {
+        console.error("Unable to retain the hidden launcher after snapshot failure.", holdError);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const previous = previousHibernationBlocker.current;
+    previousHibernationBlocker.current = hibernationBlocker;
+    if (!isTauri() || previous === null || hibernationBlocker !== null) return;
+    void invoke<void>("hibernation_eligibility_changed").catch((error: unknown) => {
+      console.error("Unable to reevaluate pending Tray Hibernation.", error);
+    });
+  }, [hibernationBlocker]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    let stopListening: (() => void) | null = null;
+    void listen<HibernationTransition>("hibernation-prepare", (event) => {
+      if (active) {
+        void hibernationCaptureRef.current(event.payload).catch((error: unknown) => {
+          console.error("Unable to prepare Fable UI hibernation.", error);
+        });
+      }
+    }).then((stop) => {
+      if (active) stopListening = stop;
+      else stop();
+    }).catch((error: unknown) => {
+      console.error("Unable to listen for Fable UI hibernation requests.", error);
+    });
+    return () => {
+      active = false;
+      stopListening?.();
+    };
+  }, []);
+
   const cancelQueuedJob = (jobId: string) => {
     installationQueueRef.current?.cancel(jobId, (instanceId) =>
       invoke<boolean>("cancel_minecraft_install", { instanceId }).then((cancelled) => {
@@ -1734,6 +2332,8 @@ function LauncherApp({
           profileName={activeProfile?.accountType === "microsoft" ? activeProfile.minecraftProfile?.name ?? activeProfile.displayName : activeProfile?.username ?? null}
           onNavigate={handleNavigate}
           reducedMotion={launcherPreferences.reducedMotion}
+          initialSessionState={homeSessionState ?? undefined}
+          onSessionStateChange={updateHomeSessionState}
           onProjectOpen={(project) => {
             navigateToPage("browse", () => {
               setHomeBrowseProject(project);
@@ -1749,7 +2349,17 @@ function LauncherApp({
             const launchState = launchStates[detailInstance.id] ?? "ready";
             return <InstanceDetail
               instance={detailInstance}
+              initialSection={instanceDetailSessionState?.instanceId === detailInstance.id
+                ? instanceDetailSessionState.section
+                : restoration?.snapshot.route.instanceDetailId === detailInstance.id
+                  ? restoration.snapshot.route.detailTab ?? undefined
+                  : undefined}
+              initialSessionState={instanceDetailSessionState?.instanceId === detailInstance.id
+                ? instanceDetailSessionState
+                : undefined}
+              onSessionStateChange={updateInstanceDetailSessionState}
               launchState={launchState}
+                gameStateReady={gameStateReady}
               onOpenSettings={() => openInstanceSettings(detailInstance.id)}
               onDuplicate={(name, icon, copyContent, copyWorlds) => duplicateInstance(detailInstance.id, name, icon, copyContent, copyWorlds)}
               onRepair={() => startInstallation(detailInstance.id, "repair")}
@@ -1783,6 +2393,7 @@ function LauncherApp({
           onSaveGroups={saveLibraryGroups}
           selectedInstanceId={selectedInstanceId}
           launchStates={launchStates}
+          gameStateReady={gameStateReady}
           installationProgress={installationProgress}
           onSelectInstance={setSelectedInstanceId}
           onLaunch={launchMinecraft}
@@ -1794,6 +2405,8 @@ function LauncherApp({
           onMore={openInstanceDetail}
           onInstanceAction={handleInstanceCardAction}
           onGroupMembershipChange={updateInstanceGroupMembership}
+          initialSessionState={instancesSessionState ?? undefined}
+          onSessionStateChange={updateInstancesSessionState}
         />;
       case "browse":
         return <Browse
@@ -1820,6 +2433,8 @@ function LauncherApp({
           onInstallModpack={enqueueBrowseModpack}
           onInstallContent={enqueueBrowseContent}
           installationJobs={installationJobs}
+          initialSessionState={browseSessionState ?? undefined}
+          onSessionStateChange={updateBrowseSessionState}
         />;
       case "servers":
         return <Servers />;
@@ -1830,6 +2445,8 @@ function LauncherApp({
           onSkinSelectionChange={() => setAvatarRefreshKey((value) => value + 1)}
           onSignIn={beginMicrosoftSignIn}
           reducedMotion={launcherPreferences.reducedMotion}
+          initialSessionState={skinsSessionState ?? undefined}
+          onSessionStateChange={updateSkinsSessionState}
         />;
       case "downloads":
         return <Downloads
@@ -1844,6 +2461,8 @@ function LauncherApp({
           profileName={activeProfile?.accountType === "microsoft" ? activeProfile.minecraftProfile?.name ?? activeProfile.displayName : activeProfile?.username ?? null}
           onNavigate={handleNavigate}
           reducedMotion={launcherPreferences.reducedMotion}
+          initialSessionState={homeSessionState ?? undefined}
+          onSessionStateChange={updateHomeSessionState}
           onProjectOpen={(project) => navigateToPage("browse", () => setHomeBrowseProject(project))}
         />;
     }
@@ -1900,6 +2519,7 @@ function LauncherApp({
             if (instanceId) openInstanceDetail(instanceId);
             else if (notification.action?.destination === "instance_details") handleNavigate("instances");
           }}
+          onProfileLimitReached={notifyProfileLimitReached}
         />
         <div className="app-workspace">
           <Sidebar active={activePage} onNavigate={handleNavigate} installationQueueCount={activeQueueCount} />
@@ -1917,7 +2537,13 @@ function LauncherApp({
         </div>
       </div>
 
-      {!accountRequired && betaRelease ? <BetaWarningDialog isReady={!launcherPreferencesLoading && !instancesLoading} release={betaRelease} /> : null}
+      {!accountRequired && betaRelease ? (
+        <BetaWarningDialog
+          isReady={!launcherPreferencesLoading && !instancesLoading}
+          release={betaRelease}
+          shouldShow={bootstrap.betaWarningShouldShow}
+        />
+      ) : null}
 
       {!accountRequired ? <Toast toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} /> : null}
 
@@ -1925,6 +2551,8 @@ function LauncherApp({
         isOpen={addAccountOpen || (accountRequired && !offlineProfileOpen && !microsoftAuthOpen)}
         required={accountRequired}
         accountLoadError={accountStateError ? t(accountStateError) : null}
+        profileLimitReached={accountState.accounts.length >= 5}
+        onProfileLimitReached={notifyProfileLimitReached}
         onClose={() => setAddAccountOpen(false)}
         onMicrosoft={() => { setAddAccountOpen(false); beginMicrosoftSignIn(); }}
         onOffline={() => {
@@ -1968,6 +2596,8 @@ function LauncherApp({
       <OfflineProfileDialog
         isOpen={offlineProfileOpen}
         profile={offlineProfileForDialog}
+        profileLimitReached={offlineProfileForDialog === null && accountState.accounts.length >= 5}
+        onProfileLimitReached={notifyProfileLimitReached}
         onClose={() => {
           setOfflineProfileOpen(false);
           setOfflineProfileEditingId(null);
@@ -2032,6 +2662,9 @@ function LauncherApp({
         onDiscardAppearancePreview={discardLauncherAppearancePreview}
         onClose={() => setGlobalSettingsOpen(false)}
         onSave={saveLauncherSettings}
+        onTrayHibernationChange={updateTrayHibernationPreference}
+        initialSessionState={settingsInitialSessionState ?? undefined}
+        onSessionStateChange={updateSettingsSessionState}
         onShowToast={showToast}
         onDeleteInstance={deleteInstance}
       />

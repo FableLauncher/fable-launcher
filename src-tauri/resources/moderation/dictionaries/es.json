@@ -1,0 +1,808 @@
+{
+  "language": "es",
+  "entries": [
+    {
+      "term": "asesinato",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "asno",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bastardo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "bollera",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "cabronazo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "caca",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "cagada",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "cagado",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "carajo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "chingada",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "chingar",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "chucha",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "chupada",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "chupapollas",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "cochino",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "cojones",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "concha",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "culeada",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "culear",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "culero",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "culo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "desgraciado",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "drogas",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "esperma",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "follador",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "follar",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gilipichis",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "gilipollas",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "guarrada",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "hijaputa",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hijoputa",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "hostia",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "idiota",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "imbecil",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "infierno",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "jilipollas",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "joder",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "joto",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "kapullo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "lameculos",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "maciza",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "macizorra",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "maldito",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "mamada",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "marica",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "mariconazo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "martillo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "mierda",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "nazi",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "orina",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "panocha",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pedo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pelotudo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pendeja",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pendejada",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pendejadas",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pendejo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pendejos",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "perra",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pervertido",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "pinche",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "pis",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "polla",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "prostituta",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "puta",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "putamadre",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "puto",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "racista",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "ramera",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "semen",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "sexo",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "soplagaitas",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "soplapollas",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "tonto",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "travesti",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "trio",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "verga",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW",
+        "PROFANITY_CSV"
+      ]
+    },
+    {
+      "term": "vulva",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "LDNOOBW"
+      ]
+    },
+    {
+      "term": "zorra",
+      "language": "es",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "PROFANITY_CSV"
+      ]
+    }
+  ]
+}

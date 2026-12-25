@@ -11,6 +11,7 @@ import type { MinecraftSkinLookup, MinecraftSkinPreview, SkinEntry, SkinFilePrev
 import { parseMinecraftRateLimitError, type MicrosoftApplicationCooldownSnapshot, type ObserveMicrosoftRateLimit } from "../../features/skins/application-cooldown";
 import { validateMinecraftUsername } from "../../features/skins/model";
 import { getSkinApplicationMode, initialSkinApplicationState, reduceSkinApplicationState } from "../../features/skins/application-state";
+import type { MosaicaryBrowseSessionState } from "../../features/skins/session-state";
 import {
   buildMosaicarySkinsUrl,
   filterMosaicaryByPublishedDate,
@@ -61,6 +62,9 @@ interface MosaicaryBrowserProps {
   fallbackModel: SkinModel;
   browsePreviewSelection: BrowsePreviewSelectionState;
   onBrowsePreviewSelectionChange: (update: (current: BrowsePreviewSelectionState) => BrowsePreviewSelectionState) => void;
+  initialBrowseState: MosaicaryBrowseSessionState;
+  onBrowseSessionChange: (state: MosaicaryBrowseSessionState) => void;
+  onBrowseScrollPositionChange: (scrollTop: number) => void;
   onPreviewDescriptorChange: (descriptor: BrowsePreviewDescriptor | null) => void;
   transitionLoading: boolean;
   applicationCooldown: MicrosoftApplicationCooldownSnapshot;
@@ -133,6 +137,9 @@ export function MosaicaryBrowser({
   fallbackModel,
   browsePreviewSelection,
   onBrowsePreviewSelectionChange,
+  initialBrowseState,
+  onBrowseSessionChange,
+  onBrowseScrollPositionChange,
   onPreviewDescriptorChange,
   applicationCooldown,
   onMicrosoftRateLimit,
@@ -144,16 +151,16 @@ export function MosaicaryBrowser({
   transitionLoading,
 }: MosaicaryBrowserProps) {
   const { t } = useTranslation("accounts");
-  const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [searchMode, setSearchMode] = useState<"skins" | "player">("skins");
-  const [sort, setSort] = useState<MosaicarySort>("popular");
+  const [query, setQuery] = useState(initialBrowseState.query);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialBrowseState.query.trim());
+  const [searchMode, setSearchMode] = useState<"skins" | "player">(initialBrowseState.searchMode);
+  const [sort, setSort] = useState<MosaicarySort>(initialBrowseState.sort);
   const [tags, setTags] = useState<MosaicarySkinTag[]>([]);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [selectedTags, setSelectedTags] = useState<string[]>(initialBrowseState.selectedTags);
   const [skins, setSkins] = useState<MosaicarySkin[]>([]);
   const [total, setTotal] = useState(0);
   const [pages, setPages] = useState(0);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialBrowseState.searchMode === "player" ? 1 : initialBrowseState.page);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -199,6 +206,16 @@ export function MosaicaryBrowser({
   selectedPreviewRef.current = selectedPreview;
   const playerLookupRef = useRef(playerLookup);
   playerLookupRef.current = playerLookup;
+  const browserPanelRef = useRef<HTMLElement>(null);
+  const scrollRestorePendingRef = useRef<number | null>(initialBrowseState.scrollTop);
+  const restoredSkinIdRef = useRef(initialBrowseState.selectedSkin?.id ?? null);
+  const initialFilterKeyRef = useRef(JSON.stringify([
+    initialBrowseState.query.trim(),
+    initialBrowseState.searchMode,
+    initialBrowseState.sort,
+    initialBrowseState.selectedTags,
+  ]));
+  const initialPageRef = useRef(initialBrowseState.searchMode === "player" ? 1 : initialBrowseState.page);
 
   const updateBrowseSelection = useCallback(
     (update: Partial<BrowsePreviewSelectionState>) => {
@@ -214,6 +231,41 @@ export function MosaicaryBrowser({
     setSelectedPreviewImportToken(preview?.importToken ?? "");
     updateBrowseSelection({ selectedPreview: stripImportToken(preview) });
   }, [updateBrowseSelection]);
+
+  useEffect(() => {
+    onBrowseSessionChange({
+      query,
+      searchMode,
+      sort,
+      selectedTags,
+      page,
+      scrollTop: scrollRestorePendingRef.current
+        ?? browserPanelRef.current?.scrollTop
+        ?? initialBrowseState.scrollTop,
+      selectedSkin,
+      canHibernate: !previewLoading && !playerLoading && !actionBusy && !applyBusy,
+    });
+  }, [
+    actionBusy,
+    applyBusy,
+    initialBrowseState.scrollTop,
+    onBrowseSessionChange,
+    page,
+    playerLoading,
+    previewLoading,
+    query,
+    searchMode,
+    selectedSkin,
+    selectedTags,
+    sort,
+  ]);
+
+  useLayoutEffect(() => {
+    if (loading || loadingMore || scrollRestorePendingRef.current === null) return;
+    if (!browserPanelRef.current) return;
+    browserPanelRef.current.scrollTop = scrollRestorePendingRef.current;
+    scrollRestorePendingRef.current = null;
+  }, [loading, loadingMore, skins.length]);
 
   useEffect(() => () => onPreviewDescriptorChange(null), [onPreviewDescriptorChange]);
 
@@ -274,6 +326,13 @@ export function MosaicaryBrowser({
       if (sequence === previewSequenceRef.current) setPreviewLoading(false);
     }
   }, [activeAccount?.id, discardToken, onBrowsePreviewSelectionChange]);
+
+  useEffect(() => {
+    const restoredSkinId = restoredSkinIdRef.current;
+    if (!restoredSkinId || selectedSkin?.id !== restoredSkinId) return;
+    restoredSkinIdRef.current = null;
+    if (!selectedPreview && !previewLoading) void selectMosaicarySkin(selectedSkin);
+  }, [previewLoading, selectMosaicarySkin, selectedPreview, selectedSkin]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 350);
@@ -366,35 +425,53 @@ export function MosaicaryBrowser({
       setPages(0);
     }
     else setLoadingMore(true);
-    const url = buildMosaicarySkinsUrl({
-      query: debouncedQuery,
-      sort,
-      tags: selectedTags,
-      page,
-      per: PAGE_SIZE,
-    });
-    void fetch(url, { signal: controller.signal })
-      .then(async (response) => {
+    const filterKey = JSON.stringify([debouncedQuery.trim(), searchMode, sort, selectedTags]);
+    const restoringLoadedPages = page > 1
+      && page === initialPageRef.current
+      && filterKey === initialFilterKeyRef.current;
+    const requestedPages = restoringLoadedPages
+      ? Array.from({ length: page }, (_, index) => index + 1)
+      : [page];
+    void (async () => {
+      const restoredSkins: MosaicarySkin[] = [];
+      for (const requestedPage of requestedPages) {
+        const url = buildMosaicarySkinsUrl({
+          query: debouncedQuery,
+          sort,
+          tags: selectedTags,
+          page: requestedPage,
+          per: PAGE_SIZE,
+        });
+        const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw await responseError(response, "Mosaicary");
-        return response.json();
-      })
-      .then((payload: unknown) => {
+        const payload: unknown = await response.json();
         if (controller.signal.aborted) return;
         const result = parseMosaicarySkinPage(payload);
         const dateFiltered = filterMosaicaryByPublishedDate(result.skins, sort);
         setPages(result.pages);
         setTotal(result.total);
-        setSkins((current) => {
-          if (page === 1) return dateFiltered;
-          const knownIds = new Set(current.map((skin) => skin.id));
-          const uniquePage = dateFiltered.filter((skin) => {
+        if (restoringLoadedPages) {
+          const knownIds = new Set(restoredSkins.map((skin) => skin.id));
+          restoredSkins.push(...dateFiltered.filter((skin) => {
             if (knownIds.has(skin.id)) return false;
             knownIds.add(skin.id);
             return true;
+          }));
+        } else {
+          setSkins((current) => {
+            if (requestedPage === 1) return dateFiltered;
+            const knownIds = new Set(current.map((skin) => skin.id));
+            const uniquePage = dateFiltered.filter((skin) => {
+              if (knownIds.has(skin.id)) return false;
+              knownIds.add(skin.id);
+              return true;
+            });
+            return [...current, ...uniquePage];
           });
-          return [...current, ...uniquePage];
-        });
-      })
+        }
+      }
+      if (!controller.signal.aborted && restoringLoadedPages) setSkins(restoredSkins);
+    })()
       .catch(() => {
         if (!controller.signal.aborted) setError(t("skins.browse.loadError"));
       })
@@ -680,7 +757,12 @@ export function MosaicaryBrowser({
   }, [browsePreviewDescriptor, onPreviewDescriptorChange]);
 
   return (
-      <section className={`mosaicary-browser-panel${transitionLoading ? "" : " skins-panel-reveal"}`} aria-label={t("skins.browse.catalogueAria")}>
+      <section
+        ref={browserPanelRef}
+        className={`mosaicary-browser-panel${transitionLoading ? "" : " skins-panel-reveal"}`}
+        aria-label={t("skins.browse.catalogueAria")}
+        onScroll={(event) => onBrowseScrollPositionChange(event.currentTarget.scrollTop)}
+      >
         {transitionLoading ? (
           <div className="skin-library-loading" role="status" aria-live="polite">
             <span className="skin-loading-block" aria-hidden="true" />

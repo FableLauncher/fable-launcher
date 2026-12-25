@@ -347,6 +347,17 @@ export function SkinPreview({
     };
 
     updateRotation();
+    const syncVisualMode = () => {
+      const mode = document.documentElement.dataset.gameplayVisualMode;
+      if (mode === "quiet" || mode === "minimized") pauseRotation();
+      else resumeRotation();
+    };
+    const visualModeObserver = new MutationObserver(syncVisualMode);
+    visualModeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-gameplay-visual-mode"],
+    });
+    syncVisualMode();
     motionPreference.addEventListener("change", updateRotation);
     interactionSurface.addEventListener("pointerdown", handlePointerDown);
     interactionSurface.addEventListener("pointerup", handlePointerEnd);
@@ -357,6 +368,7 @@ export function SkinPreview({
 
     return () => {
       if (resumeTimeout !== null) window.clearTimeout(resumeTimeout);
+      visualModeObserver.disconnect();
       motionPreference.removeEventListener("change", updateRotation);
       interactionSurface.removeEventListener("pointerdown", handlePointerDown);
       interactionSurface.removeEventListener("pointerup", handlePointerEnd);

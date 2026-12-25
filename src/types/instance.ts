@@ -230,6 +230,7 @@ export interface LauncherConfig {
   preferredJavaPath: string | null;
   preferredJavaSource?: JavaSource;
   preferredMinecraftVersion: string | null;
+  betaWarningPermanentlyDismissed: boolean;
   preferences: LauncherPreferences;
   libraryGroups: LibraryGroup[];
   instanceOrganization: Record<string, InstanceOrganization>;
@@ -273,6 +274,22 @@ export interface AccountState {
 
 export type MinecraftLaunchState = "ready" | "launching" | "running" | "stopping" | "exited" | "error";
 
+export interface MinecraftGameStateChange {
+  revision: number;
+  instanceId: string;
+  sessionId: string;
+  state: string;
+  exitCode?: number | null;
+  success?: boolean | null;
+  processStarted?: boolean;
+  stoppedByLauncher?: boolean;
+}
+
+export interface MinecraftGameStateSnapshot {
+  revision: number;
+  instances: MinecraftGameStateChange[];
+}
+
 export interface MinecraftOutput {
   instanceId: string;
   sessionId: string;
@@ -302,6 +319,7 @@ export interface MinecraftConsoleSession {
   capturedLineCount: number;
   exitCode: number | null;
   success: boolean | null;
+  processStarted?: boolean;
   stoppedByLauncher: boolean;
 }
 

@@ -7,25 +7,30 @@ import { UserRound, X } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 import fableLogoUrl from "../../assets/fable-logo.jpeg";
 import { useMotionPresence } from "../../features/motion/useMotionPresence";
+import { claimEscapeKeydown } from "../ui/escape";
 
 interface AddAccountViewProps {
   isOpen: boolean;
   required?: boolean;
   accountLoadError?: string | null;
+  profileLimitReached?: boolean;
   onClose: () => void;
   onMicrosoft: () => void;
   onOffline: () => void;
   onRetryAccounts?: () => void;
+  onProfileLimitReached?: () => void;
 }
 
 export function AddAccountView({
   isOpen,
   required = false,
   accountLoadError = null,
+  profileLimitReached = false,
   onClose,
   onMicrosoft,
   onOffline,
   onRetryAccounts,
+  onProfileLimitReached = () => undefined,
 }: AddAccountViewProps) {
   const { t } = useTranslation("accounts");
   const presence = useMotionPresence(isOpen, "normal");
@@ -35,8 +40,8 @@ export function AddAccountView({
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (!claimEscapeKeydown(event)) return;
         if (required) {
-          event.preventDefault();
           return;
         }
         onClose();
@@ -92,11 +97,21 @@ export function AddAccountView({
           <p>{t("accountSelector.subtitle")}</p>
 
           <div className="account-selector-options">
-            <button type="button" className="account-selector-option microsoft" onClick={onMicrosoft}>
+            <button
+              type="button"
+              className={`account-selector-option microsoft${profileLimitReached ? " is-profile-limit" : ""}`}
+              aria-disabled={profileLimitReached || undefined}
+              onClick={() => profileLimitReached ? onProfileLimitReached() : onMicrosoft()}
+            >
               <span className="microsoft-mark" aria-hidden="true"><i /><i /><i /><i /></span>
               <span>Microsoft</span>
             </button>
-            <button type="button" className="account-selector-option offline" onClick={onOffline}>
+            <button
+              type="button"
+              className={`account-selector-option offline${profileLimitReached ? " is-profile-limit" : ""}`}
+              aria-disabled={profileLimitReached || undefined}
+              onClick={() => profileLimitReached ? onProfileLimitReached() : onOffline()}
+            >
               <UserRound size={21} aria-hidden="true" />
               <span>{t("accountSelector.offline")}</span>
             </button>

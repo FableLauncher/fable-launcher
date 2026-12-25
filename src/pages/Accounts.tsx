@@ -7,15 +7,19 @@ import { Button } from "../components/ui/Button";
 import { Card } from "../components/ui/Card";
 import { PageContainer } from "../components/layout/PageContainer";
 import type { OfflineProfile } from "../types/instance";
+import { hasReachedProfileLimit } from "../features/accounts/profileLimit";
 
 interface AccountsProps {
   offlineProfile: OfflineProfile | null;
   onEditOfflineProfile: () => void;
   onShowToast: (message: string) => void;
+  profileCount?: number;
+  onProfileLimitReached?: () => void;
 }
 
-export function Accounts({ offlineProfile, onEditOfflineProfile, onShowToast }: AccountsProps) {
+export function Accounts({ offlineProfile, onEditOfflineProfile, onShowToast, profileCount = 0, onProfileLimitReached }: AccountsProps) {
   const { t } = useTranslation("accounts");
+  const profileLimitReached = hasReachedProfileLimit(profileCount);
   const accountTypes = [
     { id: "offline", type: t("page.offline"), name: offlineProfile?.username ?? t("page.notSet"), subtitle: t("page.localPlay"), active: true },
     { id: "microsoft", type: "Microsoft", name: t("page.microsoftAccount"), subtitle: t("page.authenticationPending"), active: false },
@@ -58,7 +62,13 @@ export function Accounts({ offlineProfile, onEditOfflineProfile, onShowToast }: 
             <Button type="button" variant="primary" onClick={onEditOfflineProfile}>
               {offlineProfile ? t("page.editProfile") : t("page.setUsername")}
             </Button>
-            <Button type="button" variant="secondary" onClick={() => onShowToast(t("page.microsoftAuthLater"))}>
+            <Button
+              type="button"
+              variant="secondary"
+              className={profileLimitReached ? "is-profile-limit" : undefined}
+              aria-disabled={profileLimitReached || undefined}
+              onClick={() => profileLimitReached ? onProfileLimitReached?.() : onShowToast(t("page.microsoftAuthLater"))}
+            >
               {t("page.addMicrosoft")}
             </Button>
           </div>

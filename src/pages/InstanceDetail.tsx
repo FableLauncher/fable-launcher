@@ -45,7 +45,11 @@ const contentDirectories: Record<Exclude<FileContentCategory, "Data Packs">, str
 
 interface InstanceDetailProps {
   instance: Instance;
+  initialSection?: DetailSection;
+  initialSessionState?: InstanceDetailSessionState;
+  onSessionStateChange?: (state: InstanceDetailSessionState) => void;
   launchState: MinecraftLaunchState;
+  gameStateReady: boolean;
   onOpenSettings: () => void;
   onBack: () => void;
   onLaunch: () => void;
@@ -69,6 +73,15 @@ interface InstanceDetailProps {
   onRefreshLogs: () => Promise<void>;
   onBrowseContent: (category: BrowseCategory) => void;
   onShowToast: (message: string) => void;
+}
+
+export interface InstanceDetailSessionState {
+  instanceId: string;
+  section: DetailSection;
+  contentCategory: InstanceContentCategory;
+  relativePath: string;
+  fileSearch: string;
+  canHibernate: boolean;
 }
 
 function formatSize(size: number | null) {
@@ -149,16 +162,17 @@ function ExportTreeRow({ node, depth, selectionStats, expandedPaths, onToggleSel
   </>;
 }
 
-export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, onLaunch, onOpenConsole, onStop, onRename, onDuplicate, onRepair, onDelete, onRemoveContent, onSyncContentIcons, onSetContentEnabled, onUploadMods, onCheckContentUpdates, onEnsureFabricApi, onUpdateContent, onContentUpdated, onContentUpdateFailed, onUpdatesCompleted, logs, onRefreshLogs, onBrowseContent, onShowToast }: InstanceDetailProps) {
+export function InstanceDetail({ instance, initialSection = "Content", initialSessionState, onSessionStateChange, launchState, gameStateReady, onOpenSettings, onBack, onLaunch, onOpenConsole, onStop, onRename, onDuplicate, onRepair, onDelete, onRemoveContent, onSyncContentIcons, onSetContentEnabled, onUploadMods, onCheckContentUpdates, onEnsureFabricApi, onUpdateContent, onContentUpdated, onContentUpdateFailed, onUpdatesCompleted, logs, onRefreshLogs, onBrowseContent, onShowToast }: InstanceDetailProps) {
   const { t } = useTranslation("instances");
-  const [section, setSection] = useState<DetailSection>("Content");
-  const [contentCategory, setContentCategory] = useState<InstanceContentCategory>("Mods");
+  const [section, setSection] = useState<DetailSection>(initialSessionState?.section ?? initialSection);
+  const currentInstanceId = useRef(instance.id);
+  const [contentCategory, setContentCategory] = useState<InstanceContentCategory>(initialSessionState?.contentCategory ?? "Mods");
   const activeContentCategory = instance.loader === "vanilla" && contentCategory === "Mods"
     ? "Resource Packs"
     : contentCategory;
-  const [relativePath, setRelativePath] = useState("");
+  const [relativePath, setRelativePath] = useState(initialSessionState?.relativePath ?? "");
   const [files, setFiles] = useState<InstanceFileEntry[]>([]);
-  const [fileSearch, setFileSearch] = useState("");
+  const [fileSearch, setFileSearch] = useState(initialSessionState?.fileSearch ?? "");
   const [filesLoading, setFilesLoading] = useState(false);
   const [filesError, setFilesError] = useState<string | null>(null);
   const [contentFiles, setContentFiles] = useState<ListedContentFile[]>([]);
@@ -278,6 +292,69 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
   };
 
   useEffect(() => {
+    onSessionStateChange?.({
+      instanceId: instance.id,
+      section,
+      contentCategory,
+      relativePath,
+      fileSearch,
+      canHibernate: !worldImportOpen
+        && !worldActionBusy
+        && worldRemovalTarget === null
+        && contentRemovalTarget === null
+        && !modRemovalBusy
+        && !uploadingMods
+        && !checkingUpdates
+        && updatingContentId === null
+        && !updatingAll
+        && versionSelectionTarget === null
+        && !versionsLoading
+        && !duplicateOpen
+        && !archiveBusy
+        && exportProgress === null
+        && !exportDialogOpen
+        && !exportTreeLoading
+        && !exportIconLoading
+        && !filesLoading
+        && !contentLoading
+        && !worldsLoading
+        && !snapshotBackupDirectoryLoading
+        && !logsLoading,
+    });
+  }, [
+    archiveBusy,
+    checkingUpdates,
+    contentCategory,
+    contentLoading,
+    contentRemovalTarget,
+    duplicateOpen,
+    exportDialogOpen,
+    exportIconLoading,
+    exportProgress,
+    exportTreeLoading,
+    fileSearch,
+    filesLoading,
+    instance.id,
+    logsLoading,
+    modRemovalBusy,
+    onSessionStateChange,
+    relativePath,
+    section,
+    snapshotBackupDirectoryLoading,
+    updatingAll,
+    updatingContentId,
+    uploadingMods,
+    versionSelectionTarget,
+    versionsLoading,
+    worldActionBusy,
+    worldImportOpen,
+    worldRemovalTarget,
+    worldsLoading,
+  ]);
+
+  useEffect(() => {
+    if (currentInstanceId.current === instance.id) return;
+    currentInstanceId.current = instance.id;
     setContentUpdateChecks([]);
     setUpdateMessage(null);
     setCheckingUpdates(false);
@@ -913,7 +990,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
           </div>
           <div className="instance-detail-actions">
             <Button type="button" variant="secondary" icon={<Terminal size={15} />} onClick={onOpenConsole}>{t("detail.actions.console")}</Button>
-            <Button type="button" className="instance-detail-play" variant={running ? "danger" : "primary"} icon={running ? <Square size={15} /> : <Play size={15} />} onClick={running ? onStop : onLaunch} disabled={busy || (!running && (instance.status !== "ready" || managedVersionUnresolved))} isLoading={busy} aria-label={running ? t("detail.actions.stopInstance") : managedVersionUnresolved ? t("detail.actions.waitingForVersionVerification") : t("detail.actions.playInstance")}>
+            <Button type="button" className="instance-detail-play" variant={running ? "danger" : "primary"} icon={running ? <Square size={15} /> : <Play size={15} />} onClick={running ? onStop : onLaunch} disabled={!gameStateReady || busy || (!running && (instance.status !== "ready" || managedVersionUnresolved))} isLoading={busy} aria-label={running ? t("detail.actions.stopInstance") : managedVersionUnresolved ? t("detail.actions.waitingForVersionVerification") : t("detail.actions.playInstance")}>
               {running ? t("detail.actions.stop") : launchState === "launching" ? t("detail.actions.launching") : launchState === "stopping" ? t("detail.actions.stopping") : managedVersionUnresolved ? t("detail.actions.waitingForVersion") : instance.status === "ready" ? t("detail.actions.play") : t("detail.actions.installFirst")}
             </Button>
             <Button type="button" className="instance-detail-settings" variant="secondary" icon={<Settings size={15} />} onClick={onOpenSettings} aria-label={t("detail.overview.settings")} title={t("detail.overview.settings")} />
@@ -931,7 +1008,7 @@ export function InstanceDetail({ instance, launchState, onOpenSettings, onBack, 
             { key: "Worlds", label: t("detail.tabs.worlds"), icon: <Globe2 size={16} /> },
             { key: "Logs", label: t("detail.tabs.logs"), icon: <ScrollText size={16} /> },
             { key: "Share", label: t("detail.tabs.share"), icon: <Share2 size={16} /> },
-          ] as const).map(({ key, label, icon }) => <button key={key} type="button" className={section === key ? "active" : ""} onClick={() => setSection(key)} aria-current={section === key ? "page" : undefined}>{icon}<span>{label}</span></button>)}
+          ] as const).map(({ key, label, icon }) => <button key={key} type="button" data-instance-detail-tab={key} className={section === key ? "active" : ""} onClick={() => setSection(key)} aria-current={section === key ? "page" : undefined}>{icon}<span>{label}</span></button>)}
         </nav>
         {section === "Content" ? <InstanceContentView
           instanceId={instance.id}

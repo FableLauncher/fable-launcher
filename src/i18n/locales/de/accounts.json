@@ -23,7 +23,27 @@
     "offlineCredentials": "Offline-Anmeldedaten werden lokal gespeichert und können später auf vollständig authentifizierte Konten erweitert werden."
   },
   "popover": {"selector":"Kontenauswahl","savedAccounts":"Gespeicherte Konten","selectedAria":"Ausgewählt: {{name}}, {{type}}","selectAria":"{{name}}, {{type}} auswählen","removeAria":"{{name}} entfernen","noSaved":"Keine gespeicherten Konten","addAccount":"Konto hinzufügen","offline":"Offline-Konto","signInRequired":"Anmeldung erforderlich","microsoft":"Microsoft-Konto"},
-  "offlineProfile": {"saveFailed":"Das Offline-Profil konnte nicht gespeichert werden.","title":"Offline-Profil","username":"Benutzername","modeNote":"Der Offline-Modus ist für lokales Spielen. Verwende ein Microsoft-Konto für Online-Minecraft-Dienste.","replacementNote":"Der gespeicherte Offline-Profilname entspricht nicht den aktuellen Richtlinien. Wähle einen gültigen Ersatz für eine neue Offline-Identität; das bestehende Profil bleibt gespeichert. Der Ersatz hat eine andere UUID, die die Spieleridentität auf Servern beeinflussen kann. Welten und Instanzdaten werden nicht geändert.","uuid":"Offline-UUID: {{uuid}}","cancel":"Abbrechen","saving":"Wird gespeichert...","save":"Profil speichern"},
+  "offlineProfile": {
+    "saveFailed": "Das Offline-Profil konnte nicht gespeichert werden.",
+    "title": "Offline-Profil",
+    "username": "Benutzername",
+    "usernameNeutralHelper": "3–16 Zeichen",
+    "usernameEmpty": "Gib einen Benutzernamen ein.",
+    "usernameTooShort": "Verwende mindestens 3 Zeichen.",
+    "usernameTooLong": "Verwende höchstens 16 Zeichen.",
+    "usernameInvalidCharacters": "Verwende nur Buchstaben, Zahlen und Unterstriche.",
+    "usernameRequiresAlphanumeric": "Der Name muss mindestens einen Buchstaben oder eine Zahl enthalten.",
+    "usernameInappropriate": "Dieser Benutzername ist nicht erlaubt. Wähle einen anderen.",
+    "usernameReserved": "Dieser Name ist reserviert. Wähle einen anderen.",
+    "usernameDuplicate": "Ein Offline-Profil mit diesem Benutzernamen ist bereits vorhanden.",
+    "usernameValidationUnavailable": "Der Benutzername konnte nicht überprüft werden. Versuche es erneut.",
+    "modeNote": "Der Offline-Modus ist für lokales Spielen. Verwende ein Microsoft-Konto für Online-Minecraft-Dienste.",
+    "replacementNote": "Der gespeicherte Offline-Profilname entspricht nicht den aktuellen Richtlinien. Wähle einen gültigen Ersatz für eine neue Offline-Identität; das bestehende Profil bleibt gespeichert. Der Ersatz hat eine andere UUID, die die Spieleridentität auf Servern beeinflussen kann. Welten und Instanzdaten werden nicht geändert.",
+    "uuid": "Offline-UUID: {{uuid}}",
+    "cancel": "Abbrechen",
+    "saving": "Wird gespeichert...",
+    "save": "Profil speichern"
+  },
   "capes": {
     "yourAccount":"dein Microsoft-Konto","desktopOnly":"Umhänge sind in der Fable-Launcher-Desktop-App verfügbar.","applyFailed":"Dieser Umhang konnte nicht angewendet werden.",
     "sectionAria":"Minecraft-Konto-Umhänge","title":"Umhänge","signInPrompt":"Melde dich an, um deine Umhänge anzusehen","signInHelp":"Deine Minecraft-Umhänge sind mit deinem Microsoft-Konto verknüpft. Melde dich an, um deine Umhänge zu sehen.","signIn":"Mit Microsoft anmelden",
@@ -180,5 +200,8 @@
     "offline": "Lokales Konto",
     "retry": "Erneut versuchen",
     "legalNotice": "Wenn du ein Konto zu Fable Launcher hinzufügst, stimmst du unseren <terms>Nutzungsbedingungen</terms> zu und bestätigst, dass du unsere <privacy>Datenschutzerklärung</privacy> zur Kenntnis genommen hast."
+  },
+  "accountLimit": {
+    "notification": "Sie haben das Höchstlimit von 5 Profilen erreicht. Entfernen Sie ein vorhandenes Profil, um ein neues hinzuzufügen."
   }
 }

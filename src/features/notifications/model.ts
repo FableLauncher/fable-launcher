@@ -261,6 +261,7 @@ export function updatesCompletedNotification(instance: InstanceSummary, updated:
 export function launchFailedNotification(
   instance: InstanceSummary,
   message?: string,
+  sessionId?: string,
 ) {
   const safeMessage = message === "java"
     ? "The selected Java runtime could not be started."
@@ -283,7 +284,9 @@ export function launchFailedNotification(
     instance,
     null,
     instanceAction(instance),
-    `launch_failed:${instance.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`,
+    sessionId
+      ? `minecraft-session-failed:${sessionId}`
+      : `launch_failed:${instance.id}:${Date.now()}:${Math.random().toString(36).slice(2)}`,
     { key: "events.launchFailed.title" },
     messageTranslation,
   );

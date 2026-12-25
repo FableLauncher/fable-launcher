@@ -10,6 +10,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, FileArchive, FileText, FolderOpen
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { claimEscapeKeydown } from "../ui/escape";
 import { InstanceIconImage } from "./InstanceIconImage";
 import { translateStructuredError, type StructuredError } from "../../i18n";
 import {
@@ -476,7 +477,7 @@ export function InstanceImportDialog({ mode, initialLauncher = null, instances, 
     if (!isOpen || busy) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        event.stopPropagation();
+        if (!claimEscapeKeydown(event)) return;
         onClose();
       }
     };

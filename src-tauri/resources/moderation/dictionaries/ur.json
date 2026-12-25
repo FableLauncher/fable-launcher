@@ -1,0 +1,355 @@
+{
+  "language": "ur",
+  "entries": [
+    {
+      "term": "beghairat",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "behnchod",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhenchod",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosdike",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bhosri",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bosdike",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "bosri",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chod",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "choda",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudai",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chudi",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chuswa",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chut",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutiya",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "chutiyapa",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gaand",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "gandu",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haraami",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haramzada",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "haramzadi",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kameeni",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kamina",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kutiya",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kutta",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "kutti",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lafanga",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "loda",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lodu",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "lund",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "madarchod",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "najaayaz",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "raand",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "randi",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "saala",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "normalized",
+      "sources": [
+        "CLEANWORD"
+      ]
+    },
+    {
+      "term": "sali",
+      "language": "ur",
+      "category": "unknown",
+      "severity": "unknown",
+      "matchPolicy": "exact",
+      "sources": [
+        "CLEANWORD"
+      ]
+    }
+  ]
+}

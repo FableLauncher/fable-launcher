@@ -12,7 +12,7 @@
   --surface-active: #202020;
   --text-primary: #f5f5f5;
   --text-secondary: #a0a0a0;
-  --text-muted: #777777;
+  --text-muted: #8a8a8a;
   --text-disabled: #666666;
   --border: #1e1e1e;
   --border-hover: #303030;
@@ -127,7 +127,7 @@
   --fable-border-strong: var(--border-strong);
   --fable-text: #f5f5f5;
   --fable-text-soft: #a0a0a0;
-  --fable-text-muted: #777777;
+  --fable-text-muted: var(--text-muted);
   --fable-amber: var(--accent-blue);
   --fable-amber-strong: var(--accent-active);
   --fable-shadow: rgba(0, 0, 0, 0.38);
@@ -407,6 +407,110 @@
   color: var(--text);
 }
 
+.app-shell .account-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.app-shell .account-list {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  align-content: start;
+}
+
+.app-shell .account-panel {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.app-shell .account-panel-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.app-shell .account-panel-header > div:last-child {
+  min-width: 0;
+}
+
+.app-shell .account-meta-block {
+  display: grid;
+  grid-template-columns: minmax(0, 0.35fr) minmax(0, 0.65fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.app-shell .account-meta-block span {
+  color: var(--text-secondary);
+  font-size: var(--type-small);
+}
+
+.app-shell .account-meta-block strong {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--type-small);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.app-shell .account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.app-shell .account-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.app-shell .account-card-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.app-shell .account-card-header > div:last-child {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.app-shell .account-card-header h4,
+.app-shell .account-card p {
+  margin: 0;
+}
+
+.app-shell .account-card-header small,
+.app-shell .account-card p {
+  color: var(--text-secondary);
+}
+
+.app-shell .mini-badge {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+
 .app-shell:not([data-page="home"]) .main-content {
   border-color: var(--border-subtle);
   background: var(--surface-main);
@@ -444,6 +548,11 @@
 .app-shell .account-card:hover {
   border-color: color-mix(in srgb, var(--accent) 34%, transparent);
   background-color: var(--surface-hover);
+}
+
+.app-shell .account-card.active {
+  border-color: color-mix(in srgb, var(--accent) 55%, white);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-card));
 }
 
 .app-shell .button-primary:not(:disabled),
@@ -784,12 +893,12 @@
 }
 
 .app-shell :is(button, a, [role="button"], [role="menuitem"]):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 50%, white);
   outline-offset: 2px;
 }
 
 :root :is(.global-settings-dialog, .modal-backdrop, .account-popover) :is(button, a, [role="button"]):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 50%, white);
   outline-offset: 2px;
 }
 
@@ -973,9 +1082,32 @@
 }
 
 .app-shell .browse-card:hover,
-.app-shell .browse-card:focus-visible {
+.app-shell .browse-card:focus-within {
   border-color: color-mix(in srgb, var(--accent) 38%, transparent);
   background: var(--surface-raised);
+}
+
+.app-shell .browse-card:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--accent) 50%, white);
+  outline-offset: 2px;
+}
+
+.app-shell .browse-project-open {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.app-shell .browse-project-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .app-shell .browse-thumb {
@@ -2137,8 +2269,8 @@
   background: var(--surface-active);
 }
 
-.app-shell .library-instance-card:focus-visible {
-  outline: 2px solid var(--accent);
+.app-shell .library-instance-card:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--accent) 50%, white);
   outline-offset: 2px;
 }
 
@@ -3903,22 +4035,32 @@
   min-width: 0;
 }
 
+.app-shell[data-page="browse"] .browse-category-results {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 11px;
+}
+
 .app-shell[data-page="browse"] .browse-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 48%);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 44%);
   align-items: center;
   gap: 14px;
   margin: 0;
 }
 
 .app-shell[data-page="browse"] .browse-toolbar .tab-row {
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .app-shell[data-page="browse"] .browse-toolbar .tab-button {
   min-height: 40px;
-  padding: 0 14px;
+  padding: 0 12px;
   border-color: #262626;
   border-radius: 8px;
   background: #101010;
@@ -10171,11 +10313,6 @@
   min-width: 0;
   padding: 6px;
   display: flex;
-
-:root .anchored-popover.fable-dropdown-surface.global-settings-search-popover {
-  width: min(390px, calc(100vw - 16px));
-  padding: 0;
-}
   align-items: center;
   flex-direction: column;
   padding: 14px 0 10px;
@@ -10185,8 +10322,14 @@
   background: #0a0a0a;
 }
 
+:root .anchored-popover.fable-dropdown-surface.global-settings-search-popover {
+  width: min(390px, calc(100vw - 16px));
+  padding: 0;
+}
+
 .app-shell[data-page] .sidebar-nav {
   width: 100%;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   flex-direction: column;
@@ -11794,10 +11937,14 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 18px;
-  padding: 10px 13px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  transition: background-color var(--transition-control);
+}
+
+.global-settings-row:focus-within {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
 }
 
 .global-settings-row-copy {
@@ -11809,6 +11956,23 @@
 .global-settings-row-copy strong {
   color: var(--text-primary);
   font-size: 0.77rem;
+}
+
+.global-settings-title-with-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.global-settings-experimental-badge {
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.58rem;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .global-settings-row-copy small {
@@ -12239,7 +12403,7 @@
 
 :root[data-density="compact"] .global-settings-row {
   min-height: 50px;
-  padding: 8px 11px;
+  padding: 8px 0;
 }
 
 :root[data-density="spacious"] .global-settings-scroll {
@@ -12253,7 +12417,7 @@
 
 :root[data-density="spacious"] .global-settings-row {
   min-height: 64px;
-  padding: 14px 16px;
+  padding: 14px 0;
 }
 
 :root[data-animation-intensity="off"] .global-settings-dialog *,
@@ -14289,6 +14453,10 @@
 }
 
 @media (max-width: 960px) {
+  .app-shell .account-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .app-shell .main-content > .skins-page {
     height: auto;
     min-height: 100%;
@@ -14778,6 +14946,24 @@
   outline: none;
   background: var(--surface-hover);
   color: var(--text-primary);
+}
+
+.app-shell .is-profile-limit,
+:root .is-profile-limit {
+  cursor: pointer;
+  filter: grayscale(1);
+  opacity: 0.48;
+}
+
+:root .anchored-popover.fable-dropdown-surface :is(
+  button,
+  a[href],
+  [role="button"],
+  [role^="menuitem"],
+  [role="option"]
+):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 50%, white);
+  outline-offset: -2px;
 }
 
 :root .anchored-popover.fable-dropdown-surface :where(

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::Disks;
 use tauri::{Emitter, Manager};
 use tokio::io::AsyncWriteExt;
+use tokio::sync::watch;
 use url::Url;
 
 use crate::manual_installation::{
@@ -98,6 +99,7 @@ struct Runtime {
     progress: Option<UpdateProgress>,
     release: Option<ReleaseSelection>,
     busy: bool,
+    checking: bool,
 }
 
 struct UpdaterDiagnostics {
@@ -165,9 +167,45 @@ impl UpdaterDiagnostics {
 }
 
 static RUNTIME: OnceLock<Mutex<Runtime>> = OnceLock::new();
+static CHECK_FINISHED: OnceLock<watch::Sender<u64>> = OnceLock::new();
 
 fn runtime() -> &'static Mutex<Runtime> {
     RUNTIME.get_or_init(|| Mutex::new(Runtime::default()))
+}
+
+fn check_finished_signal() -> &'static watch::Sender<u64> {
+    CHECK_FINISHED.get_or_init(|| watch::channel(0).0)
+}
+
+async fn wait_for_check_completion<F>(mut finished: watch::Receiver<u64>, mut is_checking: F)
+where
+    F: FnMut() -> bool,
+{
+    while is_checking() {
+        if finished.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+async fn wait_for_existing_check() -> UpdateProgress {
+    let finished = check_finished_signal().subscribe();
+    wait_for_check_completion(finished, || {
+        runtime()
+            .lock()
+            .map(|state| state.checking)
+            .unwrap_or(false)
+    })
+    .await;
+    progress_snapshot()
+}
+
+fn finish_check() {
+    if let Ok(mut state) = runtime().lock() {
+        state.busy = false;
+        state.checking = false;
+    }
+    check_finished_signal().send_modify(|revision| *revision = revision.wrapping_add(1));
 }
 
 fn update_channel() -> &'static str {
@@ -546,8 +584,10 @@ fn set_failed(
     set_progress(app, progress.clone());
     if let Ok(mut runtime) = runtime().lock() {
         runtime.busy = false;
+        runtime.checking = false;
         runtime.release = None;
     }
+    check_finished_signal().send_modify(|revision| *revision = revision.wrapping_add(1));
     progress
 }
 
@@ -569,23 +609,29 @@ pub async fn check_for_inno_updates(app: tauri::AppHandle) -> UpdateProgress {
                 return failed;
             }
         };
-        if state.busy {
+        if state.checking {
+            None
+        } else if state.busy {
             return state
                 .progress
                 .clone()
                 .unwrap_or_else(UpdateProgress::initial);
-        }
-        if state
+        } else if state
             .progress
             .as_ref()
             .is_some_and(|progress| progress.status == "updateAvailable")
         {
             return state.progress.clone().expect("available state checked");
+        } else {
+            let id = uuid::Uuid::new_v4().to_string();
+            state.busy = true;
+            state.checking = true;
+            state.release = None;
+            Some(id)
         }
-        let id = uuid::Uuid::new_v4().to_string();
-        state.busy = true;
-        state.release = None;
-        id
+    };
+    let Some(operation_id) = operation_id else {
+        return wait_for_existing_check().await;
     };
     let mut checking = new_progress(operation_id.clone(), "checking");
     set_progress(&app, checking.clone());
@@ -605,9 +651,7 @@ pub async fn check_for_inno_updates(app: tauri::AppHandle) -> UpdateProgress {
                 .to_string(),
         );
         set_progress(&app, disabled.clone());
-        if let Ok(mut state) = runtime().lock() {
-            state.busy = false;
-        }
+        finish_check();
         return disabled;
     }
 
@@ -630,9 +674,9 @@ pub async fn check_for_inno_updates(app: tauri::AppHandle) -> UpdateProgress {
         ));
         set_progress(&app, current.clone());
         if let Ok(mut state) = runtime().lock() {
-            state.busy = false;
             state.release = None;
         }
+        finish_check();
         return current;
     }
     if version_decision == ReleaseVersionDecision::UpToDate {
@@ -640,9 +684,9 @@ pub async fn check_for_inno_updates(app: tauri::AppHandle) -> UpdateProgress {
         current.message = Some("You're using the latest version.".to_string());
         set_progress(&app, current.clone());
         if let Ok(mut state) = runtime().lock() {
-            state.busy = false;
             state.release = None;
         }
+        finish_check();
         return current;
     }
     if let Ok(mut state) = runtime().lock() {
@@ -655,9 +699,7 @@ pub async fn check_for_inno_updates(app: tauri::AppHandle) -> UpdateProgress {
         selection.version
     ));
     set_progress(&app, available_state.clone());
-    if let Ok(mut state) = runtime().lock() {
-        state.busy = false;
-    }
+    finish_check();
     available_state
 }
 
@@ -1460,8 +1502,28 @@ fn ensure_real_directory(path: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{atomic::AtomicBool, Arc};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn a_manual_check_waits_for_the_shared_background_check_result() {
+        let checking = Arc::new(AtomicBool::new(true));
+        let (finished, receiver) = tokio::sync::watch::channel(0);
+        let waiter_checking = Arc::clone(&checking);
+        let waiter = tokio::spawn(wait_for_check_completion(receiver, move || {
+            waiter_checking.load(std::sync::atomic::Ordering::SeqCst)
+        }));
+
+        tokio::task::yield_now().await;
+        checking.store(false, std::sync::atomic::Ordering::SeqCst);
+        finished.send_replace(1);
+
+        tokio::time::timeout(Duration::from_millis(100), waiter)
+            .await
+            .expect("the manual check should join the active background check")
+            .expect("the waiting check should not panic");
+    }
 
     fn asset(name: &str, size: u64, url: &str) -> GitHubReleaseAsset {
         let content_type = if name.ends_with(".sha256") {

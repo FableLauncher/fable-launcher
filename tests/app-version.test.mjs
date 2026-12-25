@@ -58,6 +58,13 @@ test("central application version matches the package version and retains its be
   assert.equal(APP_VERSION.beta, true);
 });
 
+test("Vite uses the existing Fable application icon as its favicon", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const icon = await readFile(new URL("../src-tauri/icons/32x32.png", import.meta.url));
+  assert.match(html, /<link rel="icon" type="image\/png" sizes="32x32" href="\/src-tauri\/icons\/32x32\.png"\s*\/>/);
+  assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+});
+
 test("the shared version label renders the configured version and beta badge", async () => {
   const { initializeI18n } = await import("../src/i18n/index.ts");
   await initializeI18n("en");
@@ -85,6 +92,12 @@ test("the title bar uses the shared version label and About reads the configured
   assert.match(settings, /<strong>\{APP_VERSION\.version\}<\/strong>/);
   assert.match(settings, /t\(APP_VERSION\.beta \? "ui\.beta" : "ui\.stable"\)/);
   assert.doesNotMatch(`${topBar}\n${settings}\n${betaWarning}`, /0\.1\.0-beta|Fable Launcher\/0\.1\.0/);
+});
+
+test("window controls expose their localized label as a semantic group", async () => {
+  const topBar = await readFile(new URL("../src/components/layout/TopBar.tsx", import.meta.url), "utf8");
+
+  assert.match(topBar, /<div className="window-controls" role="group" aria-label=\{t\("topBar\.windowControls"\)\}>/);
 });
 
 test("beta warning presentation follows its supplied release configuration", () => {

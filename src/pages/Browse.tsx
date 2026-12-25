@@ -1,7 +1,7 @@
 // Copyright 2026 Wisp Studios
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, Check, Download, ExternalLink, Grid3X3, List, Search, UserRound } from "lucide-react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -39,6 +39,22 @@ interface BrowseProps {
   onInstallModpack: (project: ContentProject) => void;
   onInstallContent: (instanceId: string, project: ContentProject, versionId: string | null, worldName: string | null) => string;
   installationJobs: InstallationQueueJob[];
+  initialSessionState?: BrowseSessionState;
+  onSessionStateChange?: (state: BrowseSessionState) => void;
+}
+
+export interface BrowseSessionState {
+  category: (typeof browseCategories)[number];
+  providerId: ContentProviderId;
+  searchValue: string;
+  gameVersion: string;
+  loader: string;
+  projectCategory: string;
+  environment: "any" | "client" | "server" | "both";
+  sort: "relevance" | "downloads" | "followers" | "updated" | "created";
+  activeProject: ContentProject | null;
+  view: "grid" | "list";
+  canHibernate: boolean;
 }
 
 interface CompatibleInstance {
@@ -86,30 +102,36 @@ function installationStatusKey(status: InstallationQueueStatus) {
   }
 }
 
-export function Browse({ instances, instanceContext, initialCategory, onCategoryChange, onExitInstanceContext, onInstallFailed, onCreateModpackInstance, onInstallModpack, onInstallContent, installationJobs, initialProject, onInitialProjectClose }: BrowseProps) {
+export function Browse({ instances, instanceContext, initialCategory, onCategoryChange, onExitInstanceContext, onInstallFailed, onCreateModpackInstance, onInstallModpack, onInstallContent, installationJobs, initialProject, onInitialProjectClose, initialSessionState, onSessionStateChange }: BrowseProps) {
   const { t, i18n } = useTranslation("content");
   const locale = i18n.resolvedLanguage ?? i18n.language;
-  const [category, setCategory] = useState<(typeof browseCategories)[number]>(initialCategory);
+  const startingCategory = initialSessionState?.category ?? initialCategory;
+  const initialVisibleCategory = instanceContext && startingCategory === "Modpacks" ? "Mods" : startingCategory;
+  const [category, setCategory] = useState<(typeof browseCategories)[number]>(initialVisibleCategory);
 
-  useEffect(() => setCategory(initialCategory), [initialCategory]);
+  useEffect(() => {
+    setCategory(instanceContext && initialCategory === "Modpacks" ? "Mods" : initialCategory);
+  }, [initialCategory, instanceContext?.id]);
   useEffect(() => {
     if (initialProject) setActiveProject(initialProject);
   }, [initialProject]);
-  const [providerId, setProviderId] = useState<ContentProviderId>("modrinth");
-  const [searchValue, setSearchValue] = useState("");
+  const [providerId, setProviderId] = useState<ContentProviderId>(initialSessionState?.providerId ?? "modrinth");
+  const [searchValue, setSearchValue] = useState(initialSessionState?.searchValue ?? "");
   const [minecraftVersions, setMinecraftVersions] = useState<string[]>([]);
-  const [gameVersion, setGameVersion] = useState("");
-  const [loader, setLoader] = useState("Any");
-  const [projectCategory, setProjectCategory] = useState("");
-  const [environment, setEnvironment] = useState<"any" | "client" | "server" | "both">("any");
-  const [sort, setSort] = useState<"relevance" | "downloads" | "followers" | "updated" | "created">("downloads");
+  const [gameVersion, setGameVersion] = useState(initialSessionState?.gameVersion ?? "");
+  const [loader, setLoader] = useState(initialSessionState?.loader ?? "Any");
+  const [projectCategory, setProjectCategory] = useState(initialSessionState?.projectCategory ?? "");
+  const [environment, setEnvironment] = useState<"any" | "client" | "server" | "both">(initialSessionState?.environment ?? "any");
+  const [sort, setSort] = useState<"relevance" | "downloads" | "followers" | "updated" | "created">(initialSessionState?.sort ?? "downloads");
   const [searchState, setSearchState] = useState<ContentProjectSearchState>(emptyContentProjectSearchState);
   const [latestUpdatedProjects, setLatestUpdatedProjects] = useState<ContentProject[]>([]);
   const [latestUpdatedLoading, setLatestUpdatedLoading] = useState(true);
   const [latestUpdatedError, setLatestUpdatedError] = useState(false);
   const [latestUpdatedReload, setLatestUpdatedReload] = useState(0);
   const [categories, setCategories] = useState<ContentCategory[]>([]);
-  const [activeProject, setActiveProject] = useState<ContentProject | null>(initialProject);
+  const [activeProject, setActiveProject] = useState<ContentProject | null>(
+    initialSessionState ? initialSessionState.activeProject : initialProject,
+  );
   const [contentInstallStates, setContentInstallStates] = useState<Record<string, { status: string; message: BrowseLocalizedMessage | null }>>({});
   const [installProject, setInstallProject] = useState<ContentProject | null>(null);
   const [compatibleInstances, setCompatibleInstances] = useState<CompatibleInstance[]>([]);
@@ -120,13 +142,53 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
   const [instanceWorlds, setInstanceWorlds] = useState<InstanceFileEntry[]>([]);
   const [selectedWorldName, setSelectedWorldName] = useState("");
   const [worldsLoading, setWorldsLoading] = useState(false);
-  const [view, setView] = useState<"grid" | "list">(readBrowseLayoutPreference);
+  const [view, setView] = useState<"grid" | "list">(initialSessionState?.view ?? readBrowseLayoutPreference());
   const searchController = useRef<ContentProjectSearchController | null>(null);
+  const categoryTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const provider = contentProviders[providerId];
   const projectType = browseCategoryToProjectType[category];
   const translateCategory = (value: (typeof browseCategories)[number]) => t(`browse.categories.${browseCategoryKeys[value]}`);
   const translateProjectType = (value: ContentProject["type"]) => t(`projectDetails.projectTypes.${value}`);
   const translateInstallationStatus = (status: InstallationQueueStatus) => t(`browse.installationStatus.${installationStatusKey(status)}`);
+
+  useEffect(() => {
+    onSessionStateChange?.({
+      category,
+      providerId,
+      searchValue,
+      gameVersion,
+      loader,
+      projectCategory,
+      environment,
+      sort,
+      activeProject,
+      view,
+      canHibernate: installProject === null
+        && !installVersionsLoading
+        && !worldsLoading
+        && instanceWorlds.length === 0
+        && !selectedWorldName
+        && !showInstallDialogForErrors,
+    });
+  }, [
+    activeProject,
+    category,
+    environment,
+    gameVersion,
+    installProject,
+    installVersionsLoading,
+    instanceWorlds.length,
+    loader,
+    onSessionStateChange,
+    projectCategory,
+    providerId,
+    searchValue,
+    selectedWorldName,
+    showInstallDialogForErrors,
+    sort,
+    view,
+    worldsLoading,
+  ]);
 
   const selectBrowseLayout = (nextView: "list" | "grid") => {
     setView(nextView);
@@ -409,6 +471,24 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
   const visibleBrowseCategories = instanceContext
     ? browseCategories.filter((item) => item !== "Modpacks")
     : browseCategories;
+  const selectCategory = (nextCategory: (typeof browseCategories)[number]) => {
+    setCategory(nextCategory);
+    setProjectCategory("");
+    setCategories([]);
+    onCategoryChange(nextCategory);
+  };
+  const handleCategoryTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % visibleBrowseCategories.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + visibleBrowseCategories.length) % visibleBrowseCategories.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = visibleBrowseCategories.length - 1;
+    if (nextIndex === null) return;
+
+    event.preventDefault();
+    categoryTabRefs.current[nextIndex]?.focus();
+    selectCategory(visibleBrowseCategories[nextIndex]);
+  };
   const selectedQueuedJob = installProject && selectedCompatibleTarget
     ? installationJobs.find((job) =>
       job.project.provider === installProject.provider
@@ -473,7 +553,12 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
         </div>
         <div className="browse-card-body">
           <div className="browse-card-topline">
-            <h4 title={project.title}>{project.title}</h4>
+            <h4 title={project.title}>
+              <button type="button" className="browse-project-open" onClick={(event) => {
+                event.stopPropagation();
+                openProject(project);
+              }}>{project.title}</button>
+            </h4>
             <span className="browse-download-count" title={t("browse.project.totalDownloads")}><Download size={14} />{project.downloads === null ? "—" : formatCompactCount(project.downloads, locale)}</span>
           </div>
           {view === "list" ? <small className="browse-card-author" title={project.author}>{t("browse.project.authorLine", { author: project.author })}</small> : null}
@@ -537,14 +622,19 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
 
       <div className="browse-toolbar">
         <div className="tab-row" role="tablist" aria-label={t("browse.page.categoriesAria")}>
-          {visibleBrowseCategories.map((tab) => (
+          {visibleBrowseCategories.map((tab, index) => (
             <button
               key={tab}
+              ref={(element) => { categoryTabRefs.current[index] = element; }}
               type="button"
+              id={`browse-category-tab-${browseCategoryKeys[tab]}`}
               className={`tab-button ${category === tab ? "active" : ""}`.trim()}
-              onClick={() => { setCategory(tab); setProjectCategory(""); setCategories([]); onCategoryChange(tab); }}
+              onClick={() => selectCategory(tab)}
+              onKeyDown={(event) => handleCategoryTabKeyDown(event, index)}
               role="tab"
+              aria-controls="browse-category-results"
               aria-selected={category === tab}
+              tabIndex={category === tab ? 0 : -1}
             >
               {translateCategory(tab)}
             </button>
@@ -562,6 +652,13 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
         </div>
       </div>
 
+      <div
+        id="browse-category-results"
+        className="browse-category-results"
+        role="tabpanel"
+        aria-labelledby={`browse-category-tab-${browseCategoryKeys[category]}`}
+        tabIndex={0}
+      >
       <div className="browse-filters">
         <label><span>{t("browse.filters.minecraftVersion")}</span><AnchoredCombobox ariaLabel={t("browse.filters.minecraftVersion")} value={gameVersion} options={minecraftVersions} onValueChange={setGameVersion} placeholder={t("browse.filters.anyVersion")} matchAnchorWidth popoverClassName="browse-version-popover" /></label>
         {projectType === "mod" || projectType === "modpack" ? <label><span>{t("browse.filters.loader")}</span><AnchoredSelect ariaLabel={t("browse.filters.loader")} value={loader} onValueChange={setLoader} options={[
@@ -637,6 +734,7 @@ export function Browse({ instances, instanceContext, initialCategory, onCategory
           {searchState.isLoadingMore ? t("browse.actions.loadingMore") : searchState.loadMoreError ? t("browse.actions.retry") : t("browse.actions.loadMore")}
         </Button> : null}
       </div> : null}
+      </div>
     </PageContainer>
     )}
     <Modal

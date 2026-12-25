@@ -4,18 +4,7 @@
 use base64::Engine;
 use md5::{Digest, Md5};
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
 use uuid::Uuid;
-
-const BLOCKED_USERNAME_TERMS_JSON: &str =
-    include_str!("../../src/features/accounts/offline-username-blocklist.json");
-const USERNAME_FORMAT_ERROR: &str =
-    "Username must be 3–16 characters and contain only letters, numbers, and underscores.";
-const USERNAME_MODERATION_ERROR: &str = "This username is not allowed. Please choose another one.";
-const OFFENSIVE_SUFFIXES: &[&str] = &[
-    "ed", "er", "ers", "face", "head", "hole", "ing", "s", "wipe",
-];
-static BLOCKED_USERNAME_TERMS: OnceLock<Vec<String>> = OnceLock::new();
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -33,79 +22,44 @@ pub struct OfflineProfile {
 }
 
 pub fn validate_username(username: &str) -> Result<(), String> {
-    if !(3..=16).contains(&username.len())
-        || !username
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
-    {
-        return Err(USERNAME_FORMAT_ERROR.to_string());
-    }
-    Ok(())
-}
-
-fn normalized_username(username: &str) -> String {
-    username
-        .bytes()
-        .map(|byte| match byte.to_ascii_lowercase() {
-            b'0' => 'o',
-            b'1' => 'i',
-            b'3' => 'e',
-            b'4' => 'a',
-            b'5' => 's',
-            b'7' => 't',
-            byte => byte as char,
-        })
-        .collect()
-}
-
-fn contains_blocked_term(normalized: &str, term: &str) -> bool {
-    for (start, _) in normalized.char_indices() {
-        if start > 0 && normalized.as_bytes()[start - 1] != b'_' {
-            continue;
-        }
-        let mut cursor = start;
-        let mut matched = true;
-        for character in term.chars() {
-            while normalized.as_bytes().get(cursor) == Some(&b'_') {
-                cursor += 1;
-            }
-            if normalized.as_bytes().get(cursor).copied() != Some(character as u8) {
-                matched = false;
-                break;
-            }
-            cursor += 1;
-        }
-        if !matched {
-            continue;
-        }
-        if cursor == normalized.len() || normalized.as_bytes().get(cursor) == Some(&b'_') {
-            return true;
-        }
-        let remaining = normalized[cursor..].split('_').next().unwrap_or_default();
-        if OFFENSIVE_SUFFIXES.contains(&remaining) {
-            return true;
-        }
-    }
-    false
+    crate::moderation::validate_format(username).map_err(str::to_string)
 }
 
 pub fn is_blocked_username(username: &str) -> bool {
-    let normalized = normalized_username(username);
-    let terms = BLOCKED_USERNAME_TERMS.get_or_init(|| {
-        serde_json::from_str(BLOCKED_USERNAME_TERMS_JSON)
-            .expect("the bundled offline username blocklist must be valid JSON")
-    });
-    terms
-        .iter()
-        .any(|term| contains_blocked_term(&normalized, term))
+    crate::moderation::validate_moderation(username).is_err()
 }
 
 pub fn validate_new_username(username: &str) -> Result<(), String> {
     validate_username(username)?;
-    if is_blocked_username(username) {
-        return Err(USERNAME_MODERATION_ERROR.to_string());
+    crate::moderation::validate_moderation(username).map_err(str::to_string)
+}
+
+fn username_conflict_code(
+    state: &crate::auth::AccountState,
+    username: &str,
+    account_id: Option<&str>,
+) -> Option<&'static str> {
+    if let Some(account_id) = account_id {
+        return state
+            .accounts
+            .iter()
+            .any(|account| {
+                account.id() != account_id
+                    && account
+                        .offline_profile()
+                        .is_some_and(|offline| offline.username.eq_ignore_ascii_case(username))
+            })
+            .then_some(crate::moderation::DUPLICATE_USERNAME);
     }
-    Ok(())
+    let already_saved = state.accounts.iter().any(|account| {
+        account
+            .offline_profile()
+            .is_some_and(|offline| offline.username.eq_ignore_ascii_case(username))
+    });
+    if !already_saved && state.accounts.len() >= crate::auth::MAX_SAVED_ACCOUNTS {
+        return Some(crate::moderation::PROFILE_LIMIT_REACHED);
+    }
+    None
 }
 
 pub fn offline_uuid(username: &str) -> String {
@@ -132,6 +86,74 @@ pub(crate) fn validate_profile_identity(profile: &OfflineProfile) -> Result<(), 
     if profile.id != profile.uuid || profile.uuid != offline_uuid(&profile.username) {
         return Err("The active offline profile is invalid. Create or select a valid profile before launching.".to_string());
     }
+    Ok(())
+}
+
+fn add_synthetic_test_profile(
+    state: &mut crate::auth::AccountState,
+) -> Result<OfflineProfile, String> {
+    let profile = create_profile("TestPlayer")?;
+    let selected = state.add_offline(profile);
+    validate_profile_identity(&selected)?;
+    Ok(selected)
+}
+
+pub(crate) fn seed_isolated_test_account(app: &tauri::AppHandle) -> Result<(), String> {
+    if !crate::isolated_test_mode() {
+        return Err("Synthetic test accounts are only allowed in isolated test mode.".to_string());
+    }
+
+    let mut state = crate::auth::read_account_state(app).map_err(|error| {
+        eprintln!("[v5-test] Unable to read isolated account state: {error}");
+        error
+    })?;
+    let selected = add_synthetic_test_profile(&mut state).map_err(|error| {
+        eprintln!("[v5-test] Unable to create synthetic offline account: {error}");
+        error
+    })?;
+
+    crate::auth::write_account_state(app, &state).map_err(|error| {
+        eprintln!(
+            "[v5-test] Unable to persist synthetic offline account; underlying error: {error}"
+        );
+        error
+    })?;
+
+    let persisted = crate::auth::read_account_state(app).map_err(|error| {
+        eprintln!("[v5-test] Unable to verify persisted synthetic offline account: {error}");
+        error
+    })?;
+    let persisted_profile = persisted
+        .accounts
+        .iter()
+        .find(|account| account.id() == selected.id)
+        .and_then(crate::auth::Account::offline_profile)
+        .ok_or_else(|| {
+            let error = "Persisted synthetic offline account was not readable.".to_string();
+            eprintln!("[v5-test] {error}");
+            error
+        })?;
+    validate_profile_identity(&persisted_profile).map_err(|error| {
+        eprintln!("[v5-test] Persisted synthetic offline account is invalid: {error}");
+        error
+    })?;
+    if persisted_profile != selected
+        || persisted.active_account_id.as_deref() != Some(selected.id.as_str())
+    {
+        let error = "Persisted synthetic offline account was not selected.".to_string();
+        eprintln!("[v5-test] {error}");
+        return Err(error);
+    }
+
+    eprintln!(
+        "[v5-test] Synthetic offline account created: username={} uuid={}",
+        selected.username, selected.uuid
+    );
+    eprintln!("[v5-test] Synthetic offline account persisted in isolated launcher settings.");
+    eprintln!(
+        "[v5-test] Synthetic offline account selected: username={} id={}",
+        selected.username, selected.id
+    );
     Ok(())
 }
 
@@ -263,6 +285,21 @@ pub fn get_offline_profile(app: tauri::AppHandle) -> Result<Option<OfflineProfil
 }
 
 #[tauri::command]
+pub async fn validate_offline_username(
+    app: tauri::AppHandle,
+    username: String,
+    account_id: Option<String>,
+) -> Result<Option<String>, String> {
+    if let Err(code) = validate_new_username(&username) {
+        return Ok(Some(code));
+    }
+
+    let _state_guard = crate::auth::account_state_lock().lock().await;
+    let state = crate::auth::read_account_state(&app)?;
+    Ok(username_conflict_code(&state, &username, account_id.as_deref()).map(str::to_string))
+}
+
+#[tauri::command]
 pub async fn save_offline_profile(
     app: tauri::AppHandle,
     username: String,
@@ -271,9 +308,27 @@ pub async fn save_offline_profile(
     let selected = {
         let _state_guard = crate::auth::account_state_lock().lock().await;
         let mut state = crate::auth::read_account_state(&app)?;
-        let selected = state.add_offline(profile);
-        crate::auth::write_account_state(&app, &state)?;
-        selected
+        let existing = state.accounts.iter().any(|account| {
+            account
+                .offline_profile()
+                .is_some_and(|offline| offline.username.eq_ignore_ascii_case(&profile.username))
+        });
+        if existing {
+            let selected = state.add_offline(profile);
+            crate::auth::write_account_state(&app, &state)?;
+            selected
+        } else {
+            crate::auth::ensure_account_can_be_added(&state, &profile.id).map_err(|error| {
+                if error == crate::auth::PROFILE_LIMIT_ERROR {
+                    crate::moderation::PROFILE_LIMIT_REACHED.to_string()
+                } else {
+                    error
+                }
+            })?;
+            let selected = state.add_offline(profile);
+            crate::auth::write_account_state(&app, &state)?;
+            selected
+        }
     };
     if let Err(error) =
         crate::skins::initialize_offline_profile_skin(&app, &selected.id, &selected.username).await
@@ -300,27 +355,22 @@ pub async fn update_offline_profile(
     let existing_profile = state.accounts[index]
         .offline_profile()
         .ok_or_else(|| "Offline account was not found.".to_string())?;
+    if let Some(code) = username_conflict_code(&state, &profile.username, Some(&account_id)) {
+        return Err(code.to_string());
+    }
     if is_blocked_username(&existing_profile.username) {
-        let selected = state.add_offline(profile);
+        let selected = profile.clone();
+        let was_active = state.active_account_id.as_deref() == Some(account_id.as_str());
+        state.accounts[index] = profile.clone().into();
+        if was_active {
+            state.active_account_id = Some(profile.id.clone());
+        }
         crate::auth::write_account_state(&app, &state)?;
         drop(_state_guard);
         if let Err(error) = crate::skins::ensure_offline_skin_assignment(&app, &selected.id) {
             eprintln!("Unable to initialize the replacement offline profile skin: {error}");
         }
         return Ok(selected);
-    }
-    if state
-        .accounts
-        .iter()
-        .enumerate()
-        .any(|(other_index, account)| {
-            other_index != index
-                && account
-                    .offline_profile()
-                    .is_some_and(|other| other.username.eq_ignore_ascii_case(&profile.username))
-        })
-    {
-        return Err("An offline account with that username already exists.".to_string());
     }
     let was_active = state.active_account_id.as_deref() == Some(account_id.as_str());
     state.accounts[index] = profile.clone().into();
@@ -338,11 +388,29 @@ pub async fn update_offline_profile(
 #[cfg(test)]
 mod tests {
     use super::{
-        create_profile, is_blocked_username, offline_uuid, skin_url_from_session_profile,
-        validate_new_username, validate_username,
+        add_synthetic_test_profile, create_profile, is_blocked_username, offline_uuid,
+        skin_url_from_session_profile, username_conflict_code, validate_new_username,
+        validate_username,
     };
     use base64::Engine;
     use serde_json::json;
+
+    #[test]
+    fn synthetic_test_profile_is_deterministic_and_selected() {
+        let mut state = crate::auth::AccountState::default();
+
+        let profile = add_synthetic_test_profile(&mut state).unwrap();
+        let selected_again = add_synthetic_test_profile(&mut state).unwrap();
+
+        assert_eq!(profile.username, "TestPlayer");
+        assert_eq!(profile.uuid, offline_uuid("TestPlayer"));
+        assert_eq!(profile, selected_again);
+        assert_eq!(state.accounts.len(), 1);
+        assert_eq!(
+            state.active_account_id.as_deref(),
+            Some(profile.id.as_str())
+        );
+    }
 
     #[test]
     fn validates_minecraft_usernames() {
@@ -362,7 +430,7 @@ mod tests {
         }
         assert_eq!(
             validate_username("bad name").unwrap_err(),
-            "Username must be 3–16 characters and contain only letters, numbers, and underscores."
+            crate::moderation::INVALID_USERNAME_CHARACTERS
         );
         assert!(create_profile("Player Name").is_err());
     }
@@ -381,7 +449,7 @@ mod tests {
             assert!(validate_new_username(username).is_err(), "{username}");
             assert_eq!(
                 validate_new_username(username).unwrap_err(),
-                "This username is not allowed. Please choose another one."
+                crate::moderation::INAPPROPRIATE_USERNAME
             );
             assert!(create_profile(username).is_err());
         }
@@ -424,6 +492,34 @@ mod tests {
             state.active_account_id.as_deref(),
             Some(replacement.id.as_str())
         );
+    }
+
+    #[test]
+    fn username_validation_handles_duplicates_profile_limits_and_existing_over_limit_users() {
+        let mut state = crate::auth::AccountState::default();
+        for index in 0..13 {
+            let profile = create_profile(&format!("Player{index}")).unwrap();
+            state.accounts.push(profile.into());
+        }
+        let original_count = state.accounts.len();
+        let first_id = state.accounts[0].id().to_string();
+
+        assert_eq!(
+            username_conflict_code(&state, "NewPlayer", None),
+            Some(crate::moderation::PROFILE_LIMIT_REACHED)
+        );
+        assert_eq!(
+            username_conflict_code(&state, "Player1", Some(&first_id)),
+            Some(crate::moderation::DUPLICATE_USERNAME)
+        );
+        assert_eq!(
+            username_conflict_code(&state, "Player0", Some(&first_id)),
+            None
+        );
+        assert_eq!(state.accounts.len(), original_count);
+
+        state.accounts.truncate(crate::auth::MAX_SAVED_ACCOUNTS - 1);
+        assert_eq!(username_conflict_code(&state, "NewPlayer", None), None);
     }
 
     #[test]

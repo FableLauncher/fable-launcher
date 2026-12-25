@@ -37,6 +37,7 @@ interface TopBarProps {
   onDismissNotification: (id: string) => void;
   onClearNotifications: () => void;
   onActivateNotification: (notification: LauncherNotification) => void;
+  onProfileLimitReached?: () => void;
 }
 
 export function TopBar({
@@ -59,6 +60,7 @@ export function TopBar({
   onDismissNotification,
   onClearNotifications,
   onActivateNotification,
+  onProfileLimitReached,
 }: TopBarProps) {
   const { t } = useTranslation("common");
   const currentPageLabel = pageTitle || t("navigation:items.home");
@@ -163,6 +165,7 @@ export function TopBar({
           onSelectAccount={onSelectAccount}
           onRemoveAccount={(accountId) => { setAccountOpen(false); onRemoveAccount(accountId); }}
           onAddAccount={() => { setAccountOpen(false); onAddAccount(); }}
+          onProfileLimitReached={onProfileLimitReached}
         />
         <NotificationCenter
           notifications={notifications}
@@ -184,7 +187,7 @@ export function TopBar({
           </svg>
         </button>
         <Button type="button" className="topbar-report-bug-button" onClick={() => setReportBugOpen(true)}>{t("topBar.reportBug")}</Button>
-        <div className="window-controls" aria-label={t("topBar.windowControls")}>
+        <div className="window-controls" role="group" aria-label={t("topBar.windowControls")}>
           {updateAvailable ? (
             <button
               type="button"

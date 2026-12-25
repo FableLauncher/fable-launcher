@@ -1,0 +1,189 @@
+{
+  "sourceStats": [
+    {
+      "name": "CLEANWORD",
+      "candidateTerms": 1710,
+      "eligible": 1126,
+      "rejectedInvalidLength": 21,
+      "rejectedSpaces": 117,
+      "rejectedUnsupportedSymbols": 83,
+      "rejectedUnicode": 363,
+      "rejectedControl": 0,
+      "duplicatesRemoved": 344,
+      "uniqueContributions": 782
+    },
+    {
+      "name": "INDONESIAN_SUPPLEMENT",
+      "candidateTerms": 2017,
+      "eligible": 1444,
+      "rejectedInvalidLength": 16,
+      "rejectedSpaces": 557,
+      "rejectedUnsupportedSymbols": 0,
+      "rejectedUnicode": 0,
+      "rejectedControl": 0,
+      "duplicatesRemoved": 203,
+      "uniqueContributions": 1241
+    },
+    {
+      "name": "LDNOOBW",
+      "candidateTerms": 1566,
+      "eligible": 1020,
+      "rejectedInvalidLength": 9,
+      "rejectedSpaces": 301,
+      "rejectedUnsupportedSymbols": 22,
+      "rejectedUnicode": 214,
+      "rejectedControl": 0,
+      "duplicatesRemoved": 0,
+      "uniqueContributions": 1020
+    },
+    {
+      "name": "PROFANITY_CSV",
+      "candidateTerms": 2414,
+      "eligible": 1545,
+      "rejectedInvalidLength": 8,
+      "rejectedSpaces": 411,
+      "rejectedUnsupportedSymbols": 259,
+      "rejectedUnicode": 191,
+      "rejectedControl": 0,
+      "duplicatesRemoved": 1333,
+      "uniqueContributions": 212
+    },
+    {
+      "name": "SURGE_AI",
+      "candidateTerms": 3412,
+      "eligible": 2857,
+      "rejectedInvalidLength": 11,
+      "rejectedSpaces": 400,
+      "rejectedUnsupportedSymbols": 143,
+      "rejectedUnicode": 1,
+      "rejectedControl": 0,
+      "duplicatesRemoved": 1750,
+      "uniqueContributions": 1107
+    }
+  ],
+  "perLanguageStats": [
+    {
+      "language": "ar",
+      "name": "Arabic",
+      "candidateTerms": 86,
+      "eligible": 0,
+      "duplicatesRemoved": 0,
+      "finalUnique": 0
+    },
+    {
+      "language": "bn",
+      "name": "Bengali",
+      "candidateTerms": 196,
+      "eligible": 77,
+      "duplicatesRemoved": 0,
+      "finalUnique": 77
+    },
+    {
+      "language": "de",
+      "name": "German",
+      "candidateTerms": 113,
+      "eligible": 101,
+      "duplicatesRemoved": 13,
+      "finalUnique": 88
+    },
+    {
+      "language": "en",
+      "name": "English",
+      "candidateTerms": 6510,
+      "eligible": 5185,
+      "duplicatesRemoved": 3326,
+      "finalUnique": 1859
+    },
+    {
+      "language": "es",
+      "name": "Spanish",
+      "candidateTerms": 164,
+      "eligible": 101,
+      "duplicatesRemoved": 22,
+      "finalUnique": 79
+    },
+    {
+      "language": "fr",
+      "name": "French",
+      "candidateTerms": 136,
+      "eligible": 90,
+      "duplicatesRemoved": 15,
+      "finalUnique": 75
+    },
+    {
+      "language": "hi",
+      "name": "Hindi",
+      "candidateTerms": 867,
+      "eligible": 437,
+      "duplicatesRemoved": 43,
+      "finalUnique": 394
+    },
+    {
+      "language": "id",
+      "name": "Indonesian",
+      "candidateTerms": 2017,
+      "eligible": 1444,
+      "duplicatesRemoved": 203,
+      "finalUnique": 1241
+    },
+    {
+      "language": "it",
+      "name": "Italian",
+      "candidateTerms": 168,
+      "eligible": 155,
+      "duplicatesRemoved": 0,
+      "finalUnique": 155
+    },
+    {
+      "language": "nl",
+      "name": "Dutch",
+      "candidateTerms": 190,
+      "eligible": 162,
+      "duplicatesRemoved": 0,
+      "finalUnique": 162
+    },
+    {
+      "language": "pl",
+      "name": "Polish",
+      "candidateTerms": 54,
+      "eligible": 31,
+      "duplicatesRemoved": 0,
+      "finalUnique": 31
+    },
+    {
+      "language": "pt",
+      "name": "Portuguese",
+      "candidateTerms": 122,
+      "eligible": 87,
+      "duplicatesRemoved": 8,
+      "finalUnique": 79
+    },
+    {
+      "language": "ru",
+      "name": "Russian",
+      "candidateTerms": 199,
+      "eligible": 37,
+      "duplicatesRemoved": 0,
+      "finalUnique": 37
+    },
+    {
+      "language": "tr",
+      "name": "Turkish",
+      "candidateTerms": 142,
+      "eligible": 50,
+      "duplicatesRemoved": 0,
+      "finalUnique": 50
+    },
+    {
+      "language": "ur",
+      "name": "Urdu",
+      "candidateTerms": 155,
+      "eligible": 35,
+      "duplicatesRemoved": 0,
+      "finalUnique": 35
+    }
+  ],
+  "totalLanguageEntries": 4362,
+  "globallyDistinctTerms": 4110,
+  "termsSharedAcrossLanguages": 252
+}

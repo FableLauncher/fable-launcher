@@ -7994,6 +7994,13 @@ body {
   color: var(--text);
 }
 
+.account-selector-option.is-profile-limit {
+  cursor: pointer;
+  opacity: 0.55;
+  filter: grayscale(1);
+  transform: none;
+}
+
 .microsoft-mark {
   display: grid;
   grid-template-columns: repeat(2, 8px);
@@ -8220,6 +8227,21 @@ body {
   border-color: rgba(231, 177, 93, 0.38);
   background: rgba(231, 177, 93, 0.07);
   color: #f5c16a;
+}
+
+.account-popover-add.is-profile-limit {
+  cursor: pointer;
+  opacity: 0.48;
+  filter: grayscale(1);
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.01);
+  color: var(--text-muted);
+}
+
+.account-popover-add.is-profile-limit:hover {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.01);
+  color: var(--text-muted);
 }
 
 .app-shell .servers-section {
@@ -12231,6 +12253,14 @@ body {
   isolation: isolate;
 }
 
+.app-shell[data-page="home"] .featured-modpack-carousel.is-artwork-unavailable {
+  background:
+    radial-gradient(ellipse at 78% 48%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 58%),
+    repeating-linear-gradient(0deg, transparent 0 47px, color-mix(in srgb, var(--text-primary) 3%, transparent) 47px 48px),
+    repeating-linear-gradient(90deg, transparent 0 47px, color-mix(in srgb, var(--text-primary) 3%, transparent) 47px 48px),
+    var(--surface-elevated);
+}
+
 .app-shell[data-page="home"] .featured-modpack-artwork,
 .app-shell[data-page="home"] .featured-modpack-overlay {
   position: absolute;
@@ -12721,4 +12751,10 @@ body {
   .minecraft-console-state { order: 3; }
   .minecraft-console-actions { margin-left: auto; }
   .minecraft-console-line { grid-template-columns: 70px 70px minmax(0, 1fr); gap: 5px; }
+}
+
+html[data-gameplay-visual-mode="quiet"] .app-shell *,
+html[data-gameplay-visual-mode="minimized"] .app-shell * {
+  animation-play-state: paused !important;
+  transition-duration: 0.001ms !important;
 }

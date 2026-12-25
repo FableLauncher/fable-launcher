@@ -57,5 +57,5 @@ test("Vanilla Instance Content hides only Mods while modded loaders and Discover
   assert.match(contentViewSource, /const vanillaCategories: InstanceContentCategory\[\] = \["Resource Packs", "Shaders", "Data Packs"\]/);
   assert.match(detailSource, /instance\.loader === "vanilla" && contentCategory === "Mods"/);
   assert.match(browseSource, /"Mods"/);
-  assert.match(browseSource, /setCategory\(tab\)/);
+  assert.match(browseSource, /selectCategory\(tab\)/);
 });

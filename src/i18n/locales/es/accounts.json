@@ -23,8 +23,27 @@
     "offlineCredentials": "Las credenciales sin conexión se guardan localmente y se pueden actualizar a cuentas autenticadas completas más adelante."
   },
   "popover": {"selector":"Selector de cuentas","savedAccounts":"Cuentas guardadas","selectedAria":"Seleccionada: {{name}}, {{type}}","selectAria":"Seleccionar {{name}}, {{type}}","removeAria":"Eliminar {{name}}","noSaved":"No hay cuentas guardadas","addAccount":"Añadir cuenta","offline":"Cuenta sin conexión","signInRequired":"Se requiere iniciar sesión","microsoft":"Cuenta Microsoft"},
-  "offlineProfile": {"saveFailed":"No se pudo guardar el perfil sin conexión.",
-  "title":"Perfil sin conexión","username":"Nombre de usuario","modeNote":"El modo sin conexión sirve para jugar localmente. Usa una cuenta Microsoft para los servicios de Minecraft en línea.","replacementNote":"Este nombre de perfil sin conexión guardado no cumple la política actual. Elige un reemplazo válido para crear una identidad sin conexión nueva; el perfil existente permanece guardado. El reemplazo tiene una UUID diferente, lo que puede afectar la identidad en servidores. Los mundos y datos de instancias no cambian.","uuid":"UUID sin conexión: {{uuid}}","cancel":"Cancelar","saving":"Guardando...","save":"Guardar perfil"},
+  "offlineProfile": {
+    "saveFailed": "No se pudo guardar el perfil sin conexión.",
+    "title": "Perfil sin conexión",
+    "username": "Nombre de usuario",
+    "usernameNeutralHelper": "3–16 caracteres",
+    "usernameEmpty": "Introduce un nombre de usuario.",
+    "usernameTooShort": "Usa al menos 3 caracteres.",
+    "usernameTooLong": "Usa como máximo 16 caracteres.",
+    "usernameInvalidCharacters": "Usa solo letras, números y guiones bajos.",
+    "usernameRequiresAlphanumeric": "Incluye al menos una letra o un número.",
+    "usernameInappropriate": "Este nombre de usuario no está permitido. Elige otro.",
+    "usernameReserved": "Este nombre está reservado. Elige otro.",
+    "usernameDuplicate": "Ya existe un perfil sin conexión con este nombre de usuario.",
+    "usernameValidationUnavailable": "No se pudo validar el nombre de usuario. Inténtalo de nuevo.",
+    "modeNote": "El modo sin conexión sirve para jugar localmente. Usa una cuenta Microsoft para los servicios de Minecraft en línea.",
+    "replacementNote": "Este nombre de perfil sin conexión guardado no cumple la política actual. Elige un reemplazo válido para crear una identidad sin conexión nueva; el perfil existente permanece guardado. El reemplazo tiene una UUID diferente, lo que puede afectar la identidad en servidores. Los mundos y datos de instancias no cambian.",
+    "uuid": "UUID sin conexión: {{uuid}}",
+    "cancel": "Cancelar",
+    "saving": "Guardando...",
+    "save": "Guardar perfil"
+  },
   "capes": {
     "yourAccount": "tu cuenta Microsoft",
     "desktopOnly": "Las capas están disponibles en la aplicación de escritorio de Fable Launcher.",
@@ -88,7 +107,7 @@
     "noSavedHelp": "Importa un PNG de 64 × 64 o heredado de 64 × 32, o conecta una cuenta Microsoft para guardar su aspecto actual.",
     "noSavedMatch": "No hay aspectos guardados que coincidan con «{{query}}».",
     "noDefaultMatch": "No hay aspectos predeterminados que coincidan con «{{query}}».",
-    "runtimeNote": "Aplicar un aspecto a una cuenta Microsoft cambia ese perfil y puede afectar a otros launchers. Los aspectos sin conexión solo se aplican a lanzamientos gestionados por Fable; otros jugadores podrían no verlos.",
+    "runtimeNote": "Aplicar un aspecto a una cuenta Microsoft cambia ese perfil y puede afectar a otros launchers. Los aspectos sin conexión solo se aplican a lanzamientos gestionados por Fable; otros jugadores podrían no verlos. Las capas solo están disponibles para perfiles de Minecraft con una sesión iniciada mediante una cuenta Microsoft.",
     "actionsAria": "Acciones de {{name}}",
     "fallbackName": "Aspecto",
     "thumbnail": {"fullBodyAria":"Vista previa completa del aspecto {{label}}"},
@@ -229,5 +248,8 @@
     "offline": "Sin conexión",
     "retry": "Intentar de nuevo",
     "legalNotice": "Al añadir una cuenta a Fable Launcher, aceptas nuestros <terms>Términos del servicio</terms> y reconoces nuestra <privacy>Política de privacidad</privacy>."
+  },
+  "accountLimit": {
+    "notification": "Has alcanzado el límite máximo de 5 perfiles. Elimina un perfil existente para añadir otro."
   }
 }

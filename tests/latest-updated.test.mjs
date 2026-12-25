@@ -145,7 +145,7 @@ test("the results toolbar follows filters and precedes Latest Updated and normal
 test("Discover defaults to persisted list view and uses the selected class in both result sections", () => {
   const browseSource = readFileSync(new URL("../src/pages/Browse.tsx", import.meta.url), "utf8");
 
-  assert.match(browseSource, /useState<"grid" \| "list">\(readBrowseLayoutPreference\)/);
+  assert.match(browseSource, /useState<"grid" \| "list">\(initialSessionState\?\.view \?\? readBrowseLayoutPreference\(\)\)/);
   assert.match(browseSource, /browse-latest-grid \$\{view\}/);
   assert.match(browseSource, /browse-grid \$\{view\}/);
   assert.match(browseSource, /onClick=\{\(\) => selectBrowseLayout\("grid"\)\}/);
@@ -224,5 +224,5 @@ test("active searches render the existing loading, error, empty, result, and pag
   assert.match(activeResults, /renderProjectCards\(searchState\.projects\)/);
   assert.match(activeResults, /className="browse-pagination"/);
   assert.match(browseSource, /const projectType = browseCategoryToProjectType\[category\]/);
-  assert.match(browseSource, /onClick=\{\(\) => \{ setCategory\(tab\)/);
+  assert.match(browseSource, /onClick=\{\(\) => selectCategory\(tab\)\}/);
 });

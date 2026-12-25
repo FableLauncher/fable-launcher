@@ -1,7 +1,7 @@
 // Copyright 2026 Wisp Studios
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bell, Check, CheckCheck, CircleAlert, CircleCheck, CircleX, Info, Trash2, X } from "lucide-react";
 import type { LauncherNotification, NotificationGroupKey } from "../../features/notifications/model";
@@ -9,6 +9,7 @@ import { notificationGroup, relativeNotificationTime } from "../../features/noti
 import { unreadBadgeLabel, unreadNotificationCount } from "../../features/notifications/store";
 import { presentNotification } from "../../features/notifications/presentation";
 import { useMotionPresence } from "../../features/motion/useMotionPresence";
+import { claimEscapeKeydown, restoreFocus } from "../ui/escape";
 
 interface NotificationCenterProps {
   notifications: LauncherNotification[];
@@ -38,6 +39,7 @@ export function NotificationCenter({ notifications, storageError = false, onMark
   const { t, i18n } = useTranslation("notifications");
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const panelPresence = useMotionPresence(open, "fast");
   const unreadCount = unreadNotificationCount(notifications);
   const rawBadgeLabel = unreadBadgeLabel(unreadCount);
@@ -52,10 +54,16 @@ export function NotificationCenter({ notifications, storageError = false, onMark
   }));
   const unresolvedCount = presentedNotifications.filter(({ presentation }) => presentation.translationUnavailable).length;
 
+  const closeAndRestoreFocus = useCallback(() => {
+    setOpen(false);
+    restoreFocus(triggerRef.current);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (!claimEscapeKeydown(event)) return;
+      closeAndRestoreFocus();
     };
     const handlePointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
@@ -66,17 +74,18 @@ export function NotificationCenter({ notifications, storageError = false, onMark
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("pointerdown", handlePointerDown);
     };
-  }, [open]);
+  }, [closeAndRestoreFocus, open]);
 
   const activate = (notification: LauncherNotification) => {
     if (!notification.read) onMarkRead(notification.id);
     if (notification.action || notification.instanceId) onActivate(notification);
-    setOpen(false);
+    closeAndRestoreFocus();
   };
 
   return (
     <div className="notification-center" ref={root}>
       <button
+        ref={triggerRef}
         type="button"
         className="notification-center-trigger"
         aria-label={unreadCount ? t("controls.triggerUnread", { count: unreadCount }) : t("controls.trigger")}
@@ -104,7 +113,7 @@ export function NotificationCenter({ notifications, storageError = false, onMark
             <span>{unreadCount ? t("controls.unread", { count: unreadCount }) : t("controls.caughtUp")}</span>
             {unresolvedCount ? <span>{t("unresolved", { count: unresolvedCount })}</span> : null}
           </div>
-          <button type="button" className="notification-icon-button" onClick={() => setOpen(false)} aria-label={t("controls.close")}><X size={16} /></button>
+          <button type="button" className="notification-icon-button" onClick={closeAndRestoreFocus} aria-label={t("controls.close")}><X size={16} /></button>
         </header>
         {storageError ? <p className="notification-entry-context" role="alert">{t("controls.storageError")}</p> : null}
         <div className="notification-panel-tools">

@@ -21,6 +21,7 @@ import {
 
 const report = {
   preferences: DEFAULT_LAUNCHER_PREFERENCES,
+  betaWarningShouldShow: true,
   libraryGroups: [],
   instanceOrganization: {},
   instances: [],
@@ -386,6 +387,7 @@ test("saved accounts load during native startup without a second initial lookup"
   const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
   const accountView = await readFile(new URL("../src/components/layout/AddAccountView.tsx", import.meta.url), "utf8");
   const rustStartup = await readFile(new URL("../src-tauri/src/startup.rs", import.meta.url), "utf8");
+  const backgroundServices = await readFile(new URL("../src-tauri/src/background_services.rs", import.meta.url), "utf8");
   assert.match(app, /useState<AccountState>\(bootstrap\.accountState\)/);
   assert.equal((app.match(/invoke<AccountState>\("get_account_state"\)/g) ?? []).length, 1);
   const accountRefreshStart = app.indexOf("accountRefreshRef.current =");
@@ -393,7 +395,10 @@ test("saved accounts load during native startup without a second initial lookup"
   assert.notEqual(accountRefreshStart, -1);
   assert.notEqual(accountRefreshEnd, -1);
   assert.doesNotMatch(app.slice(accountRefreshStart, accountRefreshEnd), /^\s*void refreshAccounts\(\);/m);
-  assert.match(app, /window\.setInterval\(refreshAccounts, 120_000\)/);
+  assert.doesNotMatch(app, /window\.setInterval\(refreshAccounts/);
+  assert.match(backgroundServices, /ACCOUNT_REFRESH_INTERVAL: Duration = Duration::from_secs\(120\)/);
+  assert.match(backgroundServices, /auth::get_account_state/);
+  assert.match(app, /account-state-updated/);
   assert.doesNotMatch(accountView, /Checking saved accounts\.\.\./);
   assert.match(rustStartup, /timeout\(\s*Duration::from_secs\(30\),\s*crate::auth::get_account_state/);
   assert.match(rustStartup, /Saved account check (?:failed|timed out) during startup/);
@@ -661,7 +666,9 @@ test("Microsoft OAuth starts only from the explicit account sign-in action", asy
   assert.doesNotMatch(app.slice(startupEffectStart, startupEffectEnd), /microsoft_sign_in|openUrl|window\.open/);
   assert.match(app.slice(signInStart, signInEnd), /invoke<AccountState>\("microsoft_sign_in"\)/);
   assert.match(app, /onMicrosoft=\{\(\) => \{ setAddAccountOpen\(false\); beginMicrosoftSignIn\(\); \}\}/);
-  assert.match(accountView, /className="account-selector-option microsoft" onClick=\{onMicrosoft\}/);
+  assert.match(accountView, /className=\{`account-selector-option microsoft\$\{profileLimitReached \? " is-profile-limit" : ""\}`\}/);
+  assert.match(accountView, /onClick=\{\(\) => profileLimitReached \? onProfileLimitReached\(\) : onMicrosoft\(\)\}/);
+  assert.doesNotMatch(accountView, / disabled=\{[^}]*profileLimitReached[^}]*\}/);
   assert.match(auth, /open::that_detached\(authorization_url\.as_str\(\)\)/);
 });
 

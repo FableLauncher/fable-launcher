@@ -52,20 +52,19 @@ export function Sidebar({ active, onNavigate, installationQueueCount = 0 }: Side
             </button>
           );
         })}
+        <div className="sidebar-divider" aria-hidden="true" />
+        <div className="sidebar-spacer" aria-hidden="true" />
+        <button
+          type="button"
+          className={`nav-button ${active === "settings" ? "active" : ""}`.trim()}
+          onClick={() => onNavigate("settings")}
+          aria-label={t("items.settings")}
+          data-tooltip={t("items.settings")}
+          aria-current={active === "settings" ? "page" : undefined}
+        >
+          <Settings size={20} />
+        </button>
       </nav>
-
-      <div className="sidebar-divider" aria-hidden="true" />
-      <div className="sidebar-spacer" aria-hidden="true" />
-      <button
-        type="button"
-        className={`nav-button ${active === "settings" ? "active" : ""}`.trim()}
-        onClick={() => onNavigate("settings")}
-        aria-label={t("items.settings")}
-        data-tooltip={t("items.settings")}
-        aria-current={active === "settings" ? "page" : undefined}
-      >
-        <Settings size={20} />
-      </button>
     </aside>
   );
 }

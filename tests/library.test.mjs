@@ -81,6 +81,45 @@ function instance(id, name, options = {}) {
   };
 }
 
+test("Library tile details expose a keyboard target without turning action buttons into nested controls", async () => {
+  const server = await createServer({
+    configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
+    server: { middlewareMode: true },
+    appType: "custom",
+  });
+
+  try {
+    const [{ InstanceCard }, { initializeI18n }] = await Promise.all([
+      server.ssrLoadModule("/src/components/instances/InstanceCard.tsx"),
+      server.ssrLoadModule("/src/i18n/index.ts"),
+    ]);
+    const theme = readFileSync(new URL("../src/fable-theme.css", import.meta.url), "utf8");
+    await initializeI18n("en");
+
+    const markup = renderToStaticMarkup(createElement(InstanceCard, {
+      instance: instance("preview", "Preview Instance"),
+      libraryTile: true,
+      onOpenDetails: () => {},
+      onSelect: () => {},
+      onPlay: () => {},
+      onStop: () => {},
+      onInstall: () => {},
+      onMore: () => {},
+    }));
+    const cardOpen = markup.match(/<article class="library-instance-card[^>]*>/)?.[0] ?? "";
+    const detailsTarget = markup.match(/<div class="library-instance-copy"[^>]*>/)?.[0] ?? "";
+
+    assert.ok(cardOpen, "the rendered instance tile exists");
+    assert.doesNotMatch(cardOpen, /role="button"|tabindex="0"/);
+    assert.match(detailsTarget, /role="button"/);
+    assert.match(detailsTarget, /tabindex="0"/);
+    assert.match(markup, /<button type="button" class="library-instance-play(?: [^"]*)?"/);
+    assert.match(theme, /\.app-shell \.library-instance-card:focus-within\s*\{[^}]*outline:\s*2px solid color-mix\(in srgb, var\(--accent\) 50%, white\)/s);
+  } finally {
+    await server.close();
+  }
+});
+
 const noOrganization = {};
 const noGroups = [];
 
@@ -107,7 +146,9 @@ test("nested instance-card controls do not trigger details from keyboard events"
   const handlers = [...instanceCard.matchAll(/onKeyDown=\{onOpenDetails \? \(event\) => \{([\s\S]*?)\} : undefined\}/g)];
 
   assert.equal(handlers.length, 3);
-  for (const [, handler] of handlers) {
+  assert.match(handlers[0][1], /event\.key !== "Enter" && event\.key !== " "/);
+  assert.match(handlers[0][1], /event\.stopPropagation\(\)/);
+  for (const [, handler] of handlers.slice(1)) {
     assert.match(handler, /if \(event\.target !== event\.currentTarget\) return;/);
   }
 });

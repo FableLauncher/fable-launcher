@@ -50,6 +50,11 @@ test("Vite production output keeps dependency-aware chunking enabled", () => {
   assert.doesNotMatch(viteConfig, /codeSplitting/);
 });
 
+test("production build type-checks the Node-side Vite configuration", () => {
+  const packageJson = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  assert.match(packageJson.scripts.build, /tsc\s+&&\s+tsc --noEmit -p tsconfig\.node\.json/);
+});
+
 test("Rust production builds exclude test-only helpers and do not retain an unregistered import command", () => {
   assert.doesNotMatch(tauriLib, /instances::import::import_library_candidate/);
   assert.doesNotMatch(importSource, /pub async fn import_library_candidate\s*\(/);

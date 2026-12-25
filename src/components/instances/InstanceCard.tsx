@@ -14,6 +14,7 @@ interface InstanceCardProps {
   instance: Instance;
   isSelected?: boolean;
   launchState?: MinecraftLaunchState;
+  gameStateReady?: boolean;
   installationProgress?: MinecraftInstallProgress;
   onSelect: (instanceId: string) => void;
   onPlay: (instanceId: string) => void;
@@ -29,7 +30,7 @@ interface InstanceCardProps {
   organization?: InstanceOrganization;
 }
 
-export function InstanceCard({ instance, isSelected = false, launchState = "ready", installationProgress, onSelect, onPlay, onStop, onInstall, onMore, onInstanceAction, onOpenDetails, groups = [], onGroupMembershipChange, compact = false, libraryTile = false, organization }: InstanceCardProps) {
+export function InstanceCard({ instance, isSelected = false, launchState = "ready", gameStateReady = true, installationProgress, onSelect, onPlay, onStop, onInstall, onMore, onInstanceAction, onOpenDetails, groups = [], onGroupMembershipChange, compact = false, libraryTile = false, organization }: InstanceCardProps) {
   const { t } = useTranslation("instances");
   const installed = instance.status === "ready";
   const installing = instance.status === "installing";
@@ -64,7 +65,7 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
   const managedVersionUnresolved = instance.versionPolicy !== "pinned" && !instance.versionResolved;
   const actionLabel = managedVersionUnresolved ? t("card.waitingForVersion") : running ? t("card.actions.stop") : launching ? t("card.actions.launching") : stopping ? t("card.actions.stopping") : installed ? t("card.actions.play") : installing ? t("card.actions.installing") : instance.status === "failed" ? t("card.actions.retryInstall") : t("card.actions.install");
   const actionIcon = running ? <Square size={14} /> : installed ? <Play size={14} /> : <Download size={14} />;
-  const actionDisabled = installing || launching || stopping;
+  const actionDisabled = installing || launching || stopping || (installed && !gameStateReady);
   const openDetails = () => onOpenDetails?.(instance.id);
   const stopCardClick = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => event.stopPropagation();
   const lastPlayed = instance.lastPlayed ? new Date(instance.lastPlayed * 1000).toLocaleDateString() : t("card.neverPlayed");
@@ -79,15 +80,6 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
       <article
         className={`library-instance-card ${isSelected ? "selected" : ""}`.trim()}
         onClick={onOpenDetails ? openDetails : undefined}
-        onKeyDown={onOpenDetails ? (event) => {
-          if (event.target !== event.currentTarget) return;
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            openDetails();
-          }
-        } : undefined}
-        role={onOpenDetails ? "button" : undefined}
-        tabIndex={onOpenDetails ? 0 : undefined}
       >
         <div className="library-instance-art">
           <InstanceIconImage icon={instance.icon} fallback={<Box size={78} strokeWidth={1.25} aria-hidden="true" />} />
@@ -113,7 +105,18 @@ export function InstanceCard({ instance, isSelected = false, launchState = "read
             {actionIcon}
           </button>
         </div>
-        <div className="library-instance-copy">
+        <div
+          className="library-instance-copy"
+          onClick={onOpenDetails ? (event) => { stopCardClick(event); openDetails(); } : undefined}
+          onKeyDown={onOpenDetails ? (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            event.stopPropagation();
+            openDetails();
+          } : undefined}
+          role={onOpenDetails ? "button" : undefined}
+          tabIndex={onOpenDetails ? 0 : undefined}
+        >
           <strong title={instance.name}>{instance.name}</strong>
           <span className="library-instance-meta">{loaderLabels[instance.loader]} {displayedVersion}</span>
           {versionPolicyLabel ? <small className="library-instance-version-policy">{versionPolicyLabel}</small> : null}

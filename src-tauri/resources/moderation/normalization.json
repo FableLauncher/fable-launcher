@@ -1,0 +1,12 @@
+{
+  "numberSubstitutions": {
+    "0": "o",
+    "1": "i",
+    "3": "e",
+    "4": "a",
+    "5": "s",
+    "7": "t"
+  },
+  "removeUnderscoresForSegments": true,
+  "repeatedCharacterPolicy": "collapse_runs_to_single_character"
+}

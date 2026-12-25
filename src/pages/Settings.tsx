@@ -31,6 +31,8 @@ import { AnchoredPopover } from "../components/ui/AnchoredPopover";
 import { AnchoredSelect } from "../components/ui/AnchoredSelect";
 import { Button } from "../components/ui/Button";
 import { Toggle } from "../components/ui/Toggle";
+import { claimEscapeKeydown } from "../components/ui/escape";
+import { confirmAction } from "../components/ui/confirm";
 import { JavaManager } from "../components/settings/JavaManager";
 import { InstanceIconImage } from "../components/instances/InstanceIconImage";
 import { Modal } from "../components/ui/Modal";
@@ -58,6 +60,13 @@ type SettingsCategory =
   | "Privacy & Security"
   | "About";
 
+export interface SettingsSessionState {
+  category: SettingsCategory;
+  search: string;
+  scrollTop: number;
+  canHibernate: boolean;
+}
+
 export interface SettingsDraft {
   preferences: LauncherPreferences;
   preferredMinecraftVersion: string;
@@ -68,12 +77,15 @@ export interface SettingsDraft {
 interface SettingsProps {
   isOpen: boolean;
   preferences: LauncherPreferences;
+  initialSessionState?: SettingsSessionState;
+  onSessionStateChange?: (state: SettingsSessionState) => void;
   innoUpdate: InnoUpdateProgress;
   onCheckInnoUpdates: () => Promise<InnoUpdateProgress>;
   onPreviewAppearance: (preferences: LauncherPreferences) => void;
   onDiscardAppearancePreview: () => void;
   onClose: () => void;
   onSave: (draft: SettingsDraft) => Promise<LauncherPreferences>;
+  onTrayHibernationChange: (enabled: boolean) => Promise<boolean>;
   onShowToast: (message: string) => void;
   onDeleteInstance: (id: string) => Promise<void>;
 }
@@ -95,29 +107,28 @@ const categories: { name: SettingsCategory; icon: typeof Blocks }[] = [
   { name: "About", icon: Info },
 ];
 
-const searchableSettings: { id: string; category: SettingsCategory; termsKey: string }[] = [
-  { id: "preferredMinecraftRelease", category: "Minecraft", termsKey: "searchTerms.preferredMinecraftRelease" },
-  { id: "defaultInstanceDirectory", category: "Minecraft", termsKey: "searchTerms.defaultInstanceDirectory" },
-  { id: "defaultLoader", category: "Minecraft", termsKey: "searchTerms.defaultLoader" },
-  { id: "preferredJavaRuntime", category: "Java & Memory", termsKey: "searchTerms.preferredJavaRuntime" },
-  { id: "defaultMemoryAllocation", category: "Java & Memory", termsKey: "searchTerms.defaultMemoryAllocation" },
-  { id: "concurrentDownloads", category: "Downloads", termsKey: "searchTerms.concurrentDownloads" },
-  { id: "deviceStorage", category: "Storage", termsKey: "searchTerms.deviceStorage" },
-  { id: "language", category: "Appearance", termsKey: "searchTerms.language" },
-  { id: "accentColor", category: "Appearance", termsKey: "searchTerms.accentColor" },
-  { id: "buttonColor", category: "Appearance", termsKey: "searchTerms.buttonColor" },
-  { id: "interfaceDensity", category: "Appearance", termsKey: "searchTerms.interfaceDensity" },
-  { id: "animationsTooltips", category: "Appearance", termsKey: "searchTerms.animationsTooltips" },
-  { id: "minimizeToTray", category: "Application Behavior", termsKey: "searchTerms.minimizeToTray" },
-  { id: "minimizeOnLaunch", category: "Application Behavior", termsKey: "searchTerms.minimizeOnLaunch" },
-  { id: "instanceConsole", category: "Application Behavior", termsKey: "searchTerms.instanceConsole" },
-  { id: "toastNotifications", category: "Notifications", termsKey: "searchTerms.toastNotifications" },
-  { id: "discordPresence", category: "Privacy & Security", termsKey: "searchTerms.discordPresence" },
-  { id: "automaticUpdates", category: "Privacy & Security", termsKey: "searchTerms.automaticUpdates" },
-  { id: "automaticUpdateChecks", category: "Privacy & Security", termsKey: "searchTerms.automaticUpdateChecks" },
-  { id: "shareAnonymousAnalytics", category: "Privacy & Security", termsKey: "searchTerms.shareAnonymousAnalytics" },
-  { id: "resetPreferences", category: "About", termsKey: "searchTerms.resetPreferences" },
-  { id: "applicationVersion", category: "About", termsKey: "searchTerms.applicationVersion" },
+const searchableSettings: { id: string; category: SettingsCategory; termsKey: string; targetId: string }[] = [
+  { id: "preferredMinecraftRelease", category: "Minecraft", termsKey: "searchTerms.preferredMinecraftRelease", targetId: "settings-target-preferredMinecraftRelease" },
+  { id: "defaultInstanceDirectory", category: "Minecraft", termsKey: "searchTerms.defaultInstanceDirectory", targetId: "settings-target-defaultInstanceDirectory" },
+  { id: "preferredJavaRuntime", category: "Java & Memory", termsKey: "searchTerms.preferredJavaRuntime", targetId: "settings-target-preferredJavaRuntime" },
+  { id: "defaultMemoryAllocation", category: "Java & Memory", termsKey: "searchTerms.defaultMemoryAllocation", targetId: "settings-target-defaultMemoryAllocation" },
+  { id: "concurrentDownloads", category: "Downloads", termsKey: "searchTerms.concurrentDownloads", targetId: "settings-target-concurrentDownloads" },
+  { id: "deviceStorage", category: "Storage", termsKey: "searchTerms.deviceStorage", targetId: "settings-target-deviceStorage" },
+  { id: "language", category: "Appearance", termsKey: "searchTerms.language", targetId: "settings-target-language" },
+  { id: "accentColor", category: "Appearance", termsKey: "searchTerms.accentColor", targetId: "settings-target-accentColor" },
+  { id: "buttonColor", category: "Appearance", termsKey: "searchTerms.buttonColor", targetId: "settings-target-buttonColor" },
+  { id: "interfaceDensity", category: "Appearance", termsKey: "searchTerms.interfaceDensity", targetId: "settings-target-interfaceDensity" },
+  { id: "animationsTooltips", category: "Appearance", termsKey: "searchTerms.animationsTooltips", targetId: "settings-target-animationsTooltips" },
+  { id: "minimizeToTray", category: "Application Behavior", termsKey: "searchTerms.minimizeToTray", targetId: "settings-target-minimizeToTray" },
+  { id: "trayHibernation", category: "Application Behavior", termsKey: "searchTerms.trayHibernation", targetId: "settings-target-trayHibernation" },
+  { id: "minimizeOnLaunch", category: "Application Behavior", termsKey: "searchTerms.minimizeOnLaunch", targetId: "settings-target-minimizeOnLaunch" },
+  { id: "instanceConsole", category: "Application Behavior", termsKey: "searchTerms.instanceConsole", targetId: "settings-target-instanceConsole" },
+  { id: "toastNotifications", category: "Notifications", termsKey: "searchTerms.toastNotifications", targetId: "settings-target-toastNotifications" },
+  { id: "discordPresence", category: "Privacy & Security", termsKey: "searchTerms.discordPresence", targetId: "settings-target-discordPresence" },
+  { id: "automaticUpdateChecks", category: "Privacy & Security", termsKey: "searchTerms.automaticUpdateChecks", targetId: "settings-target-automaticUpdateChecks" },
+  { id: "shareAnonymousAnalytics", category: "Privacy & Security", termsKey: "searchTerms.shareAnonymousAnalytics", targetId: "settings-target-shareAnonymousAnalytics" },
+  { id: "resetPreferences", category: "About", termsKey: "searchTerms.resetPreferences", targetId: "settings-target-resetPreferences" },
+  { id: "applicationVersion", category: "About", termsKey: "searchTerms.applicationVersion", targetId: "settings-target-applicationVersion" },
 ];
 
 const categoryIcons = Object.fromEntries(categories.map(({ name, icon }) => [name, icon])) as Record<SettingsCategory, typeof Blocks>;
@@ -131,9 +142,9 @@ function makeDraft(preferences: LauncherPreferences, config?: LauncherConfig): S
   };
 }
 
-function SettingsRow({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
-  return <div className="global-settings-row">
-    <div className="global-settings-row-copy"><strong>{title}</strong><small>{description}</small></div>
+function SettingsRow({ id, title, description, children }: { id?: string; title: React.ReactNode; description: string; children: React.ReactNode }) {
+  return <div id={id} role={id ? "group" : undefined} aria-labelledby={id ? `${id}-label` : undefined} tabIndex={id ? -1 : undefined} className="global-settings-row">
+    <div className="global-settings-row-copy"><strong id={id ? `${id}-label` : undefined}>{title}</strong><small>{description}</small></div>
     <div className="global-settings-row-control">{children}</div>
   </div>;
 }
@@ -211,21 +222,27 @@ function describePresenceStatus(status: string, t: (key: string) => string) {
 export function Settings({
   isOpen,
   preferences,
+  initialSessionState,
+  onSessionStateChange,
   innoUpdate,
   onCheckInnoUpdates,
   onPreviewAppearance,
   onDiscardAppearancePreview,
   onClose,
   onSave,
+  onTrayHibernationChange,
   onShowToast,
   onDeleteInstance,
 }: SettingsProps) {
   const { t, i18n } = useTranslation(["settings", "common"]);
-  const [category, setCategory] = useState<SettingsCategory>("Minecraft");
+  const [category, setCategory] = useState<SettingsCategory>(initialSessionState?.category ?? "Minecraft");
   const [draft, setDraft] = useState<SettingsDraft>(() => makeDraft(preferences));
   const [initialDraft, setInitialDraft] = useState<SettingsDraft>(() => makeDraft(preferences));
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSessionState?.search ?? "");
+  const [settingsScrollTop, setSettingsScrollTop] = useState(initialSessionState?.scrollTop ?? 0);
   const [searchResultsOpen, setSearchResultsOpen] = useState(false);
+  const [activeSearchIndex, setActiveSearchIndex] = useState(-1);
+  const [pendingSearchTarget, setPendingSearchTarget] = useState<{ category: SettingsCategory; targetId: string } | null>(null);
   const [javaRuntimes, setJavaRuntimes] = useState<JavaRuntime[]>([]);
   const [systemMemory, setSystemMemory] = useState<SystemMemory | null>(null);
   const [storageReport, setStorageReport] = useState<StorageReport | null>(null);
@@ -246,20 +263,35 @@ export function Settings({
   const [applicationInfoError, setApplicationInfoError] = useState("");
   const [discordPresenceStatus, setDiscordPresenceStatus] = useState("checking");
   const [saving, setSaving] = useState(false);
+  const [trayHibernationSaving, setTrayHibernationSaving] = useState(false);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState<LocalizedSettingsMessage | null>(null);
   const [resetConfirmation, setResetConfirmation] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const suppressSearchFocusOpenRef = useRef(false);
   const searchAnchorRef = useRef<HTMLLabelElement>(null);
-  const searchResultsRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
+  const settingsScrollRef = useRef<HTMLElement>(null);
+  const pendingSessionRestoreRef = useRef<SettingsSessionState | null>(initialSessionState ?? null);
+  const sessionRestoreConsumedRef = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
+  const trayHibernationSequenceRef = useRef(0);
+  const trayHibernationPendingRef = useRef(0);
+  const trayHibernationSavedRef = useRef(preferences.trayHibernationEnabled);
+  const trayHibernationQueueRef = useRef<Promise<void>>(Promise.resolve());
   const initialJson = JSON.stringify(initialDraft);
   const draftJson = JSON.stringify(draft);
   const dirty = initialJson !== draftJson;
+
+  const focusSearchAfterDismissal = () => {
+    const input = searchRef.current;
+    if (!input || document.activeElement === input) return;
+    suppressSearchFocusOpenRef.current = true;
+    input.focus({ preventScroll: true });
+  };
 
   const refreshStorage = useCallback(async () => {
     if (!isTauri()) {
@@ -324,8 +356,9 @@ export function Settings({
       wasOpenRef.current = true;
       previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     }
-    setCategory("Minecraft");
-    setSearch("");
+    setCategory(initialSessionState?.category ?? "Minecraft");
+    setSearch(initialSessionState?.search ?? "");
+    setSettingsScrollTop(initialSessionState?.scrollTop ?? 0);
     setError(null);
     setCheckingInnoUpdates(false);
     setInnoCheckError("");
@@ -335,6 +368,7 @@ export function Settings({
     const base = makeDraft(preferences);
     setDraft(base);
     setInitialDraft(base);
+    trayHibernationSavedRef.current = base.preferences.trayHibernationEnabled;
     closeRef.current?.focus();
 
     if (!isTauri()) {
@@ -412,6 +446,62 @@ export function Settings({
     return () => { active = false; };
   }, [isOpen]);
 
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      pendingSessionRestoreRef.current = initialSessionState ?? null;
+      sessionRestoreConsumedRef.current = false;
+      return;
+    }
+
+    if (!sessionRestoreConsumedRef.current && !pendingSessionRestoreRef.current && initialSessionState) {
+      pendingSessionRestoreRef.current = initialSessionState;
+    }
+    const session = pendingSessionRestoreRef.current;
+    const scrollPanel = settingsScrollRef.current;
+    if (!session || sessionRestoreConsumedRef.current || session.category !== category || !scrollPanel) return;
+
+    scrollPanel.scrollTop = session.scrollTop;
+    setSettingsScrollTop(session.scrollTop);
+    pendingSessionRestoreRef.current = null;
+    sessionRestoreConsumedRef.current = true;
+  }, [category, initialSessionState, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    onSessionStateChange?.({
+      category,
+      search,
+      scrollTop: settingsScrollTop,
+      canHibernate: initialSessionState?.canHibernate !== false
+        && !saving
+        && !trayHibernationSaving
+        && !closing
+        && !configLoading
+        && !versionsLoading
+        && !checkingInnoUpdates
+        && !resetConfirmation
+        && deleteTarget === null
+        && deletingInstanceId === null
+        && !searchResultsOpen,
+    });
+  }, [
+    category,
+    checkingInnoUpdates,
+    closing,
+    configLoading,
+    deleteTarget,
+    deletingInstanceId,
+    isOpen,
+    onSessionStateChange,
+    resetConfirmation,
+    saving,
+    search,
+    searchResultsOpen,
+    settingsScrollTop,
+    trayHibernationSaving,
+    versionsLoading,
+  ]);
+
   useEffect(() => {
     if (isOpen && category === "Storage") void refreshStorage();
   }, [isOpen, category, refreshStorage]);
@@ -419,33 +509,39 @@ export function Settings({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (closing) return;
+      const nestedDialogs = document.querySelectorAll<HTMLElement>(".modal-backdrop:not([aria-hidden='true']) .modal");
       if (event.key === "Escape") {
-        event.preventDefault();
+        if (nestedDialogs.length > 0 && nestedDialogs.item(nestedDialogs.length - 1) !== dialogRef.current) return;
+        if (!claimEscapeKeydown(event) || closing) return;
         if (searchResultsOpen) {
           setSearchResultsOpen(false);
-          searchRef.current?.focus();
+          setActiveSearchIndex(-1);
+          focusSearchAfterDismissal();
         } else {
-          requestClose();
+          void requestClose();
         }
-      } else if (event.key === "/" && !(event.target instanceof HTMLInputElement)) {
-        event.preventDefault();
-        searchRef.current?.focus();
+        return;
+      }
+      if (
+        closing
+        || event.defaultPrevented
+        || (nestedDialogs.length > 0 && nestedDialogs.item(nestedDialogs.length - 1) !== dialogRef.current)
+      ) return;
+      if (event.key === "/") {
+        if (!(event.target instanceof HTMLInputElement)) {
+          event.preventDefault();
+          searchRef.current?.focus();
+        }
       } else if (event.key === "Tab" && dialogRef.current) {
         const focusable = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
           'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]',
         )).filter((element) => element.offsetParent !== null);
-        if (searchResultsOpen && closeRef.current) {
-          const closeIndex = focusable.indexOf(closeRef.current);
-          const resultOptions = Array.from(searchResultsRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
-          if (closeIndex >= 0) focusable.splice(closeIndex + 1, 0, ...resultOptions);
-        }
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
+        if (event.shiftKey && (document.activeElement === first || !dialogRef.current.contains(document.activeElement))) {
           event.preventDefault();
           last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
+        } else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current.contains(document.activeElement))) {
           event.preventDefault();
           first?.focus();
         }
@@ -469,16 +565,56 @@ export function Settings({
     ].join(" ").toLocaleLowerCase(i18n.language).includes(query));
   }, [i18n.language, search, t]);
 
+  const activeSearchResult = searchResults[activeSearchIndex] ?? null;
+
+  useLayoutEffect(() => {
+    if (!isOpen || !pendingSearchTarget || pendingSearchTarget.category !== category) return;
+    const scrollPanel = settingsScrollRef.current;
+    const target = document.getElementById(pendingSearchTarget.targetId);
+    if (!scrollPanel || !(target instanceof HTMLElement)) {
+      console.error("Settings search target is missing from its category.", pendingSearchTarget.targetId);
+      setPendingSearchTarget(null);
+      return;
+    }
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      || preferences.reducedMotion
+      || document.documentElement.dataset.reducedMotion === "true";
+    target.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+    const focusTarget = target.querySelector<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]',
+    ) ?? target;
+    focusTarget.focus({ preventScroll: true });
+    setSettingsScrollTop(scrollPanel.scrollTop);
+    setPendingSearchTarget(null);
+  }, [category, isOpen, pendingSearchTarget, preferences.reducedMotion]);
+
+  const selectCategory = (nextCategory: SettingsCategory) => {
+    setCategory(nextCategory);
+    setSettingsScrollTop(0);
+    setPendingSearchTarget(null);
+    setError(null);
+  };
+
+  const selectSearchResult = (result: (typeof searchableSettings)[number]) => {
+    setSearchResultsOpen(false);
+    setActiveSearchIndex(-1);
+    setSearch("");
+    setSettingsScrollTop(0);
+    setPendingSearchTarget({ category: result.category, targetId: result.targetId });
+    setCategory(result.category);
+    setError(null);
+  };
+
   const close = () => {
     if (closing) return;
     setSearch("");
     setSearchResultsOpen(false);
-    setSearchResultsOpen(false);
+    setActiveSearchIndex(-1);
+    setPendingSearchTarget(null);
     setError(null);
-    if (dialogRef.current?.contains(document.activeElement)) {
-      if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus();
-      else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    }
+    if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus();
+    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setClosing(true);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       || preferences.reducedMotion
@@ -496,9 +632,9 @@ export function Settings({
     }, delay);
   };
 
-  function requestClose() {
-    if (saving || closing) return;
-    if (dirty && !window.confirm(t("messages.discardUnsavedChanges"))) return;
+  async function requestClose() {
+    if (saving || trayHibernationSaving || closing) return;
+    if (dirty && !await confirmAction(t("messages.discardUnsavedChanges"), t("ui.settingsTitle"))) return;
     onDiscardAppearancePreview();
     close();
   }
@@ -513,6 +649,52 @@ export function Settings({
     const nextPreferences = { ...draft.preferences, ...values };
     setDraft({ ...draft, preferences: nextPreferences });
     onPreviewAppearance(nextPreferences);
+  };
+
+  const updateTrayHibernation = (enabled: boolean) => {
+    const sequence = ++trayHibernationSequenceRef.current;
+    trayHibernationPendingRef.current += 1;
+    setTrayHibernationSaving(true);
+    setError(null);
+    setDraft((current) => ({
+      ...current,
+      preferences: { ...current.preferences, trayHibernationEnabled: enabled },
+    }));
+
+    const write = trayHibernationQueueRef.current
+      .catch(() => undefined)
+      .then(() => onTrayHibernationChange(enabled));
+    trayHibernationQueueRef.current = write.then(() => undefined, () => undefined);
+
+    void write.then((savedValue) => {
+      trayHibernationSavedRef.current = savedValue;
+      if (sequence !== trayHibernationSequenceRef.current) return;
+      setDraft((current) => ({
+        ...current,
+        preferences: { ...current.preferences, trayHibernationEnabled: savedValue },
+      }));
+      setInitialDraft((current) => ({
+        ...current,
+        preferences: { ...current.preferences, trayHibernationEnabled: savedValue },
+      }));
+    }).catch((reason: unknown) => {
+      console.error("Unable to persist Tray Hibernation preference.", reason);
+      if (sequence === trayHibernationSequenceRef.current) {
+        const savedValue = trayHibernationSavedRef.current;
+        setDraft((current) => ({
+          ...current,
+          preferences: { ...current.preferences, trayHibernationEnabled: savedValue },
+        }));
+        setInitialDraft((current) => ({
+          ...current,
+          preferences: { ...current.preferences, trayHibernationEnabled: savedValue },
+        }));
+        setError({ key: "messages.settingsSaveFailed" });
+      }
+    }).finally(() => {
+      trayHibernationPendingRef.current -= 1;
+      if (trayHibernationPendingRef.current === 0) setTrayHibernationSaving(false);
+    });
   };
 
   const checkForLauncherUpdates = async () => {
@@ -599,7 +781,7 @@ export function Settings({
 
   return createPortal(
     <div className={`global-settings-backdrop${closing ? " is-closing" : ""}`} aria-hidden={closing || undefined} onMouseDown={(event) => {
-      if (event.target === event.currentTarget) requestClose();
+      if (event.target === event.currentTarget) void requestClose();
     }}>
       <section
         ref={dialogRef}
@@ -620,13 +802,15 @@ export function Settings({
               type="button"
               className={category === name ? "active" : ""}
               aria-current={category === name ? "page" : undefined}
-              onClick={() => { setCategory(name); setError(null); }}
+              onClick={() => selectCategory(name)}
             ><Icon size={16} /><span>{t(`categories.${name}`)}</span></button>)}
           </nav>
           <p className="global-settings-sidebar-note">{t("ui.accountsProfileMenuNote")}</p>
         </aside>
 
-        <div className="global-settings-content">
+        <div
+          className="global-settings-content"
+        >
           <header className="global-settings-header">
             <div className="global-settings-heading">
               <span className="global-settings-heading-icon"><SelectedIcon size={17} /></span>
@@ -637,18 +821,43 @@ export function Settings({
               <input
                 ref={searchRef}
                 value={search}
-                aria-controls="global-settings-search-results"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls={search.trim() ? "global-settings-search-results" : undefined}
                 aria-expanded={searchResultsOpen && Boolean(search.trim())}
-                onFocus={() => setSearchResultsOpen(Boolean(search.trim()))}
+                aria-activedescendant={activeSearchResult ? `global-settings-search-result-${activeSearchResult.id}` : undefined}
+                onFocus={() => {
+                  if (suppressSearchFocusOpenRef.current) {
+                    suppressSearchFocusOpenRef.current = false;
+                    return;
+                  }
+                  setSearchResultsOpen(Boolean(search.trim()));
+                  setActiveSearchIndex(-1);
+                }}
                 onChange={(event) => {
                   const value = event.target.value;
                   setSearch(value);
+                  setActiveSearchIndex(-1);
                   setSearchResultsOpen(Boolean(value.trim()));
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown" && searchResults.length > 0) {
+                    event.preventDefault();
+                    setSearchResultsOpen(true);
+                    setActiveSearchIndex((current) => current < 0 ? 0 : Math.min(current + 1, searchResults.length - 1));
+                  } else if (event.key === "ArrowUp" && searchResults.length > 0) {
+                    event.preventDefault();
+                    setSearchResultsOpen(true);
+                    setActiveSearchIndex((current) => current <= 0 ? searchResults.length - 1 : current - 1);
+                  } else if (event.key === "Enter" && searchResultsOpen && activeSearchResult) {
+                    event.preventDefault();
+                    selectSearchResult(activeSearchResult);
+                  }
                 }}
                 placeholder={t("ui.searchPlaceholder")}
                 aria-label={t("ui.searchPlaceholder")}
               />
-              {search ? <button type="button" aria-label={t("ui.clearSearch")} onClick={() => { setSearch(""); setSearchResultsOpen(false); }}><X size={14} /></button> : <kbd>/</kbd>}
+              {search ? <button type="button" aria-label={t("ui.clearSearch")} onClick={() => { setSearch(""); setSearchResultsOpen(false); setActiveSearchIndex(-1); }}><X size={14} /></button> : <kbd>/</kbd>}
             </label>
             <button ref={closeRef} className="global-settings-close" type="button" aria-label={t("ui.closeSettings")} title={t("ui.closeSettings")} onClick={requestClose}><X size={17} /></button>
           </header>
@@ -656,31 +865,38 @@ export function Settings({
           <AnchoredPopover
             anchorRef={searchAnchorRef}
             open={isOpen && searchResultsOpen && Boolean(search.trim())}
-            onClose={() => setSearchResultsOpen(false)}
-            onEscape={() => { setSearchResultsOpen(false); searchRef.current?.focus(); }}
+            onClose={() => { setSearchResultsOpen(false); setActiveSearchIndex(-1); }}
+            onEscape={() => { setSearchResultsOpen(false); setActiveSearchIndex(-1); focusSearchAfterDismissal(); }}
             className="global-settings-search-popover"
           >
-          {search ? <div ref={searchResultsRef} id="global-settings-search-results" className="global-settings-search-results" role="listbox" aria-label={t("ui.matchingSettingsLabel")}>
+          {search ? <div id="global-settings-search-results" className="global-settings-search-results" role="listbox" aria-label={t("ui.matchingSettingsLabel")}>
             <span className="global-settings-search-caption">{searchResults.length ? t("ui.matchingSettings", { count: searchResults.length }) : t("ui.noMatchingSettings")}</span>
-            {searchResults.map((result) => <button
+            {searchResults.map((result, index) => <button
               key={result.id}
+              id={`global-settings-search-result-${result.id}`}
               type="button"
               role="option"
-              aria-selected={category === result.category}
-              onClick={() => { setCategory(result.category); setError(null); }}
+              aria-selected={activeSearchIndex === index}
+              tabIndex={-1}
+              onClick={() => selectSearchResult(result)}
             ><span><strong>{t(`searchLabels.${result.id}`)}</strong><small>{t(`categories.${result.category}`)}</small></span><ChevronRight size={15} /></button>)}
           </div> : null}
           </AnchoredPopover>
 
-          <main className="global-settings-scroll" key={category}>
+          <main
+            ref={settingsScrollRef}
+            className="global-settings-scroll"
+            key={category}
+            onScroll={(event) => setSettingsScrollTop(event.currentTarget.scrollTop)}
+          >
             {filteredSections.map(({ name }) => <div className="global-settings-section" key={name}>
               {name === "Minecraft" ? <>
                 <div className="global-settings-group">
                   <h4>{t("ui.newInstances")}</h4>
-                  <SettingsRow title={t("ui.preferredMinecraftRelease")} description={t("ui.preferredMinecraftReleaseDescription")}>
+                  <SettingsRow id="settings-target-preferredMinecraftRelease" title={t("ui.preferredMinecraftRelease")} description={t("ui.preferredMinecraftReleaseDescription")}>
                     <AnchoredSelect ariaLabel={t("ui.preferredMinecraftRelease")} value={draft.preferredMinecraftVersion} disabled={configLoading || Boolean(configLoadError) || versionsLoading || versions.length === 0} onValueChange={(value) => setDraft((current) => ({ ...current, preferredMinecraftVersion: value }))} placeholder={t("ui.latestAvailableRelease")} options={versions.map((version) => ({ value: version.id, label: version.id }))} />
                   </SettingsRow>
-                  <SettingsRow title={t("ui.defaultGameDirectory")} description={t("ui.defaultGameDirectoryDescription")}>
+                  <SettingsRow id="settings-target-defaultInstanceDirectory" title={t("ui.defaultGameDirectory")} description={t("ui.defaultGameDirectoryDescription")}>
                     <div className="global-settings-path-control">
                       <span title={draft.preferences.defaultMinecraftDirectory ?? t("ui.fableManagedInstanceFolders")}>{draft.preferences.defaultMinecraftDirectory ?? t("ui.fableManaged")}</span>
                       {draft.preferences.defaultMinecraftDirectory ? <button type="button" className="global-settings-quiet-button" onClick={() => updatePreferences("defaultMinecraftDirectory", null)}>{t("ui.reset")}</button> : null}
@@ -692,7 +908,7 @@ export function Settings({
               </> : null}
 
               {name === "Java & Memory" ? <>
-                <div className="global-settings-group">
+                <div id="settings-target-preferredJavaRuntime" role="group" aria-label={t("searchLabels.preferredJavaRuntime")} tabIndex={-1} className="global-settings-group">
                   {configLoading || configLoadError ? <p className="global-settings-note">{configLoading ? t("ui.loadingSavedJavaPreferences") : t("ui.javaPreferencesUnavailable")}</p> : <JavaManager
                     runtimes={javaRuntimes}
                     loading={javaLoading}
@@ -703,7 +919,7 @@ export function Settings({
                     onSourceChange={async (source) => setDraft((current) => ({ ...current, preferredJavaSource: source }))}
                   />}
                 </div>
-                <div className="global-settings-group">
+                <div id="settings-target-defaultMemoryAllocation" role="group" aria-label={t("ui.defaultMemoryForNewInstances")} tabIndex={-1} className="global-settings-group">
                   <h4>{t("ui.defaultMemoryForNewInstances")}</h4>
                   <p className="global-settings-note">{systemMemory ? t("ui.systemMemorySummary", {
                     total: new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(systemMemory.totalBytes / 1024 ** 3),
@@ -719,14 +935,14 @@ export function Settings({
 
               {name === "Downloads" ? <div className="global-settings-group">
                 <h4>{t("ui.downloadConcurrency")}</h4>
-                <SettingsRow title={t("ui.simultaneousDownloads")} description={t("ui.simultaneousDownloadsDescription")}>
+                <SettingsRow id="settings-target-concurrentDownloads" title={t("ui.simultaneousDownloads")} description={t("ui.simultaneousDownloadsDescription")}>
                   <AnchoredSelect ariaLabel={t("ui.simultaneousDownloads")} value={String(draft.preferences.maxParallelDownloads)} onValueChange={(value) => updatePreferences("maxParallelDownloads", Number(value))} options={[1, 2, 4, 6, 8, 12, 16].map((count) => ({ value: String(count), label: t("ui.downloadsAtATime", { count }) }))} />
                 </SettingsRow>
                 <p className="global-settings-note">{t("ui.downloadWorkflowNote")}</p>
               </div> : null}
 
               {name === "Storage" ? <>
-                <div className="global-settings-group">
+                <div id="settings-target-deviceStorage" role="group" aria-label={t("ui.deviceStorage")} tabIndex={-1} className="global-settings-group">
                   <div className="global-settings-storage-heading">
                     <h4>{t("ui.deviceStorage")}</h4>
                     <Button type="button" variant="secondary" icon={<RefreshCw size={14} />} onClick={() => void refreshStorage()} disabled={storageLoading}>
@@ -793,7 +1009,7 @@ export function Settings({
               </> : null}
 
               {name === "Appearance" ? <div className="global-settings-group">
-                <SettingsRow title={t("language.title")} description={t("language.description")}>
+                <SettingsRow id="settings-target-language" title={t("language.title")} description={t("language.description")}>
                   <AnchoredSelect
                     ariaLabel={t("language.title")}
                     value={draft.preferences.languageLocale}
@@ -813,10 +1029,10 @@ export function Settings({
                   </button>)}
                 </div>
                 <h4>{t("ui.fineTune")}</h4>
-                <SettingsRow title={t("ui.accentColor")} description={t("ui.accentColorDescription")}>
+                <SettingsRow id="settings-target-accentColor" title={t("ui.accentColor")} description={t("ui.accentColorDescription")}>
                   <input className="global-settings-color" type="color" value={draft.preferences.customAccentColor} aria-label={t("ui.customAccentColor")} onChange={(event) => updatePreferences("customAccentColor", event.target.value)} />
                 </SettingsRow>
-                <SettingsRow title={t("ui.buttonColor")} description={t("ui.buttonColorDescription")}>
+                <SettingsRow id="settings-target-buttonColor" title={t("ui.buttonColor")} description={t("ui.buttonColorDescription")}>
                   <span className="global-settings-fixed-color" aria-label={t("ui.buttonColorGreen")}>
                     <span aria-hidden="true" />
                     {t("ui.green")}
@@ -825,7 +1041,7 @@ export function Settings({
                 <SettingsRow title={t("ui.interfaceScale")} description={t("ui.interfaceScaleDescription")}>
                   <div className="global-settings-range"><input type="range" min="80" max="120" step="5" value={draft.preferences.interfaceScalePercent} aria-label={t("ui.interfaceScale")} onChange={(event) => updatePreferences("interfaceScalePercent", Number(event.target.value))} /><output>{new Intl.NumberFormat(i18n.language).format(draft.preferences.interfaceScalePercent)}%</output></div>
                 </SettingsRow>
-                <SettingsRow title={t("ui.density")} description={t("ui.densityDescription")}>
+                <SettingsRow id="settings-target-interfaceDensity" title={t("ui.density")} description={t("ui.densityDescription")}>
                   <AnchoredSelect ariaLabel={t("ui.density")} value={draft.preferences.densityPreset} onValueChange={(value) => updatePreferences("densityPreset", value as LauncherPreferences["densityPreset"])} options={[
                     { value: "compact", label: t("ui.compact") }, { value: "comfortable", label: t("ui.comfortable") }, { value: "spacious", label: t("ui.spacious") },
                   ]} />
@@ -838,7 +1054,7 @@ export function Settings({
                 <SettingsRow title={t("ui.sidebarTooltips")} description={t("ui.sidebarTooltipsDescription")}>
                   <Toggle checked={draft.preferences.showTooltips} onChange={(checked) => updatePreferences("showTooltips", checked)} label={t("ui.sidebarTooltips")} />
                 </SettingsRow>
-                <SettingsRow title={t("ui.animationIntensity")} description={t("ui.animationIntensityDescription")}>
+                <SettingsRow id="settings-target-animationsTooltips" title={t("ui.animationIntensity")} description={t("ui.animationIntensityDescription")}>
                   <AnchoredSelect ariaLabel={t("ui.animationIntensity")} value={draft.preferences.animationIntensity} onValueChange={(value) => {
                     const intensity = value as LauncherPreferences["animationIntensity"];
                     updatePreferenceBatch({ animationIntensity: intensity, reducedMotion: intensity !== "full" });
@@ -848,13 +1064,16 @@ export function Settings({
 
               {name === "Application Behavior" ? <div className="global-settings-group">
                 <h4>{t("ui.windowAndGameBehavior")}</h4>
-                <SettingsRow title={t("ui.minimizeToTrayOnClose")} description={t("ui.minimizeToTrayOnCloseDescription")}>
+                <SettingsRow id="settings-target-trayHibernation" title={<span className="global-settings-title-with-badge">{t("ui.trayHibernation")}<span className="global-settings-experimental-badge">{t("common:experimental")}</span></span>} description={t("ui.trayHibernationDescription")}>
+                  <Toggle checked={draft.preferences.trayHibernationEnabled} onChange={updateTrayHibernation} label={t("ui.trayHibernation")} disabled={saving || trayHibernationSaving} />
+                </SettingsRow>
+                <SettingsRow id="settings-target-minimizeToTray" title={t("ui.minimizeToTrayOnClose")} description={t("ui.minimizeToTrayOnCloseDescription")}>
                   <Toggle checked={draft.preferences.minimizeToTrayOnClose} onChange={(checked) => updatePreferences("minimizeToTrayOnClose", checked)} label={t("ui.minimizeToTrayOnClose")} />
                 </SettingsRow>
-                <SettingsRow title={t("ui.minimizeOnLaunch")} description={t("ui.minimizeOnLaunchDescription")}>
+                <SettingsRow id="settings-target-minimizeOnLaunch" title={t("ui.minimizeOnLaunch")} description={t("ui.minimizeOnLaunchDescription")}>
                   <Toggle checked={draft.preferences.minimizeToTrayOnMinecraftLaunch} onChange={(checked) => updatePreferences("minimizeToTrayOnMinecraftLaunch", checked)} label={t("ui.minimizeOnLaunch")} />
                 </SettingsRow>
-                <SettingsRow title={t("ui.openInstanceConsole")} description={t("ui.openInstanceConsoleDescription")}>
+                <SettingsRow id="settings-target-instanceConsole" title={t("ui.openInstanceConsole")} description={t("ui.openInstanceConsoleDescription")}>
                   <Toggle checked={draft.preferences.automaticallyOpenInstanceConsole} onChange={(checked) => updatePreferences("automaticallyOpenInstanceConsole", checked)} label={t("ui.openInstanceConsole")} />
                 </SettingsRow>
                 <SettingsRow title={t("ui.restoreAfterMinecraftCloses")} description={t("ui.restoreAfterMinecraftClosesDescription")}>
@@ -865,7 +1084,7 @@ export function Settings({
 
               {name === "Notifications" ? <div className="global-settings-group">
                 <h4>{t("ui.inAppNotifications")}</h4>
-                <SettingsRow title={t("ui.toastNotifications")} description={t("ui.toastNotificationsDescription")}>
+                <SettingsRow id="settings-target-toastNotifications" title={t("ui.toastNotifications")} description={t("ui.toastNotificationsDescription")}>
                   <Toggle checked={draft.preferences.toastNotificationsEnabled} onChange={(checked) => updatePreferences("toastNotificationsEnabled", checked)} label={t("ui.toastNotifications")} />
                 </SettingsRow>
                 <SettingsRow title={t("ui.successNotifications")} description={t("ui.successNotificationsDescription")}>
@@ -886,7 +1105,7 @@ export function Settings({
               {name === "Privacy & Security" ? <>
                 <div className="global-settings-group">
                   <h4>{t("ui.launcherPreferences")}</h4>
-                  <SettingsRow title={t("ui.shareAnonymousAnalytics")} description={t("ui.shareAnonymousAnalyticsDescription")}>
+                  <SettingsRow id="settings-target-shareAnonymousAnalytics" title={t("ui.shareAnonymousAnalytics")} description={t("ui.shareAnonymousAnalyticsDescription")}>
                     <Toggle checked={draft.preferences.analyticsEnabled} onChange={(checked) => updatePreferences("analyticsEnabled", checked)} label={t("ui.shareAnonymousAnalytics")} />
                   </SettingsRow>
                   <p className="global-settings-note">{t("ui.advancedOptionsUnavailable")}</p>
@@ -894,7 +1113,7 @@ export function Settings({
 
                 <div className="global-settings-group">
                   <h4>{t("ui.richPresence")}</h4>
-                  <SettingsRow title={t("ui.showFableActivity")} description={t("ui.showFableActivityDescription")}>
+                  <SettingsRow id="settings-target-discordPresence" title={t("ui.showFableActivity")} description={t("ui.showFableActivityDescription")}>
                     <Toggle checked={draft.preferences.discordRichPresenceEnabled} onChange={(checked) => updatePreferences("discordRichPresenceEnabled", checked)} label={t("ui.discordRichPresence")} />
                   </SettingsRow>
                   <div className="global-settings-status"><span>{t("ui.status")}</span><strong>{describePresenceStatus(discordPresenceStatus, t)}</strong></div>
@@ -906,7 +1125,7 @@ export function Settings({
                   <div className="global-settings-status"><span>{t("ui.buildChannel")}</span><strong>{t(APP_VERSION.beta ? "ui.beta" : "ui.stable")}</strong></div>
                   <div className="global-settings-status"><span>{t("ui.updater")}</span><strong>{describeUpdaterAvailability(innoUpdate.status, isTauri(), t)}</strong></div>
                   <div className="global-settings-status"><span>{t("ui.updateStatus")}</span><strong>{describeUpdateStatus(innoUpdate.status, t)}</strong></div>
-                  <SettingsRow title={t("ui.automaticUpdateChecks")} description={t("ui.automaticUpdateChecksDescription")}>
+                  <SettingsRow id="settings-target-automaticUpdateChecks" title={t("ui.automaticUpdateChecks")} description={t("ui.automaticUpdateChecksDescription")}>
                     <Toggle checked={draft.preferences.automaticUpdateChecksEnabled} onChange={(checked) => updatePreferences("automaticUpdateChecksEnabled", checked)} label={t("ui.automaticUpdateChecks")} />
                   </SettingsRow>
                   {["checking", "downloading", "verifying", "preparingInstall", "installing", "restarting"].includes(innoUpdate.status)
@@ -928,7 +1147,7 @@ export function Settings({
 
               {name === "About" ? <>
                 <div className="global-settings-group global-settings-about">
-                  <section className="global-settings-about-info" aria-label={t("ui.applicationInformation")}>
+                  <section id="settings-target-applicationVersion" className="global-settings-about-info" aria-label={t("ui.applicationInformation")} tabIndex={-1}>
                     <div className="global-settings-about-column">
                       <div className="global-settings-about-value"><span>{t("ui.version")}</span><strong>{APP_VERSION.version}</strong></div>
                       <div className="global-settings-about-value"><span>{t("ui.operatingSystem")}</span><strong>{applicationInfo?.osVersion ?? (applicationInfoError || !isTauri() ? t("ui.unavailable") : t("ui.detecting"))}</strong></div>
@@ -981,7 +1200,7 @@ export function Settings({
                     {t("ui.privacyPolicy")}
                   </Button>
                 </div>
-                <div className="global-settings-group">
+                <div id="settings-target-resetPreferences" role="group" aria-label={t("ui.resetPreferences")} tabIndex={-1} className="global-settings-group">
                   <h4>{t("ui.launcherPreferences")}</h4>
                   {resetConfirmation ? <div className="global-settings-confirmation" role="group" aria-label={t("ui.confirmResetSettings")}>
                     <div><strong>{t("ui.resetAllPreferencesQuestion")}</strong><small>{t("ui.resetDraftDescription")}</small></div>
@@ -997,8 +1216,8 @@ export function Settings({
 
           {error ? <p className="global-settings-error" role="alert">{error.values ? t(error.key, error.values) : t(error.key)}</p> : null}
           <footer className="global-settings-footer">
-            <span className={dirty ? "is-dirty" : ""} role="status">{saving ? t("ui.savingChanges") : dirty ? t("ui.unsavedChanges") : t("ui.allChangesSaved")}</span>
-            <div><Button type="button" variant="ghost" onClick={requestClose} disabled={saving}>{t("ui.cancel")}</Button><Button type="button" icon={<Check size={15} />} onClick={() => void save()} disabled={saving || configLoading || configLoadError || !dirty}>{saving ? t("ui.saving") : t("ui.saveChanges")}</Button></div>
+            <span className={dirty ? "is-dirty" : ""} role="status">{saving || trayHibernationSaving ? t("ui.savingChanges") : dirty ? t("ui.unsavedChanges") : t("ui.allChangesSaved")}</span>
+            <div><Button type="button" variant="ghost" onClick={requestClose} disabled={saving || trayHibernationSaving}>{t("ui.cancel")}</Button><Button type="button" icon={<Check size={15} />} onClick={() => void save()} disabled={saving || trayHibernationSaving || configLoading || configLoadError || !dirty}>{saving ? t("ui.saving") : t("ui.saveChanges")}</Button></div>
           </footer>
         </div>
       </section>

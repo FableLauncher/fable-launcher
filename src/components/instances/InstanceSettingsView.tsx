@@ -8,6 +8,7 @@ import { Box, Cpu, FolderCog, Gamepad2, Monitor, Plus, Settings2, Terminal, Tras
 import { useTranslation } from "react-i18next";
 import { AnchoredSelect } from "../ui/AnchoredSelect";
 import { Button } from "../ui/Button";
+import { claimEscapeKeydown } from "../ui/escape";
 import { loaderLabels } from "../../types/instance";
 import { InstanceIconImage } from "./InstanceIconImage";
 import type {
@@ -149,10 +150,8 @@ export function InstanceSettingsView({ instance, focusIcon = false, onBack, onSa
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !saving) {
-        event.preventDefault();
-        closeDialog();
-      }
+      if (event.key !== "Escape" || saving || !claimEscapeKeydown(event)) return;
+      closeDialog();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);

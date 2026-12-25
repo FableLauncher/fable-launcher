@@ -38,6 +38,16 @@
     "saveFailed": "Unable to save the offline profile.",
     "title": "Offline Profile",
     "username": "Username",
+    "usernameNeutralHelper": "3–16 characters",
+    "usernameEmpty": "Enter a username.",
+    "usernameTooShort": "Use at least 3 characters.",
+    "usernameTooLong": "Use no more than 16 characters.",
+    "usernameInvalidCharacters": "Use only letters, numbers, and underscores.",
+    "usernameRequiresAlphanumeric": "Include at least one letter or number.",
+    "usernameInappropriate": "This username is not allowed. Choose another one.",
+    "usernameReserved": "This name is reserved. Choose another one.",
+    "usernameDuplicate": "An offline profile with this username already exists.",
+    "usernameValidationUnavailable": "Unable to validate the username. Try again.",
     "modeNote": "Offline Mode is for local play. Use a Microsoft account for online Minecraft services.",
     "replacementNote": "This saved offline profile name does not meet the current policy. Choose a compliant replacement to add a new offline identity; the existing profile remains saved. The replacement has a different UUID, which may affect player identity on servers. Worlds and instance data are not changed.",
     "uuid": "Offline UUID: {{uuid}}",
@@ -263,5 +273,8 @@
     "offline": "Offline",
     "retry": "Try again",
     "legalNotice": "By adding an account to Fable Launcher, you agree to our <terms>Terms of Service</terms> and acknowledge our <privacy>Privacy Policy</privacy>."
+  },
+  "accountLimit": {
+    "notification": "You have reached the maximum limit of 5 profiles. Remove an existing profile to add another."
   }
 }
